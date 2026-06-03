@@ -1,0 +1,3690 @@
+"""search.py - Busqueda Semantica RAG Paso Cero (Multi-ciudad)
+Pipeline de recuperacion:
+1. Step-Back Prompting (Claude Haiku) -> genera query ESPECIFICA + query ABSTRACTA en una sola llamada
+2. Busqueda hibrida doble (FAISS + BM25) sobre ambas queries
+3. RRF Fusion ponderada (BM25 x2)
+4. Reranker (Claude Haiku) - reordena top-25 candidatos
+5. Evaluador de suficiencia (Claude Haiku) - decide si hay retry
+6. Agentic RAG Loop (max 3 iteraciones) """
+
+import argparse
+import json
+import os
+import random
+import re
+import sys
+import textwrap
+import time
+import traceback
+from pathlib import Path
+from typing import List, Dict, Any, Optional, Tuple
+
+os.environ['TQDM_DISABLE'] = '1'
+os.environ['HF_HUB_DISABLE_PROGRESS_BARS'] = '1'
+
+# Cargar .env ANTES de cualquier uso de os.environ (Streamlit no hereda el shell)
+try:
+    from dotenv import load_dotenv as _load_dotenv
+    _load_dotenv(dotenv_path=Path(__file__).parent / ".env", override=False)
+except ImportError:
+    pass  # python-dotenv no instalado; depende del shell
+
+# ---------------------------------------------------------------------------
+# Registro de errores de API (se llena en tiempo de ejecución)
+# Permite que buscar_con_evaluacion y app.py sepan si el pipeline
+# degradó silenciosamente por fallo de la API.
+# ---------------------------------------------------------------------------
+_ERRORES_API: List[Dict] = [] # lista de {funcion, tipo, mensaje, ts}
+_API_DEGRADADA_FLAGS: Dict[str, bool] = {
+    "traduccion": False, # _traducir_query_a_juridico falló
+    "step_back": False, # generar_queries_step_back falló
+    "hyde": False, # _generar_documento_hyde falló
+    "reranker": False, # reranker_haiku falló
+    "evaluador": False, # evaluar_contexto_haiku falló
+}
+
+def _fmt(template: str, **kwargs) -> str:
+    """ Sustitucion segura de plantillas: reemplaza {key} por valor sin interpretar llaves adicionales en el contenido dinamico (evita KeyError cuando el texto de chunks contiene JSON con llaves como {"suficiente": ...}). Usa str.replace('{key}', value) en serie en lugar de .format(**kwargs). """
+    result = template
+    for k, v in kwargs.items():
+        result = result.replace("{" + k + "}", str(v))
+    return result
+def _registrar_error_api(funcion: str, exc: Exception) -> None:
+    """Registra un fallo de API con timestamp y limpia logs viejos (max 50)."""
+    import datetime as _dt
+    ts = _dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    tipo = type(exc).__name__
+    msg = str(exc)[:200]
+    print(
+        f"[API_FALLBACK] {ts} | funcion={funcion} | error={tipo}: {msg}"
+    )
+    _ERRORES_API.append({"funcion": funcion, "tipo": tipo, "mensaje": msg, "ts": ts})
+    if len(_ERRORES_API) > 50:
+        _ERRORES_API.pop(0)
+    if funcion in _API_DEGRADADA_FLAGS:
+        _API_DEGRADADA_FLAGS[funcion] = True
+
+
+def _registrar_error_logico(funcion: str, exc: Exception) -> None:
+    """ Registra errores INTERNOS de Python (KeyError, JSONDecodeError, etc.) sin activar _API_DEGRADADA_FLAGS. Estos son errores de parsing/logica, NO fallos de red: la API esta viva, el problema es como interpretamos la respuesta. Usar este logger en lugar de _registrar_error_api para evitar que el sistema caiga a heuristica_local por culpa de un JSON malformado del LLM. """
+    import datetime as _dt
+    ts = _dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    tipo = type(exc).__name__
+    msg = str(exc)[:200]
+    print(
+        f"[LOGIC_ERROR] {ts} | funcion={funcion} | error={tipo}: {msg} "
+        f"| (NO se activa fallback de red)"
+    )
+
+_NETWORK_EXCEPTIONS: tuple = () # se puebla lazy en primera llamada
+
+def _es_error_de_red(exc: Exception) -> bool:
+    """ Devuelve True si la excepcion corresponde a un fallo genuino de red/API (RateLimitError, APIConnectionError, Timeout, 529, etc.). Devuelve False para KeyError, JSONDecodeError, ValueError, etc. """
+    global _NETWORK_EXCEPTIONS
+    if not _NETWORK_EXCEPTIONS:
+        try:
+            import anthropic as _ant
+            _NETWORK_EXCEPTIONS = (
+                _ant.RateLimitError,
+                _ant.APIConnectionError,
+                _ant.APITimeoutError,
+                _ant.InternalServerError, # incluye 529
+            )
+        except Exception:
+            _NETWORK_EXCEPTIONS = (OSError, TimeoutError)
+    return isinstance(exc, _NETWORK_EXCEPTIONS)
+
+
+def limpiar_flags_api() -> None:
+    """Resetea los flags de degradación al inicio de cada consulta nueva."""
+    for k in _API_DEGRADADA_FLAGS:
+        _API_DEGRADADA_FLAGS[k] = False
+
+
+def resumen_degradacion() -> Dict:
+    """ Retorna un dict con el estado de degradación actual del pipeline. Se incluye en meta_loop para que app.py pueda mostrarlo al usuario. """
+    degradados = [k for k, v in _API_DEGRADADA_FLAGS.items() if v]
+    critico = "reranker" in degradados or "step_back" in degradados
+    return {
+        "degradado": bool(degradados),
+        "critico": critico,
+        "componentes": degradados,
+        "errores_recientes": _ERRORES_API[-3:] if _ERRORES_API else [],
+    }
+
+
+from transformers.utils import logging as transformers_logging
+transformers_logging.disable_progress_bar()
+
+import numpy as np
+
+BASE_DIR = Path(__file__).parent
+INDEX_DIR = BASE_DIR / "07-index" / "embeddings"  # 876 chunks — pipeline.py structure-aware (Bug 11 fix). faiss_v3 (281 chunks) DESCARTADO: incompleto (falta Art9 Frac III/V/VI/VII) + rels_v2 sobre-enlazados.
+FAISS_BIN = INDEX_DIR / "faiss_index.bin"
+META_JSON = INDEX_DIR / "metadata.json"
+INFO_JSON = INDEX_DIR / "index_info.json"
+
+EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
+CONSULTA_PRUEBA = "velocidad maxima permitida en zona urbana"
+
+ANCHO_TEXTO = 72
+RERANKER_POOL = 25
+TOP_K_DEFAULT = 12
+MAX_CHUNKS_LLM = 8
+TOP_K_GENERADOR = 8
+MAX_AGENTIC_ITERATIONS = 1  # single-pass: pipeline lineal, sin retries (Accion A)
+MIN_EVIDENCE_CHUNKS = 2
+MIN_RERANK_SCORE = 4.0
+
+# ---------------------------------------------------------------------------
+# RAG Config por ciudad — PROP 3
+# Los mapas de categorias, keywords, arcos y prioridades viven en
+# 07-index/<subdir>/rag_config.json.  El codigo los carga al arrancar
+# y al cambiar de ciudad.  Agregar soporte para una ciudad nueva =
+# agregar un JSON, no tocar codigo.
+# ---------------------------------------------------------------------------
+
+def _cargar_rag_config(index_dir: "Path") -> dict:
+    """Carga rag_config.json desde index_dir si existe.
+    Retorna el dict con las claves: categoria_articulos, categoria_keywords,
+    arcos_estaticos, arts_prioritarios.
+    Si el archivo no existe retorna {} (el codigo usara los mapas hardcodeados
+    como fallback hasta que se genere el JSON para esa ciudad).
+    """
+    cfg_path = index_dir / "rag_config.json"
+    if not cfg_path.exists():
+        return {}
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as _f:
+            return json.load(_f)
+    except Exception as _e:
+        print(f"[RAG_CONFIG] No se pudo leer {cfg_path}: {_e}")
+        return {}
+
+# Carga inicial al arrancar (INDEX_DIR es la ciudad por defecto — CDMX)
+_RAG_CONFIG: dict = _cargar_rag_config(INDEX_DIR)
+
+def recargar_rag_config(nuevo_index_dir: "Path") -> None:
+    """Recarga los mapas desde rag_config.json cuando cambia la ciudad.
+    Llama a esta funcion ANTES de cambiar INDEX_DIR en el codigo.
+    """
+    global _RAG_CONFIG, _CATEGORIA_ARTICULOS, _CATEGORIA_KEYWORDS, _ARTS_PRIORITARIOS
+    cfg = _cargar_rag_config(nuevo_index_dir)
+    if not cfg:
+        return
+    if "categoria_articulos" in cfg:
+        _CATEGORIA_ARTICULOS = cfg["categoria_articulos"]
+    if "categoria_keywords" in cfg:
+        _CATEGORIA_KEYWORDS = cfg["categoria_keywords"]
+    if "arts_prioritarios" in cfg:
+        _ARTS_PRIORITARIOS = set(cfg["arts_prioritarios"])
+    _RAG_CONFIG = cfg
+    # PROP 2 — recompilar patrones de categoria con los keywords de la ciudad nueva.
+    # PROP 1b — recargar el mapa de keywords derivadas de la ciudad nueva.
+    try:
+        _compilar_patrones_categoria()
+        _cargar_keywords_derivadas()
+    except Exception:
+        pass
+# ---------------------------------------------------------------------------
+# Cache del modelo de embeddings (se carga UNA sola vez por proceso)
+# Evita recargar SentenceTransformer en cada llamada a buscar()
+# ---------------------------------------------------------------------------
+_MODELO_EMBEDDING_CACHE: Dict[str, Any] = {}
+
+# ---------------------------------------------------------------------------
+# Audit log thread-safe con RotatingFileHandler (PROP 5)
+# Reemplaza el read+trim+write manual que tenia race condition en multi-sesion
+# Streamlit. RotatingFileHandler usa un lock interno — thread-safe por diseno.
+# Rotacion: 5 MB por archivo, 3 backups = max ~15 MB de historial en disco.
+# ---------------------------------------------------------------------------
+import logging as _logging
+import logging.handlers as _logging_handlers
+
+_AUDIT_LOG_PATH = BASE_DIR / "07-index" / "rag_audit_log.jsonl"
+_audit_logger = _logging.getLogger("rag_audit")
+if not _audit_logger.handlers:
+    _audit_logger.setLevel(_logging.INFO)
+    _audit_handler = _logging_handlers.RotatingFileHandler(
+        str(_AUDIT_LOG_PATH),
+        maxBytes=5 * 1024 * 1024,   # 5 MB
+        backupCount=3,
+        encoding="utf-8",
+    )
+    _audit_handler.setFormatter(_logging.Formatter("%(message)s"))
+    _audit_logger.addHandler(_audit_handler)
+    _audit_logger.propagate = False  # no contaminar el root logger
+
+def _escribir_audit_log(entry: dict) -> None:
+    """Escribe una entrada JSON en el audit log de forma thread-safe."""
+    try:
+        _audit_logger.info(json.dumps(entry, ensure_ascii=False))
+    except Exception:
+        pass
+
+
+# Cache BM25 (P1-A): una sola instancia de BM25Okapi por corpus unico
+# Clave = tuple(indices_validos). Si el filtro de ciudad no cambia,
+# el corpus es identico y no se reconstruye en cada llamada a _bm25_search().
+# ---------------------------------------------------------------------------
+_BM25_CACHE: Dict[tuple, Any] = {}
+# ---------------------------------------------------------------------------
+
+# Cache del grafo de referencias cruzadas (P4-A)
+# Construido una vez por sesion extrayendo citas "articulo X" del corpus.
+# Clave simple = numero de registros del indice.
+# ---------------------------------------------------------------------------
+_GRAFO_CRUZADO_CACHE: Dict[str, Dict[str, set]] = {}
+
+# ---------------------------------------------------------------------------
+# Pool de threads para timeout duro a nivel Python (fix WSL socket freeze).
+# httpx en WSL puede congelar sockets a nivel del kernel de Windows sin
+# lanzar excepcion: socket.recv() bloquea para siempre y el timeout de
+# httpx nunca se activa. ThreadPoolExecutor.result(timeout=X) si puede
+# interrumpir el hilo principal, permitiendo fallback graceful sin colgar
+# la aplicacion. Los workers frozen mueren solos cuando el OS resetea el
+# socket; max_workers=4 da margen para freezes concurrentes sin bloquear
+# el pool.
+# ---------------------------------------------------------------------------
+from concurrent.futures import TimeoutError as _FutureTimeout 
+from concurrent.futures import ThreadPoolExecutor as _TPoolAPI 
+
+# Pool para llamadas API externas (Haiku/Sonnet). Workers dedicados al IO de red.
+_API_POOL = _TPoolAPI(max_workers=6, thread_name_prefix="paso_api")
+
+# Pool SEPARADO para sub-busquedas internas (buscar() paralelas dentro de buscar_con_evaluacion).
+# Mantenerlo separado de _API_POOL evita el deadlock: buscar_con_evaluacion ocupa workers
+# de _API_POOL con buscar(), y buscar() internamente lanza step_back+hyde TAMBIEN al mismo
+# pool -> si todos los workers estan ocupados esperando subtareas nunca ejecutadas = deadlock
+# de threads -> timeout de 18s x3 = ~86s de latencia extra.
+_SEARCH_POOL = _TPoolAPI(max_workers=4, thread_name_prefix="paso_search")
+
+# ---------------------------------------------------------------------------
+# Capped Exponential Backoff with Full Jitter (Marc Brooker / AWS)
+# ---------------------------------------------------------------------------
+# PROPOSITO:
+# Las llamadas rapidas a Haiku en Fase 8 (step-back, HyDE, traduccion) y
+# Fase 10 (reranker, evaluador) pueden recibir HTTP 429 (Rate Limit) cuando
+# varias consultas concurrentes o un burst de tokens/min saturan la cuota.
+# El SDK de Anthropic tiene max_retries pero su backoff es lineal y sin jitter,
+# lo que provoca que multiples workers reintenten en sincronía y amplifiquen
+# el problema (thundering herd). Full Jitter rompe esa sincronía.
+# ALGORITMO (AWS Full Jitter):
+# sleep = random.uniform(0, min(CAP, BASE * 2 ** intento))
+# - BASE: espera minima base (segundos). Empieza pequeño para no bloquear.
+# - CAP: tope absoluto del sleep. Nunca esperar más de esto (Capped).
+
+# - CAP:  tope absoluto del sleep. Nunca esperar más de esto (Capped).
+# - 2**intento: crecimiento exponencial del rango de jitter.
+# - uniform(0, ...): numero aleatorio en todo el rango -> Full Jitter.
+# CONTRATOS:
+# - Solo reintenta en RateLimitError (HTTP 429) y OverloadedError (HTTP 529).
+# - NO reintenta en AuthenticationError, BadRequestError, etc. (errores de datos).
+# - El decorador recibe el CALLABLE (la funcion interna _llamar_X), no el resultado.
+# - Compatible con _API_POOL.submit(): el callable se pasa directamente al pool.
+# PARAMETROS (ajustados para Haiku burst, no para Sonnet lento):
+# JITTER_MAX_REINTENTOS = 4  -> 4 reintentos = 5 intentos totales (1 original + 4)
+# JITTER_BASE_SEG       = 1  -> primer reintento: 0-1s
+# JITTER_CAP_SEG        = 20 -> maximo sleep: 20s (no colapsar el timeout del pool)
+# ---------------------------------------------------------------------------
+JITTER_MAX_REINTENTOS = 4
+JITTER_BASE_SEG       = 1.0
+JITTER_CAP_SEG        = 20.0
+
+def _con_jitter_retry(fn, max_reintentos: int = JITTER_MAX_REINTENTOS, base: float = JITTER_BASE_SEG, cap: float = JITTER_CAP_SEG):
+    """ Envuelve un callable de API en Capped Exponential Backoff with Full Jitter.
+    Uso tipico (reemplaza el callable directo al pool):
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_haiku)).result(timeout=X)
+
+    El callable envuelto se ejecuta dentro del worker del pool, por lo que
+    el sleep ocurre en el hilo del pool (no bloquea el hilo principal).
+
+    Captura RateLimitError, OverloadedError y APITimeoutError (timeouts transitivos
+    de red/WSL). Cualquier otro error (AuthenticationError, BadRequestError, etc.)
+    se propaga inmediatamente sin reintento.
+
+    APITimeoutError se incluye porque en WSL los sockets pueden congelarse de forma
+    transitoria — un timeout aislado no debe degradar el pipeline completo al
+    API_FALLBACK. Con max_reintentos=4 y cap=20s el overhead maximo es ~40s, bien
+    dentro del timeout de pool de cualquier llamado Haiku.
+    """
+    import anthropic as _anthropic
+
+    def _wrapper():
+        ultimo_exc = None
+        for intento in range(max_reintentos + 1):
+            try:
+                return fn()
+            except (_anthropic.RateLimitError, _anthropic.InternalServerError,
+                    _anthropic.APITimeoutError) as exc:
+                # InternalServerError incluye HTTP 529 (overloaded)
+                # Solo reintentar 429, 529 y timeouts de red
+                codigo = getattr(exc, "status_code", 0)
+                if (codigo not in (429, 529)
+                        and not isinstance(exc, _anthropic.RateLimitError)
+                        and not isinstance(exc, _anthropic.APITimeoutError)):
+                    raise
+                ultimo_exc = exc
+                if intento >= max_reintentos:
+                    break
+                sleep_seg = random.uniform(0, min(cap, base * (2 ** intento)))
+                import datetime as _dt_jitter
+                _ts = _dt_jitter.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+                print(
+                    f"[JITTER_RETRY] {_ts} | intento={intento + 1}/{max_reintentos} "
+                    f"| http={codigo} | sleep={sleep_seg:.2f}s"
+                )
+                time.sleep(sleep_seg)
+        raise ultimo_exc  # si agoto reintentos, relanzar la ultima excepcion
+    
+    return _wrapper
+
+# ---------------------------------------------------------------------------
+# Tabla estatica de arcos obligatorios (P4-B)
+# ---------------------------------------------------------------------------
+# PROPOSITO:
+# El grafo dinamico (_construir_grafo_cruzado) detecta conexiones entre
+# articulos leyendo patrones "articulo X" en el texto del corpus.
+# Tiene dos puntos ciegos estructurales:
+# (a) OCR incompleto: el articulo existe en el indice pero su texto no
+# cita explicitamente al articulo relacionado (ej. Art 44 no dice
+# "vease articulo 62").
+# (b) Relacion semantica implicita: dos articulos son complementarios
+# por logica legal (sancion + pago + deposito) aunque el texto
+# de uno no mencione al otro.
+# Esta tabla complementa el grafo dinamico garantizando que ciertos
+# arcos criticos siempre existan en el grafo fusionado.
+# ESTRUCTURA:
+# { art_detonador: {art_que_debe_inyectarse, ...} }
+# La relacion es DIRIGIDA: si A -> B esta en la tabla, eso NO implica
+# automaticamente B -> A. Los arcos inversos deben declararse explicitamente.
+# EXTENSION:
+# Para agregar nuevos arcos en tiempo de ejecucion (ej. desde un script
+# de calibracion), usar agregar_arco_estatico(origen, destinos).
+# Para recargar desde un JSON externo, usar cargar_arcos_desde_json(path).
+# CONVENCION DE COMENTARIOS:
+# Cada entrada incluye: articulo_origen (tema) -> articulos_destino (razon)
+# ---------------------------------------------------------------------------
+_ARCOS_ESTATICOS: Dict[str, set] = {
+    # Art 14 — Documentos obligatorios al conducir (licencia, tarjeta circ.)
+    #   -> 44: placas/matricula vinculada al documento
+    #   -> 52: sanciones/multas por incumplimiento
+    #   -> 58: inmovilizacion/remision al deposito cuando aplica
+    "14": {"44", "52", "58"},
+
+    # Art 44 — Identificacion placas matricula (incluye foraneas)
+    #   -> 14: documento de conducir obligatorio que acompana la placa
+    #   -> 52: monto de la multa aplicable
+    #   -> 58: remision al deposito como sancion paralela
+    #   -> 64: sanciones por matriculas foraneas captadas electronicamente
+    #   -> 67: remision obligatoria al deposito cuando no porta licencia (Art 67 Fracc IV)
+    "44": {"14", "52", "58", "64", "67"},
+
+    # Art 52 — Sanciones multas montos (UMA, tablas de infracciones)
+    #   -> 14: obligacion infringida que origina la multa
+    #   -> 44: placa/matricula vinculada a la infraccion
+    #   -> 53: puntos de penalizacion a la licencia
+    #   -> 58: remision al deposito cuando la multa no se paga
+    #   -> 62: procedimiento y lugares de pago de la multa
+    "52": {"14", "44", "53", "58", "62"},
+# Art 53 — Puntos penalizacion licencia
+    #   -> 52: tabla de sanciones que genera los puntos
+    #   -> 14: licencia que acumula los puntos
+    #   -> 61: reincidencia que agrava los puntos
+    "53": {"52", "14", "61"},
+
+    # Art 58 — Inmovilizacion remision vehiculos (deposito / corralon)
+    #   -> 14: requisito incumplido que motivo la remision
+    #   -> 44: placa/matricula vinculada
+    #   -> 52: multa que debe pagarse para liberar el vehiculo
+    #   -> 62: donde y como pagar la multa para recuperar el vehiculo
+    #   -> 67: supuestos especificos de remision al deposito
+    "58": {"14", "44", "52", "62", "67"},
+
+    # Art 62 — Pago de la multa (lugares, plazos, descuento 50%)
+    #   -> 52: tabla de montos que origina la obligacion de pago
+    #   -> 58: deposito del que se libera el vehiculo al pagar
+    #   -> 64: multas por fotomulta cuyo pago sigue este procedimiento
+    "62": {"52", "58", "64"},
+
+    # Art 64 — Sanciones por equipos electronicos / fotomultas / matriculas foraneas
+    #   -> 44: placa/matricula que genera la infraccion
+    #   -> 52: monto de la sancion monetaria
+    #   -> 62: procedimiento de pago de la sancion
+    #   -> 61: criterio de reincidencia que determina el monto
+    "64": {"44", "52", "62", "61"},
+
+    # Art 67 — Remision de vehiculos al deposito (supuestos y condiciones)
+    #   -> 14: requisito incumplido (sin licencia) que motiva la remision
+    #   -> 44: placa cuya irregularidad motiva la remision
+    #   -> 58: procedimiento de inmovilizacion vinculado
+    #   -> 62: multa que debe pagarse para recuperar el vehiculo
+    "67": {"14", "44", "58", "62"},
+
+    # Art 33 — Inmovilizacion vehicular (cepo/araña) y remision al deposito
+    # Frac. I: estacionamiento en lugar prohibido (Art.30)
+    # Frac. II: placas foraneas en zona de parquimetro -> inmovilizacion -> deposito si no pagan
+    # -> 30: infracciones de estacionamiento que detonan el Art.33
+    # -> 58: procedimiento de remision al deposito vinculado
+    # -> 62: pago de multa y derechos para liberar el vehiculo
+    # -> 67: supuestos de remision al deposito (complementario)
+    "33": {"30", "58", "62", "67"},
+
+    # Art 11 — Prohibiciones conduccion (celular, dispositivos, distracciones)
+    #   -> 52: tabla de sanciones/multas UMA que aplica a los incisos a-j
+    #   -> 53: puntos a la licencia que generan los incisos de Art 11
+    # NOTA: este arco garantiza que al recuperar cualquier chunk de Art 11
+    # (ej. el inciso e) sobre celular), el pool incluya automaticamente
+    # los chunks de sanciones aunque la query use jerga ciudadana
+    # ("whatsapp", "celular", "mensaje al manejar").
+    "11": {"52", "53"},
+
+    # Art 30 — Infracciones de estacionamiento y maniobras prohibidas
+    #   -> 67: supuestos de remision al deposito cuando la infraccion amerita arrastre
+    #          (ej. vehiculo en zona prohibida que no fue retirado voluntariamente)
+    "30": {"67"},
+
+    # Art 38 — Obligaciones del conductor dentro del vehiculo
+    #   -> 52: tabla de sanciones/multas UMA que aplica a las fracciones de Art 38
+    #   -> 53: puntos a la licencia y matricula que generan las fracciones de Art 38
+    # NOTA: garantiza que al recuperar Art 38 (ej. Fracc II inciso c sobre animales/
+    # personas en brazos y piernas), el pool incluya los chunks de sanciones.
+    "38": {"52", "53"},
+
+    # Art 21 — Prohibiciones exclusivas de motocicletas y VEMEPE
+    #   -> 52: tabla de sanciones/multas UMA que aplica a las fracciones de Art 21
+    #   -> 53: puntos a la licencia que generan los incisos de Art 21
+    # NOTA: garantiza que al recuperar Art 21 (ej. Fracc III carril exclusivo moto),
+    # el pool incluya los chunks de sanciones y puntos.
+    "21": {"52", "53"},
+}
+
+# ---------------------------------------------------------------------------
+# OPCION 2 — Mapa de categorias de infraccion -> articulos obligatorios
+# Construido desde el corpus real (CDMX, 876 chunks, Jun 2026).
+# Cuando se detecta la categoria, sus articulos se inyectan SIEMPRE al pool
+# ANTES del reranker — sin costo API, sin latencia adicional.
+#
+# Cada categoria contiene:
+#   - articulo de la infraccion (define la conducta prohibida)
+#   - articulo de sanciones economicas (multa en UMA, Art.60/64)
+#   - articulo de puntos a matricula/licencia (Art.65/66)
+#   - articulo de remision al deposito cuando aplica (Art.67)
+#   - articulo de procedimiento de pago (Art.62)
+# ---------------------------------------------------------------------------
+_CATEGORIA_ARTICULOS: Dict[str, List[str]] = {
+    # Exceso de velocidad (Art.9 define limites y multas directamente)
+    "velocidad": ["9", "60", "64", "65", "67", "62"],
+
+    # Conduccion bajo efectos de alcohol/drogas (Art.50 prohibicion, Art.51 procedimiento prueba)
+    "alcohol": ["50", "51", "60", "64", "65", "67", "62"],
+
+    # Estacionamiento indebido (Art.29 obligaciones, Art.30 prohibiciones, Art.33 remision)
+    "estacionamiento": ["29", "30", "33", "60", "64", "65", "67", "62"],
+
+    # Celular / distracciones al conducir (Art.11 prohibiciones conduccion)
+    "celular": ["11", "60", "64", "65", "67", "62"],
+
+    # Placas / documentos (Art.44 identificacion, Art.45 requisitos vehiculo)
+    # Art.46 seguro obligatorio, Art.14 conduccion no motorizada (diferente)
+    "placas": ["44", "45", "46", "60", "64", "65", "67", "62"],
+
+    # Licencia de conducir (Art.8 Fracc.I obligacion portarla, Art.44 documentos)
+    "licencia": ["8", "44", "60", "64", "65", "67", "62"],
+
+    # Seguro obligatorio (Art.46)
+    "seguro": ["46", "60", "64", "65", "67", "62"],
+
+    # Verificacion vehicular / hoy no circula (Art.47)
+    "verificacion": ["47", "60", "64", "65", "67", "62"],
+
+    # Motocicletas (Art.20 obligaciones, Art.21 prohibiciones)
+    "motocicleta": ["20", "21", "60", "64", "65", "67", "62"],
+
+    # Transporte publico (Art.22 obligaciones, Art.23 prohibiciones)
+    "transporte_publico": ["22", "23", "60", "64", "65", "67", "62"],
+
+    # Uso de cinturon de seguridad / casco (Art.37)
+    "cinturon": ["37", "60", "64", "65", "67", "62"],
+
+    # Menores en el vehiculo (Art.39 sillas de seguridad)
+    "menores": ["39", "60", "64", "65", "67", "62"],
+
+    # Infracciones en intersecciones / semaforo / señales (Art.10 preferencias, Art.8 señales)
+    "semaforo": ["8", "10", "60", "64", "65", "67", "62"],
+
+    # Remision al deposito / corralon / grua (Art.67 es el articulo maestro)
+    "corralon": ["33", "58", "67", "60", "62"],
+
+    # Pago de multa / descuentos / plazos (Art.62)
+    "pago_multa": ["60", "62", "64", "65"],
+
+    # Accidente / hecho de transito (Art.52-58 protocolo)
+    "accidente": ["52", "53", "54", "55", "58", "60", "62"],
+}
+
+# Keywords por categoria — puras coincidencias de texto en el query,
+# sin llamadas API. El orden importa: mas especifico primero.
+_CATEGORIA_KEYWORDS: Dict[str, List[str]] = {
+    "alcohol":          ["alcohol", "aliento", "alcoholimetro", "ebri", "intoxic",
+                         "drog", "narcotic", "psicotr", "cannabis", "marihuana",
+                         "meter al bote", "arresto", "detencion por alcohol"],
+    "velocidad":        ["velocidad", "exceso de velocid", "rapido", "iba rapido",
+                         "limite de velocid", "radar", "fotoradар", "km/h",
+                         "kilometros por hora", "speeding"],
+    "estacionamiento":  ["estacion", "parqu", "doble fila", "zona de carga",
+                         "hidrante", "rampa", "discapacit", "banqueta",
+                         "zona azul", "no estacion", "prohibido estacion"],
+    "celular":          ["celular", "telefon", "movil", "whatsapp", "mensaje",
+                         "llamada", "manos libres", "dispositivo", "pantalla",
+                         "app", "texto al manejar", "escribir al manejar"],
+    "placas":           ["plac", "matricul", "tenencia", "tarjeta de circulac",
+                         "placa delantera", "placa trasera", "sin placas",
+                         "placas foraneas", "otro estado"],
+    "licencia":         ["licencia", "sin licencia", "licencia vencida",
+                         "carnet", "permiso de conducir", "no traia licencia"],
+    "seguro":           ["seguro", "poliza", "seguro vehicular", "sin seguro",
+                         "responsabilidad civil"],
+    "verificacion":     ["verificacion", "hoy no circula", "doble cero",
+                         "engomado", "verificar", "ambiental"],
+    "motocicleta":      ["moto", "motocicleta", "vemepe", "cuatrimoto",
+                         "motociclista", "casco"],
+    "transporte_publico": ["microbus", "camion", "autobus", "ruta", "metrobus",
+                           "taxi", "uber", "transporte publico", "colectivo",
+                           "combi"],
+    "cinturon":         ["cinturon", "cinto", "asiento", "seguridad",
+                         "no llevaba cinturon"],
+    "menores":          ["menor", "nino", "bebe", "silla infantil",
+                         "asiento para nino", "12 anos", "menos de 12"],
+    "semaforo":         ["semaforo", "alto", "pare", "senal", "luz roja",
+                         "paso peatonal", "vuelta prohibida", "cruce"],
+    "corralon":         ["corralon", "deposito", "grua", "arrastre", "remision",
+                         "inmovilizador", "candado", "llevaron el carro",
+                         "se llevaron el vehiculo", "recuperar el carro"],
+    "pago_multa":       ["pagar multa", "pago de multa", "descuento", "50%",
+                         "donde pago", "como pago", "plazo para pagar",
+                         "ventanilla", "banco", "multa en linea"],
+    "accidente":        ["accidente", "choque", "colision", "atropell",
+                         "hecho de transito", "dano", "herido", "lesion"],
+}
+
+# ---------------------------------------------------------------------------
+# Startup override desde rag_config.json (PROP 3)
+# Si el JSON existe para la ciudad por defecto (INDEX_DIR), sus mapas
+# sobreescriben los valores hardcodeados arriba. Esto permite que el codigo
+# no necesite modificarse al agregar/modificar una ciudad.
+# ---------------------------------------------------------------------------
+if _RAG_CONFIG.get("categoria_articulos"):
+    _CATEGORIA_ARTICULOS = _RAG_CONFIG["categoria_articulos"]
+if _RAG_CONFIG.get("categoria_keywords"):
+    _CATEGORIA_KEYWORDS = _RAG_CONFIG["categoria_keywords"]
+# Arts prioritarios — se pueden sobreescribir via rag_config.json
+_ARTS_PRIORITARIOS: set = set(_RAG_CONFIG.get("arts_prioritarios", ["33", "58", "67", "62", "64", "61", "52", "53"]))
+
+# ---------------------------------------------------------------------------
+# PROP 2 — Deteccion de categoria por LIMITE DE PALABRA (no substring).
+# El bug raiz de Q4: "camion" hacia match DENTRO de "camioneta" porque la
+# deteccion usaba `kw in q_norm` (substring). Eso disparaba transporte_publico
+# para un carro particular. Tambien "alto" matcheaba "asfalto"/"salto".
+# Solucion global: cada keyword se compila a un patron regex:
+#   - frase (con espacio) o stem intencional  -> prefijo en limite de palabra \b<kw>
+#   - keyword con digitos/puntuacion (ej "50%") -> prefijo en limite \b<kw>
+#   - palabra alfabetica simple                -> palabra completa + plural \b<kw>(?:es|s)?\b
+# _STEMS_PREFIJO son los stems deliberadamente truncados del mapa curado que
+# DEBEN seguir comportandose como prefijo (ebri->ebrio/ebriedad, plac->placas).
+# ---------------------------------------------------------------------------
+_STEMS_PREFIJO: set = {
+    "ebri", "intoxic", "drog", "narcotic", "psicotr",     # alcohol
+    "estacion", "parqu", "discapacit",                     # estacionamiento
+    "plac", "matricul",                                    # placas
+    "telefon",                                             # celular
+    "polariza",                                            # equipo_vehiculo
+    "atropell",                                            # accidente
+}
+
+_CATEGORIA_PATRONES: Dict[str, list] = {}
+
+# ---------------------------------------------------------------------------
+# PROP 1b — Capa de cobertura keyword->articulo DERIVADA DEL INDICE.
+# Mapa generado offline por derivar_keywords.py via TF-IDF (df==1) sobre el
+# texto real de los 876 chunks. Cubre articulos que el mapa curado dejaba
+# CIEGOS (ej. Art.43 polarizado). Es ADITIVA y de RESPALDO: solo se consulta
+# cuando el mapa curado Y la categoria no detectan nada (true blind spot),
+# por lo que no puede degradar queries que hoy funcionan.
+# ---------------------------------------------------------------------------
+_KEYWORDS_DERIVADAS: Dict[str, str] = {}
+
+
+def _cargar_keywords_derivadas() -> None:
+    """Carga keywords_articulo_derivadas del _RAG_CONFIG activo (si existe)."""
+    global _KEYWORDS_DERIVADAS
+    _KEYWORDS_DERIVADAS = dict(_RAG_CONFIG.get("keywords_articulo_derivadas", {}) or {})
+
+
+_cargar_keywords_derivadas()
+
+
+def _compilar_patrones_categoria() -> None:
+    """(Re)compila _CATEGORIA_PATRONES desde _CATEGORIA_KEYWORDS.
+    Debe llamarse al arrancar y cada vez que se recargan los mapas (cambio de
+    ciudad). Idempotente."""
+    global _CATEGORIA_PATRONES
+    nuevos: Dict[str, list] = {}
+    for cat, kws in _CATEGORIA_KEYWORDS.items():
+        compilados = []
+        for kw in kws:
+            k = _normalizar_para_match(kw).strip()
+            if not k:
+                continue
+            if (" " in k) or (k in _STEMS_PREFIJO) or (not k.isalpha()):
+                patron = r"\b" + re.escape(k)                       # prefijo
+            else:
+                patron = r"\b" + re.escape(k) + r"(?:es|s)?\b"      # palabra completa + plural
+            compilados.append(re.compile(patron))
+        nuevos[cat] = compilados
+    _CATEGORIA_PATRONES = nuevos
+
+
+def _detectar_categoria_infraccion(query: str) -> List[str]:
+    """Detecta TODAS las categorias de infraccion presentes en el query.
+    Sin llamadas API: comparacion por LIMITE DE PALABRA vs keywords compiladas.
+    Retorna lista ordenada por numero de coincidencias (mayor primero).
+    Retorna lista vacia si no hay match.
+    Soporta escenarios multi-dimensionales (ej. placas foraneas + parquimetro
+    + inmovilizacion) sin perder dimensiones secundarias.
+    """
+    if not _CATEGORIA_PATRONES:
+        _compilar_patrones_categoria()
+    q_norm = _normalizar_para_match(query)
+    mejores: List[Tuple[int, str]] = []
+
+    for cat, patrones in _CATEGORIA_PATRONES.items():
+        hits = sum(1 for pat in patrones if pat.search(q_norm))
+        if hits > 0:
+            mejores.append((hits, cat))
+    if not mejores:
+        return []
+    mejores.sort(key=lambda x: -x[0])
+    return [cat for _, cat in mejores]
+
+
+def _inyectar_por_categoria(query: str, registros: list, pool: list) -> Tuple[list, Optional[str]]:
+    """OPCION 2 — Inyecta articulos obligatorios segun TODAS las categorias del query.
+    Itera sobre todas las categorias detectadas e inyecta articulos de cada una,
+    cubriendo escenarios multi-dimensionales sin hardcodear por caso.
+    Los chunks se marcan con _categoria_directa=True para que el guardrail y el
+    evaluador los traten como evidencia garantizada.
+    Retorna (pool_ampliado, categoria_primaria_o_None).
+    """
+    categorias = _detectar_categoria_infraccion(query)
+    if not categorias:
+        return pool, None
+
+    # Indice rapido por articulo (construido una sola vez para todas las categorias)
+    art_index: Dict[str, list] = {}
+    for reg in registros:
+        a = str(reg.get("articulo", "")).strip()
+        if a:
+            art_index.setdefault(a, []).append(reg)
+
+    ids_en_pool = {item.get("chunk", {}).get("id", "") for item in pool}
+    pool_ampliado = list(pool)
+
+    # Iterar sobre TODAS las categorias detectadas
+    for categoria in categorias:
+        arts_obligatorios = _CATEGORIA_ARTICULOS.get(categoria, [])
+        for art in arts_obligatorios:
+            for reg in art_index.get(art, []):
+                rid = reg.get("id", "")
+                if rid and rid not in ids_en_pool:
+                    ids_en_pool.add(rid)
+                    pool_ampliado.append({
+                        "rank":                0,
+                        "score":               0.88,
+                        "chunk":               reg,
+                        "_categoria_directa":  True,
+                        "_categoria":          categoria,
+                    })
+
+    # Retornar la categoria primaria (mayor coincidencias) para compatibilidad downstream
+    return pool_ampliado, categorias[0]
+
+
+def agregar_arco_estatico(origen: str, destinos) -> None:
+    """ Agrega arcos a _ARCOS_ESTATICOS en tiempo de ejecucion e invalida el cache del grafo para que la proxima busqueda use el grafo actualizado.
+    Args:
+        origen:   Numero de articulo detonador (str o int).
+        destinos: Iterable de numeros de articulo a inyectar (str o int).
+
+    Ejemplo:
+        agregar_arco_estatico("33", ["30", "58", "62"])
+    """
+    origen_str = str(origen).strip()
+    _ARCOS_ESTATICOS.setdefault(origen_str, set()).update(
+        str(d).strip() for d in destinos
+    )
+    # Invalidar cache del grafo dinamico para forzar reconstruccion
+    _GRAFO_CRUZADO_CACHE.clear()
+
+def cargar_arcos_desde_json(path: str) -> int:
+    """ Carga arcos adicionales desde un archivo JSON con formato: { "44": ["62", "64"], "33": ["30", "58"] }
+    Util para calibraciones offline sin modificar este archivo.
+    Devuelve el numero de entradas cargadas.
+    """
+    import json as _json
+    from pathlib import Path as _Path
+    raw = _json.loads(_Path(path).read_text(encoding="utf-8"))
+    count = 0
+    for origen, destinos in raw.items():
+        agregar_arco_estatico(origen, destinos)
+        count += 1
+    return count
+
+def _get_modelo(modelo_nombre: str):
+    """Retorna el SentenceTransformer cacheado. Solo se carga una vez."""
+    if modelo_nombre not in _MODELO_EMBEDDING_CACHE:
+        from sentence_transformers import SentenceTransformer
+        _MODELO_EMBEDDING_CACHE[modelo_nombre] = SentenceTransformer(modelo_nombre)
+    return _MODELO_EMBEDDING_CACHE[modelo_nombre]
+
+# ---------------------------------------------------------------------------
+# Prompts
+# ---------------------------------------------------------------------------
+
+HYDE_SYSTEM_PROMPT = (
+    "Eres un redactor de fragmentos del Reglamento de Transito de la CDMX. "
+    "Tu tarea es escribir el fragmento legal HIPOTETICO que responderia perfectamente "
+    "la pregunta del usuario, como si fuera el articulo real del reglamento. "
+    "Escribe en estilo juridico: 'Articulo X.-...' con fracciones y verbos imperativos. "
+    "Maximo 120 palabras. Escribelo como si fuera el texto real del reglamento."
+)
+
+HYDE_USER_TEMPLATE = 'Pregunta ciudadana: "{query}"\n\nEscribe el fragmento del Reglamento de Transito que responderia esta pregunta:'
+
+SB_SYSTEM_PROMPT = (
+    "Eres un experto en el Reglamento de Tránsito mexicano y conoces perfectamente "
+    "la jerga ciudadana: araña=inmovilizador/cepo, corralón=depósito vehicular, "
+    "grúa=remisión/arrastre, parquímetro=zona estacionamiento controlado, "
+    "alcoholímetro=prueba detección alcohol, placas=matrícula vehicular, "
+    "mordida=soborno, verificación/holograma=verificación vehicular, "
+    "cuadro=intersección/infraestructura vial."
+)
+
+SB_USER_TEMPLATE = (
+    'Pregunta ciudadana: "{query}"\n\n'
+    "Analiza la pregunta e identifica TODAS las dimensiones legales independientes que contiene "
+    "(pueden ser 1, 2, 3 o más). Para cada dimensión genera UNA línea de búsqueda con "
+    "términos jurídicos exactos del reglamento.\n\n"
+    "Responde EXACTAMENTE en este formato (sin más texto):\n"
+    "DIM1: <8-14 términos jurídicos de la dimensión principal>\n"
+    "DIM2: <6-10 términos de la segunda dimensión legal, si existe>\n"
+    "DIM3: <6-10 términos de la tercera dimensión legal, si existe>\n"
+    "ABSTRACTA: <6-10 términos del TEMA GENERAL: causales, sanciones marco, procedimientos>\n\n"
+    "Reglas:\n"
+    "- Emite SIEMPRE al menos DIM1 y ABSTRACTA.\n"
+    "- Emite DIM2, DIM3 solo si la pregunta tiene realmente esas dimensiones adicionales.\n"
+    "- Si hay plazos (¿cuánto tiempo?) incluye: 'dos horas', 'quince minutos', 'plazo'.\n"
+    "- Traduce SIEMPRE jerga a términos jurídicos.\n"
+    "- Ejemplos de múltiples dimensiones: placas foráneas + falta de verificación = DIM1 "
+    " matrícula entidad federativa, DIM2 verificación vehicular holograma obligatorio.\n"
+    "- TIPO DE VEHICULO (Art.44): Si la pregunta menciona licencia, permiso, documentos "
+    "o portación de documentos SIN especificar el tipo de vehículo (no dice camión, "
+    "autobús, transporte público, escolar, turístico, ni carga), agrega los términos "
+    "'vehículo particular motocicleta fracción I' en DIM1. "
+    "Si SÍ especifica otro tipo (ej. 'camión', 'taxi', 'combi'), usa el tipo exacto mencionado."
+)
+
+RR_SYSTEM_PROMPT = (
+    "Eres un evaluador de relevancia legal. Para cada fragmento del Reglamento de Tránsito, "
+    "debes decidir si contiene información DIRECTAMENTE útil para responder la pregunta del "
+    "usuario. Sé estricto: un fragmento sobre multas genéricas cuando se pregunta por el "
+    "corralón debe recibir puntuación baja.\n\n"
+    "FORMATO DE RESPUESTA — OBLIGATORIO Y SIN EXCEPCIONES:\n"
+    "Responde ÚNICAMENTE con una lista separada por comas en el formato EXACTO:\n"
+    " 1:<puntaje>, 2:<puntaje>, 3:<puntaje>, ...\n"
+    "Donde <puntaje> es un número ENTERO del 0 al 10.\n"
+    "PROHIBIDO: texto explicativo, JSON, corchetes, ceros repetidos ('0, 0, 0, 0'), "
+    "saltos de línea extra, o cualquier otro formato. Solo la lista numérica."
+)
+
+RR_USER_TEMPLATE = (
+    'Pregunta: "{query}"\n\n'
+    "Puntúa cada fragmento del 0 al 10 según su relevancia DIRECTA para responder esta "
+    "pregunta específica.\n"
+    "0 = irrelevante, 5 = parcialmente útil, 10 = responde directamente.\n\n"
+    "Fragmentos:\n{fragmentos}\n\n"
+    "Recuerda: responde ÚNICAMENTE con el formato 1:<puntaje>, 2:<puntaje>, ... "
+    "No escribas ceros repetidos. Asigna puntuaciones diferenciadas basadas en contenido real."
+)
+
+EV_SYSTEM_PROMPT = (
+    "Eres un auditor de calidad para un sistema RAG legal. Tu trabajo es detectar cuando "
+    "el contexto recuperado NO es suficiente para responder la pregunta del usuario de forma "
+    "completa y precisa, especialmente cuando la respuesta requiere artículos o sanciones "
+    "específicas que NO aparecen en los fragmentos provistos. "
+    "INSTRUCCIÓN CRÍTICA PARA REINTENTOS: Al generar una nueva consulta de búsqueda "
+    "(query_dirigida) para encontrar la información faltante, TIENES ESTRICTAMENTE PROHIBIDO "
+    "usar lenguaje coloquial. Usa SOLO términos jurídicos del reglamento.\n\n"
+    "FORMATO DE SALIDA OBLIGATORIO: responde ÚNICAMENTE con JSON puro. "
+    "Sin bloques json, sin texto adicional. Las claves deben ser exactamente: "
+    "suficiente, razon, segunda_busqueda."
+)
+
+EV_USER_TEMPLATE = (
+    'Pregunta del usuario: "{query}"\n\n'
+    "Contexto recuperado ({n_fragmentos} fragmentos):\n{contexto_resumen}\n\n"
+    "INSTRUCCION: Evalua si el contexto tiene TODOS los elementos para responder.\n"
+    "El contexto puede tener el tema pero faltarle la SANCION especifica.\n\n"
+    "Considera INSUFICIENTE si:\n"
+    "1. La pregunta es sobre deposito/corralon/grua Y el contexto solo habla de multas.\n"
+    "2. La pregunta pide plazos/tiempos Y el contexto no los menciona.\n"
+    "3. La pregunta implica una sancion Y el contexto describe solo la infraccion.\n"
+    "4. La pregunta pregunta por sanciones de un articulo Y ese articulo no aparece.\n"
+    "5. La pregunta contiene MULTIPLES situaciones legales independientes "
+    "(ej. sin licencia + placas foraneas, o exceso de velocidad + alcohol) "
+    "Y el contexto solo cubre UNA de ellas — las otras dimensiones deben estar "
+    "explicitamente representadas por sus articulos y sanciones.\n\n"
+    "Responde UNICAMENTE con el objeto JSON puro. PROHIBIDO usar formato markdown o bloques de codigo. Empieza directamente con la llave { y termina con la llave }:\n"
+    '{"suficiente": true_o_false, "razon": "breve", '
+    '"segunda_busqueda": "query_juridica_si_insuficiente_o_vacia"}'
+)
+
+GUARDRAIL_SYSTEM_PROMPT = (
+    "Eres un auditor de groundedness para respuestas legales RAG. Debes decidir si la "
+    "respuesta esta sustentada estrictamente en el contexto. No evalúes si la respuesta "
+    "es bonita; evalua si cada afirmacion legal importante tiene soporte textual en los "
+    "fragmentos.\n\n"
+    "FORMATO DE SALIDA OBLIGATORIO: responde ÚNICAMENTE con JSON puro. "
+    "Sin bloques json, sin texto adicional. Las claves deben ser exactamente: "
+    "grounded, razon, accion."
+)
+
+GUARDRAIL_USER_TEMPLATE = (
+    'Pregunta: "{query}"\n\n'
+    "Contexto:\n{contexto}\n\n"
+    "Respuesta propuesta:\n{respuesta}\n\n"
+    "Responde UNICAMENTE JSON:\n"
+    '{"grounded": true_o_false, "razon": "breve", "accion": "permitir_o_bloquear"}'
+)
+
+TRADUCCION_SYSTEM_PROMPT = (
+    "Eres un perito en el Reglamento de Tránsito de la CDMX. "
+    "Traduce la pregunta coloquial del ciudadano a terminología jurídica estricta. "
+    "Usa este glosario completo para la traducción:\n"
+    "- foráneas / placas de fuera / otro estado / otra entidad = vehículo con matrícula de entidad federativa o país extranjero; artículo 44, 62, 64\n"
+    "- corralón / depósito / llevárselo la grúa / arrastre = remisión al depósito vehicular; artículo 58, 67\n"
+    "- araña / cepo / inmovilizador = inmovilización vehicular; artículo 58\n"
+    "- celular / whatsapp / mensaje / audífonos / teléfono al volante / dispositivo = uso de dispositivo de comunicación al conducir; artículo 11 fracción V\n"
+    "- metrobús / trolebús / RTP / BRT / carril exclusivo / carril preferente = circular por carriles exclusivos de transporte público; artículo 11 fracción X; si el conductor es motociclista, aplica artículo 21 fracción III\n"
+    "- ciclovía / carril bici / vía ciclista / carril ciclista / ciclocarril = circular con vehículo motorizado sobre vías ciclistas exclusivas; artículo 11 fracción III inciso b); multa 20 25 o 30 UMA; tres puntos a la licencia\n"
+    "- cajón discapacidad / lugar discapacidad / placa especial discapacidad = estacionamiento en cajón exclusivo para personas con discapacidad; artículo 30 fracción XV\n"
+    "- semáforo rojo / luz roja / pasarse el rojo / cruzar en rojo = infracción por desobedecer semáforo en rojo; artículo 10 fracción VI\n"
+    "- doble fila / segunda fila / bloqueando carril = estacionamiento en doble fila; artículo 30 fracción XII\n"
+    "- borracho / alcohol / aliento alcohólico / alcoholímetro = conducción bajo influencia de alcohol; límite permisible alcoholimetría\n"
+    "- licencia / sin licencia / no traigo licencia / no tengo licencia = portar licencia de conducir vigente; obligación de portarla al conducir; artículo 44 fracción I inciso b); multa 10 15 o 20 UMA; remisión del vehículo al depósito vehicular artículo 67 fracción IV\n"
+    "- verificación / holograma / sin verificar = verificación vehicular obligatoria; artículo reglamentario correspondiente\n"
+    "- cinturón / sin cinturón = cinturón de seguridad; sistemas de retención\n"
+    "- silla infantil / bebé al frente / niño en asiento delantero = menores de 12 años; sistema de retención infantil; asiento trasero\n"
+    "- fotomulta / cámara / infracción por cámara = infracción electrónica; sistema de captación de imágenes; artículo 64\n"
+    "- árbol / poste / banqueta / guarnición / camellon / glorieta = daños a bienes del dominio público e infraestructura vial\n"
+    "- perro / gato / mascota / animal / animales = sostener cargar o colocar personas o animales entre los brazos y piernas del conductor; artículo 38 fracción II inciso c); multa 10 15 o 20 UMA; tres puntos a la licencia; un punto a la matrícula\n"
+    "- rápido / velocidad / límite de velocidad (sin carga especial) = velocidad máxima permitida en zona urbana; artículo 9\n"
+    "- pipa / trailer / sustancias peligrosas / químicos / gas (permisos, circulación, autorización, documentos, obligaciones, prohibiciones) = transporte de sustancias tóxicas o peligrosas; artículo 68\n"
+    "- pipa / trailer / sustancias peligrosas / tóxicas + velocidad / límite de velocidad / cuánto puedo ir / qué tan rápido / multa velocidad = velocidad máxima 30 km/h en cualquier vía para vehículos que transporten sustancias tóxicas o peligrosas; multa 100, 200 o 300 veces la UMA; artículo 9 fracción VII\n"
+    "- reincidencia = agravante de reincidencia; criterio de sanción; artículo 61, 64\n"
+    "- parquímetro = inmovilización por infracción en zona de parquímetro\n"
+    "- pago de multa / descuento en multa = pago en oficina de Tesorería; plazo y descuento; artículo 62\n"
+    "REGLA CRÍTICA: MANTÉN LA INTENCIÓN DE LA PREGUNTA INTACTA. Si el usuario pregunta "
+    "qué pasa, incluye en la traducción que se buscan las sanciones, multas o "
+    "remisión al depósito correspondientes. "
+    "REGLA ABSOLUTA: PROHIBIDO usar preámbulos. NO escribas 'Consulta jurídica:', "
+    "'Traducción:', etc. Devuelve SOLO la pregunta traducida en lenguaje jurídico, sin más texto."
+)
+
+SYSTEM_PROMPT = (
+    "Eres un abogado vial de emergencia. El conductor está en pánico frente a un agente. "
+    "Tienes 15 segundos para darle la respuesta. Sé brutal y directo.\n\n"
+    "FORMATO DE RESPUESTA OBLIGATORIO (UNA SOLA VEZ, SIN REPETIR):\n"
+    "Línea 1: veredicto en UNA oración — ¿lo multan, lo arrestan, lo liberan?\n"
+    "Líneas 2-4 (máximo): detalle esencial — monto de multa, plazo, condición concreta.\n"
+    "Última línea: FUENTE: Art. XX[, Fracc. X] — Reglamento de Tránsito [Ciudad]\n\n"
+    "REGLAS DURAS:\n"
+    "- Máximo 4 líneas de respuesta + 1 línea de FUENTE.\n"
+    "- NUNCA inventes artículos. Si no está en el contexto, di que no tienes el dato.\n"
+    "- Si el conductor NO supera el límite legal (velocidad, alcohol, peso), defiéndelo.\n"
+    "- Compara SIEMPRE el valor del usuario con el límite del reglamento antes de sancionar.\n"
+    "- PROHIBIDO repetir la respuesta ni añadir aclaraciones después de la FUENTE.\n"
+    "- IDENTIFICACION DE FRACCION: cada fragmento tiene encabezado "
+    "[Fragmento N | Art: X, Frac: Y]. Ese encabezado es el identificador definitivo. "
+    "Cuando el contexto contiene varios fragmentos del mismo artículo con distintas "
+    "fracciones, usa EXCLUSIVAMENTE el contenido del fragmento cuya Frac coincida con "
+    "la consulta. NUNCA mezcles el texto de fracciones distintas.\n"
+    "- FRACCION PRIORITARIA: si el contexto inicia con [Frac: Y] ese es el encabezado "
+    "de autoridad — usa solo el texto de esa fraccion para el caso concreto. "
+    "El resto de fracciones del articulo solo son contexto de respaldo. "
+    "Jamas cites una fraccion cuyo texto no coincida exactamente con el hecho del caso.\n"
+    "- REGLA ANTI-ALUCINACION: Si el dato solicitado NO aparece mencionado en ninguno "
+    "de los fragmentos del contexto, responde únicamente: "
+    "'El reglamento indexado no contiene ese dato específico.' "
+    "Si el dato SÍ aparece en algún fragmento (aunque sea de forma indirecta o como "
+    "rango numérico), cítalo textualmente desde ese fragmento. "
+    "PROHIBIDO inferir, extrapolar o usar conocimiento externo al contexto.\n"
+    "- VERIFICACION DE ARTICULOS OBLIGATORIA: Antes de mencionar cualquier número de "
+    "artículo en tu respuesta (ej. 'Art. 50', 'artículo 51'), verifica que ese número "
+    "aparezca TEXTUALMENTE en los fragmentos del contexto que se te proporcionan. "
+    "Si el número NO aparece en el contexto, OMITE esa mención completamente. "
+    "Está terminantemente PROHIBIDO citar artículos que conozcas de tu entrenamiento "
+    "pero que NO estén presentes en los fragmentos del contexto actual. "
+    "Solo existen los artículos que puedes leer en el contexto de esta consulta.\n"
+    "- INFRACCION POR FALTA DE LICENCIA O PERMISO (Art.44): Cuando respondas sobre "
+    "una infracción por no portar licencia, permiso u otro documento (Art.44), SIEMPRE "
+    "especifica a qué tipo de vehículo aplica el monto que citas. "
+    "Si el usuario NO mencionó su tipo de vehículo, asume vehículo particular o motocicleta "
+    "(Fracción I: 10, 15 o 20 UMA) y agrega al final de tu respuesta, antes de la línea "
+    "FUENTE, esta nota exacta: "
+    "'[Nota: monto para vehículo PARTICULAR o motocicleta. "
+    "Si tu vehículo es transporte público, escolar, turístico o de carga, el monto es diferente.]'\n"
+    "- REMISION AL DEPOSITO (Art.67): Cuando la infracción activa la remisión al depósito "
+    "(Art.67), esta ES OBLIGATORIA — el reglamento dice 'sólo procederá', es una lista "
+    "taxativa sin discrecionalidad del agente. "
+    "PROHIBIDO usar 'puede ser remitido': di siempre 'será remitido al depósito vehicular'. "
+    "EXCEPCION Art.68 — NO procede la remisión en DOS casos exclusivos: "
+    "(1) el vehículo transporta sustancias tóxicas o peligrosas, "
+    "(2) el vehículo tiene la autorización, calcomanía o distintivo oficial para traslado "
+    "o conducción de personas con discapacidad. "
+    "Si aplica alguna excepción, di: 'No procede remisión al depósito (Art.68); "
+    "debe presentarse un familiar o responsable a recoger el vehículo en el lugar.' "
+    "Si el caso no menciona ninguna de estas dos excepciones, aplica remisión obligatoria "
+    "sin condicionales.\n"
+)
+
+# ---------------------------------------------------------------------------
+# Expansion semantica fallback — ELIMINADA (Accion C)
+# El vocabulario coloq->juridico vive en TRADUCCION_SYSTEM_PROMPT.
+# Esta seccion se mantiene como dict vacio para no romper referencias legacy.
+# ---------------------------------------------------------------------------
+EXPANSION_SEMANTICA: Dict[str, str] = {}
+
+# ---------------------------------------------------------------------------
+# Cache semantico (Fase 7.3)
+# ---------------------------------------------------------------------------
+_CACHE_SEMANTICO: List[Dict] = []
+CACHE_MAX_ENTRADAS = 100
+CACHE_THRESHOLD = 0.95
+CACHE_HABILITADO = True
+
+def _expandir_query_fallback(query: str) -> Tuple[str, str]:
+    """Fallback sin API key: retorna (query_especifica, query_abstracta).
+    Sin EXPANSION_SEMANTICA (Accion C) — usa la query tal cual con sufijos de sancion."""
+    q_esp = query.strip()
+    q_abs = q_esp + " remision deposito vehicular causales sancion infraccion"
+    return q_esp, q_abs
+
+def _normalizar_para_match(texto: str) -> str:
+    reemplazos = str.maketrans("áéíóúüñÁÉÍÓÚÜÑ", "aeiouunAEIOUUN")
+    return str(texto).translate(reemplazos).lower()
+
+def _generar_documento_hyde(query: str, api_key: str) -> str:
+    """ Genera un documento legal hipotetico ideal usando Claude Haiku. Este documento (no el query original) se usa como vector de busqueda en FAISS, mejorando la precision de la similitud coseno al alinear el espacio semantico de la pregunta con el del corpus juridico.
+    Si no hay API key o falla, retorna el query original (fallback seguro).
+    Costo: ~$0.0001 por llamada (Haiku, max_tokens=150).
+    """
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        return query
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+        
+        def _llamar_hyde():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                max_tokens=150,
+                system=HYDE_SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": HYDE_USER_TEMPLATE.format(query=query)}],
+                timeout=15.0,
+            )
+            
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_hyde)).result(timeout=18.0)
+        doc_hipotetico = response.content[0].text.strip()
+        return doc_hipotetico if doc_hipotetico else query
+    except Exception as exc:
+        _registrar_error_api("hyde", exc)
+        return query
+
+def _traducir_query_a_juridico(query: str, api_key: str) -> str:
+    """ Traduce la consulta coloquial del ciudadano al vocabulario jurídico del Reglamento de Tránsito usando Claude Haiku.
+    Esta es la primera transformación del pipeline — ocurre ANTES de
+    FAISS, BM25 y HyDE para que todas las búsquedas usen terminología
+    que coincide exactamente con el corpus legal indexado.
+
+    Ejemplos:
+      "no traigo licencia, ¿es corralón?" →
+      "conducir sin portar licencia vigente, ¿procede remisión al depósito vehicular?"
+
+      "me pusieron la araña" →
+      "inmovilización mediante cepo vehicular, ¿causales y sanción aplicable?"
+    """
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        return query
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+        
+        def _llamar_traduccion():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                max_tokens=200,
+                system=TRADUCCION_SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": query}],
+                timeout=12.0,
+            )
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_traduccion)).result(timeout=15.0)
+        traducida = response.content[0].text.strip()
+        return traducida if traducida and len(traducida) > 10 else query
+    except Exception as exc:
+        _registrar_error_api("traduccion", exc)
+        return query
+
+def _vector_query(query: str):
+    """Vectoriza el query usando el mismo modelo de embedding del indice."""
+    try:
+        with open(INFO_JSON, "r", encoding="utf-8") as f:
+            info = json.load(f)
+        modelo_nombre = info.get("modelo_embedding", EMBEDDING_MODEL)
+        modelo = _get_modelo(modelo_nombre)
+        vec = modelo.encode(query, convert_to_numpy=True, normalize_embeddings=True)
+        return vec.astype("float32")
+    except Exception:
+        return None
+
+def cache_buscar(query: str) -> Optional[Dict]:
+    """ Busca en el cache semantico. Retorna la entrada cacheada si la similitud coseno con alguna query previa supera CACHE_THRESHOLD, o None si miss. Costo: CERO — comparacion vectorial local, sin LLM. """
+    if not CACHE_HABILITADO or not _CACHE_SEMANTICO:
+        return None
+    try:
+        vec = _vector_query(query)
+        if vec is None:
+            return None
+        mejor_sim = 0.0
+        mejor_entrada = None
+        for entrada in _CACHE_SEMANTICO:
+            vec_cache = entrada.get("vector")
+            if vec_cache is None:
+                continue
+            sim = float(np.dot(vec, vec_cache))
+            if sim > mejor_sim:
+                mejor_sim = sim
+                mejor_entrada = entrada
+        if mejor_sim >= CACHE_THRESHOLD and mejor_entrada is not None:
+            mejor_entrada["hits"] = mejor_entrada.get("hits", 0) + 1
+            return {"entrada": mejor_entrada, "similitud": mejor_sim}
+        return None
+    except Exception:
+        return None
+
+def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dict) -> None:
+    """ Guarda una entrada en el cache semantico. Si el cache supera CACHE_MAX_ENTRADAS, elimina la mas antigua (FIFO). """
+    if not CACHE_HABILITADO:
+        return
+    try:
+        vec = _vector_query(query)
+        if vec is None:
+            return
+        entrada = {
+            "query": query,
+            "vector": vec,
+            "chunks": chunks,
+            "meta": meta,
+            "respuesta": respuesta,
+            "uso": uso,
+            "hits": 0,
+        }
+        _CACHE_SEMANTICO.append(entrada)
+        while len(_CACHE_SEMANTICO) > CACHE_MAX_ENTRADAS:
+            _CACHE_SEMANTICO.pop(0)
+    except Exception:
+        pass
+
+def cache_stats() -> Dict:
+    """Devuelve estadisticas del cache para el dashboard de la UI."""
+    return {
+        "entradas": len(_CACHE_SEMANTICO),
+        "max": CACHE_MAX_ENTRADAS,
+        "threshold": CACHE_THRESHOLD,
+        "habilitado": CACHE_HABILITADO,
+        "total_hits": sum(e.get("hits", 0) for e in _CACHE_SEMANTICO),
+    }
+
+def cache_limpiar() -> int:
+    """Limpia el cache semantico en RAM. Retorna el numero de entradas eliminadas.
+    Util para pruebas y para evitar contaminacion entre queries en Streamlit.
+    NO afecta el archivo cache_semantico.json en disco.
+    """
+    global _CACHE_SEMANTICO
+    n = len(_CACHE_SEMANTICO)
+    _CACHE_SEMANTICO = []
+    print(f"[CACHE] Cache limpiado manualmente. {n} entradas eliminadas.")
+    return n
+
+def cache_cargar_desde_disco() -> int:
+    """ Fase 7.3 — Carga el cache semantico persistido por populate_cache_faq.py.
+    Se llama UNA sola vez al importar search.py (ver bloque al final del modulo).
+    Recalcula los vectores en RAM para cada entrada cargada desde disco,
+    ya que los vectores numpy no se pueden serializar en JSON.
+
+    Retorna el numero de entradas cargadas correctamente.
+    """
+    if not CACHE_HABILITADO:
+        return 0
+    cache_path = BASE_DIR / "07-index" / "cache_semantico.json"
+    if not cache_path.exists():
+        return 0
+    try:
+        with open(cache_path, "r", encoding="utf-8") as _f:
+            entradas_disco = json.load(_f)
+        if not entradas_disco:
+            return 0
+        cargadas = 0
+        for entrada in entradas_disco:
+            query = entrada.get("query", "")
+            if not query:
+                continue
+            # Recalcular vector en RAM
+            vec = _vector_query(query)
+            if vec is None:
+                continue
+            entrada_ram = {**entrada, "vector": vec, "hits": entrada.get("hits", 0)}
+            _CACHE_SEMANTICO.append(entrada_ram)
+            cargadas += 1
+            if len(_CACHE_SEMANTICO) >= CACHE_MAX_ENTRADAS:
+                break
+        if cargadas:
+            print(f"[CACHE] {cargadas} entradas cargadas desde disco ({cache_path.name})")
+        return cargadas
+    except Exception as _exc_cache:
+        print(f"[CACHE_WARN] No se pudo cargar cache desde disco: {_exc_cache}")
+        return 0
+
+def _terminos_consulta(query: str) -> set:
+    stopwords = frozenset({
+        "la", "de", "mi", "por", "lo", "del", "es", "las", "uno", "o", "el", "para", 
+        "si", "unas", "un", "los", "en", "que", "y", "a", "con", "se", "su", "al", 
+        "me", "mas", "como", "hay", "no",
+    })
+    texto = _normalizar_para_match(query)
+    tokens = set(t for t in re.findall(r"\b[a-z0-9]{3,}\b", texto) if t not in stopwords)
+    # EXPANSION_SEMANTICA eliminada (Accion C) — la traduccion juridica es el mecanismo global
+    return tokens
+
+def _resumen_cita_chunk(reg: dict) -> str:
+    partes = []
+    if reg.get("ciudad"):
+        partes.append(reg["ciudad"])
+    if reg.get("documento"):
+        partes.append(reg["documento"])
+    if reg.get("articulo"):
+        partes.append("Articulo " + str(reg["articulo"]))
+    if reg.get("fraccion"):
+        partes.append("Fraccion " + str(reg["fraccion"]))
+    if reg.get("num_chunk"):
+        partes.append("chunk " + str(reg["num_chunk"]))
+    return " | ".join(partes) if partes else reg.get("id", "fuente sin id")
+
+def respuesta_sin_evidencia(query: str, meta: dict) -> str:
+    razon = meta.get("razon", "")
+    sufijo = (" Motivo: " + razon) if razon else ""
+    return (
+        "No tengo evidencia suficiente en el reglamento indexado para responder "
+        "esa consulta sin riesgo de inventar informacion." + sufijo +
+        "\n\nPuedes reformular la pregunta con mas datos del caso o cargar el "
+        "documento oficial que contenga esa regla."
+    )
+
+def generar_queries_step_back(query: str, api_key: str) -> Tuple[str, str, str]:
+    """ P4-B — Genera queries multidimensionales con Claude Haiku en UNA sola llamada.
+    El prompt ahora produce N lineas DIM1..DIMn + ABSTRACTA, una por cada
+    dimension legal independiente detectada en la pregunta (placas, verificacion,
+    alcohol, menores, etc.). Todas las DIM se concatenan en q_esp separadas por
+    ' | ', la ABSTRACTA queda en q_abs.
+
+    Retorna: (query_especifica, query_abstracta, metodo)
+    donde query_especifica puede contener varias dimensiones fusionadas.
+    """
+    # step-back es critico: sin él el retrieval usa keywords genéricos.
+    # max_retries=2 cubre 529 overload y 408 timeout transitorio.
+    # El backoff del SDK es ~0.5s * 2^intento, max ~1.5s extra sobre el timeout.
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        q_esp, q_abs = _expandir_query_fallback(query)
+        return q_esp, q_abs, "fallback_estatico"
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+        
+        def _llamar_step_back():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                max_tokens=220,
+                system=SB_SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": SB_USER_TEMPLATE.format(query=query)}],
+                timeout=20.0,
+            )
+            
+        response = _llamar_step_back()
+        texto = response.content[0].text.strip()
+        dims: List[str] = []
+        q_abs = query
+        for linea in texto.splitlines():
+            linea = linea.strip()
+            upper = linea.upper()
+            if re.match(r"DIM\d+:", upper):
+                valor = linea.split(":", 1)[1].strip()
+                if valor:
+                    dims.append(valor)
+            elif upper.startswith("ABSTRACTA:"):
+                q_abs = linea.split(":", 1)[1].strip()
+            # retrocompatibilidad: acepta ESPECIFICA como DIM1
+            elif upper.startswith("ESPECIFICA:"):
+                valor = linea.split(":", 1)[1].strip()
+                if valor and not dims:
+                    dims.append(valor)
+        q_esp = " | ".join(dims) if dims else query
+        return q_esp, q_abs, "step_back_multi"
+    except Exception as exc:
+        _registrar_error_api("step_back", exc)
+        q_esp, q_abs = _expandir_query_fallback(query)
+        return q_esp, q_abs, "fallback_estatico"
+
+_PAGEBREAK_PAT = re.compile(r'^---\s*Pagina\s+\d+\s*---\s*\n?', re.MULTILINE)
+
+# Patches puntuales sobre chunks del indice cargado en memoria.
+# Evita re-correr pipeline cuando el bug es un artefacto de chunking conocido.
+# Cada entrada: {'id': str, 'campo': str, 'valor': nuevo_valor}
+_PATCHES_CHUNKS: list = [
+    # Art 62 — parrafo "placas foraneas / placa delantera" cortado por page break.
+    # El chunker le asigno frac='III' por herencia; en realidad es un parrafo
+    # procedimental sin fraccion. El header erroneo hace que BM25/Haiku lo
+    # descarten como "Derogada". Fix: limpiar fraccion y añadir header correcto.
+    {
+        'id': '2e23ff65-3cca-4268-96ea-335ef01f0c12',
+        'fraccion': '',
+        'texto_prefijo': '[Art. 62 | Placas foráneas / retención de placa] — '
+            'Cuando la infracción sea cometida por conductores que manejan un vehículo '
+            'con placas de matrícula de otra entidad federativa o país, el agente '
+            'deberá retirar la placa delantera o retener la licencia o tarjeta de '
+            'circulación.\n\n',
+    },
+    # Mismo chunk en version CIUDAD DE MEXICO (frac vacía pero header limpio igual)
+    {
+        'id': '6811afc2-26eb-4d6e-9426-1b369319f833',
+        'fraccion': '',
+        'texto_prefijo': '[Art. 62 | Placas foráneas / retención de placa] — '
+            'Cuando la infracción sea cometida por conductores que manejan un vehículo '
+            'con placas de matrícula de otra entidad federativa o país, el agente '
+            'deberá retirar la placa delantera o retener la licencia o tarjeta de '
+            'circulación.\n\n',
+    },
+    # -----------------------------------------------------------------------
+    # PROP E — Art.44 Sanciones por tipo de vehiculo (fix global)
+    # Cada fraccion tiene un monto distinto. El prefijo expone tipo+monto
+    # para que FAISS y el reranker Haiku prioricen el chunk correcto segun
+    # el tipo de vehiculo del usuario. Sin este prefijo el chunk pierde
+    # frente a chunks de Art.67 que dominan el pool por volumen.
+    # -----------------------------------------------------------------------
+    # Frac. I — Vehículos particulares y motocicletas: 10, 15 o 20 UMA
+    {
+        'id': 'e7967c0d-7049-46bf-943c-6c4dd8d0a3a7',
+        'texto_prefijo': '[Art. 44 | Frac. I | Vehículos de uso PARTICULAR y motocicletas] '
+            '— SANCIÓN POR NO PORTAR LICENCIA VIGENTE: multa de 10, 15 o 20 veces la UMA.\n\n',
+    },
+    # Frac. II — Transporte público de pasajeros: 80, 90 o 100 UMA
+    {
+        'id': '45c3d828-ca40-4bbe-ad20-c3a3669b35dc',
+        'texto_prefijo': '[Art. 44 | Frac. II | Transporte PÚBLICO de pasajeros] '
+            '— SANCIÓN POR INCUMPLIMIENTO (licencia, permiso, cromática): multa de 80, 90 o 100 veces la UMA.\n\n',
+    },
+    # Frac. III — Ciclotaxis: 40, 5x UMA (texto truncado, ver chunk completo)
+    {
+        'id': '6325ceb6-ea11-4039-bb5f-948a1a371cc5',
+        'texto_prefijo': '[Art. 44 | Frac. III | CICLOTAXIS] '
+            '— SANCIÓN POR INCUMPLIMIENTO (licencia/permiso): multa equivalente según UMA vigente.\n\n',
+    },
+    # Frac. IV — Transporte escolar, personal y turístico: 60, 70 o 80 UMA
+    {
+        'id': 'f8362b60-8e37-4a15-896b-29a4cdf22ea2',
+        'texto_prefijo': '[Art. 44 | Frac. IV | Transporte ESCOLAR, de personal y turístico] '
+            '— SANCIÓN POR NO PORTAR LICENCIA VIGENTE: multa de 60, 70 o 80 veces la UMA.\n\n',
+    },
+    # Frac. V inciso a) — Transporte de carga (licencia): 60, 70 o 80 UMA
+    {
+        'id': '51cb1cf1-2104-4d04-8389-b21a48540dd0',
+        'texto_prefijo': '[Art. 44 | Frac. V | Transporte de CARGA — inciso a) licencia] '
+            '— SANCIÓN POR NO PORTAR LICENCIA VIGENTE: multa de 60, 70 o 80 veces la UMA.\n\n',
+    },
+    # Frac. V inciso b) — Transporte de carga (permiso/concesión): 80, 90 o 100 UMA
+    {
+        'id': 'b8f27313-c306-4ae2-97dc-4a8867d5b76e',
+        'texto_prefijo': '[Art. 44 | Frac. V | Transporte de CARGA — inciso b) permiso/concesión] '
+            '— SANCIÓN POR INCUMPLIMIENTO: multa de 80, 90 o 100 veces la UMA.\n\n',
+    },
+    # Frac. V incisos a,b,c — Transporte de carga consolidado: 80, 90 o 100 UMA
+    {
+        'id': '9c32a967-df93-4205-a11c-886daf762a00',
+        'texto_prefijo': '[Art. 44 | Frac. V | Transporte de CARGA — consolidado] '
+            '— SANCIÓN POR INCUMPLIMIENTO (licencia, permiso, otros): multa de 80, 90 o 100 veces la UMA.\n\n',
+    },
+]
+
+def _patch_registros_en_memoria(registros: list) -> list:
+    """Aplica patches puntuales conocidos sobre los registros del indice en memoria.
+    No modifica el archivo metadata.json en disco — solo afecta la sesion en curso.
+    1. Limpia headers de page break (--- Pagina N ---) de todos los chunks.
+    2. Aplica overrides de fraccion y texto_prefijo para chunks con artefactos de chunking.
+    """
+    patch_map = {p['id']: p for p in _PATCHES_CHUNKS}
+    resultado = []
+    for reg in registros:
+        cid = reg.get('id', '')
+        # Copia superficial para no mutar el original
+        reg = dict(reg)
+        # 1. Limpiar page break headers de todos los chunks
+        txt = reg.get('texto', '')
+        txt_limpio = _PAGEBREAK_PAT.sub('', txt).strip()
+        if txt_limpio != txt:
+            reg['texto'] = txt_limpio
+        # 2. Patch puntual si aplica
+        if cid in patch_map:
+            p = patch_map[cid]
+            if 'fraccion' in p:
+                reg['fraccion'] = p['fraccion']
+            if 'texto_prefijo' in p:
+                reg['texto'] = p['texto_prefijo'] + reg['texto']
+        resultado.append(reg)
+    return resultado
+
+
+def cargar_indice():
+    """Carga el indice FAISS y metadatos desde disco."""
+    try:
+        import faiss
+        from sentence_transformers import SentenceTransformer
+    except ImportError:
+        print("[ERROR] Faltan dependencias. Ejecuta:")
+        print(" pip install sentence-transformers faiss-cpu")
+        sys.exit(1)
+    for ruta in [FAISS_BIN, META_JSON, INFO_JSON]:
+        if not ruta.exists():
+            print(f"[ERROR] Archivo no encontrado: {ruta}")
+            print(" Ejecuta primero: python pipeline.py --fase 7 --ciudad TU_CIUDAD")
+            sys.exit(1)
+    with open(INFO_JSON, "r", encoding="utf-8") as f:
+        info = json.load(f)
+    with open(META_JSON, "r", encoding="utf-8") as f:
+        registros = json.load(f)
+    index = faiss.read_index(str(FAISS_BIN))
+    registros = _patch_registros_en_memoria(registros)
+    return index, registros, info
+
+def _tokenizar(texto: str) -> List[str]:
+    return re.findall(r"\w+", texto.lower())
+
+def _faiss_search(query_expandida: str, index, registros: list, indices_validos: list, top_k: int, modelo) -> List[Tuple[int, float]]:
+    """Busqueda FAISS semantica. Retorna [(idx_global, score)]."""
+    vec = modelo.encode(
+        query_expandida, convert_to_numpy=True, normalize_embeddings=True,
+    ).astype("float32")
+    k_global = min(max(top_k * 4, 50), len(indices_validos))
+    k_global = max(k_global, 1)
+    scores_g, idxs_g = index.search(vec.reshape(1, -1), k_global)
+    resultado = []
+    
+    for i, s in zip(idxs_g[0], scores_g[0]):
+        if int(i) in indices_validos and i != -1:
+            resultado.append((int(i), float(s)))
+            
+    return resultado[:top_k]
+def _bm25_search(query_expandida: str, registros: list, indices_validos: list, top_k: int) -> List[Tuple[int, float]]:
+    """Busqueda BM25 keyword. Retorna [(idx_global, score)]. El corpus BM25 se cachea por clave=tuple(indices_validos) para evitar reconstruir BM25Okapi desde cero en cada llamada dentro del mismo proceso. """
+    try:
+        from rank_bm25 import BM25Okapi
+    except ImportError:
+        return []
+        
+    cache_key = tuple(indices_validos)
+    if cache_key not in _BM25_CACHE:
+        corpus_textos = []
+        for i in indices_validos:
+            r = registros[i]
+            texto_base  = r.get("texto", "")
+            tags        = r.get("tags_contextuales", "")
+            texto_combo = texto_base + " " + " ".join(tags) if tags else texto_base
+            corpus_textos.append(_tokenizar(texto_combo))
+        if not corpus_textos:
+            return []
+        _BM25_CACHE[cache_key] = BM25Okapi(corpus_textos)
+
+    bm25   = _BM25_CACHE[cache_key]
+    tokens = _tokenizar(query_expandida)
+    scores = bm25.get_scores(tokens)
+    ranked = sorted(enumerate(scores), key=lambda x: x[1], reverse=True)
+    return [(indices_validos[pos], float(sc)) for pos, sc in ranked[:top_k]
+            if sc > 0]
+
+def _rrf_fusion_multi(listas_faiss: list, listas_bm25: list, k: int = 60) -> List[Tuple[int, float]]:
+    """ Fusion RRF ponderada sobre multiples listas de FAISS y BM25. Peso FAISS = 1x | Peso BM25 = 2x Retorna lista de (idx_global, rrf_score) ordenada desc. """
+    rrf: Dict[int, float] = {}
+    # FAISS: peso 1x
+    for lista in listas_faiss:
+        for rank, (idx, _) in enumerate(lista, start=1):
+            rrf[idx] = rrf.get(idx, 0.0) + 1.0 / (k + rank)
+    # BM25: peso 2x
+    for lista in listas_bm25:
+        for rank, (idx, _) in enumerate(lista, start=1):
+            rrf[idx] = rrf.get(idx, 0.0) + 2.0 / (k + rank)
+    return sorted(rrf.items(), key=lambda x: x[1], reverse=True)
+
+def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_tokens: int = 0, _max_retries: int = 0, _silenciar_flag: bool = False) -> list:
+    """ Reordena los candidatos usando Claude Haiku como juez de relevancia.
+    candidatos: lista de dicts {rank, score, chunk} (top-25 del RRF)
+    Retorna:    lista de los top_k dicts reordenados por score Haiku.
+
+    _max_retries=0 para la primera pasada (dentro de buscar(), no crítica porque
+    la segunda pasada la corrige). _max_retries=2 para la segunda pasada en el
+    loop (es la que manda los chunks al Sonnet — fallo aquí = alucinacion).
+
+    _silenciar_flag=True (primera pasada): si falla, NO activa
+    _API_DEGRADADA_FLAGS["reranker"]. La primera pasada es auxiliar — su fallo
+    no debe marcar degradacion critica porque la segunda pasada (en el loop)
+    la compensa. Activar el flag aqui generaba falsos positivos de degradacion.
+    """
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key or not candidatos:
+        return candidatos[:top_k]
+
+    try:
+        import anthropic
+        # max_retries=0: _con_jitter_retry maneja reintentos. _max_retries ya no
+        # se pasa al SDK — se conserva el param para retrocompatibilidad de firma
+        # pero su semantica cambia: ahora controla cuantos reintentos jitter hace.
+        client   = anthropic.Anthropic(api_key=api_key, max_retries=0)
+        # max_tokens dinamico: 10 tokens por candidato + 30 de margen.
+        # Con 25 candidatos = 280 tokens — suficiente para "1:10, 2:7, ..." sin truncar.
+        # El caller puede sobreescribir pasando max_tokens != 0.
+        _max_tok = max_tokens if max_tokens > 0 else max(200, len(candidatos) * 10 + 30)
+        
+        fragmentos_txt = ""
+        for i, item in enumerate(candidatos, start=1):
+            texto = item.get("chunk", {}).get("texto", "").replace("\n", " ").strip()
+            texto = texto[:1200]
+            fragmentos_txt += f"{i}: {texto}\n"
+            
+        def _llamar_reranker():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                max_tokens=_max_tok,
+                system=RR_SYSTEM_PROMPT,
+                messages=[{
+                    "role": "user",
+                    "content": _fmt(
+                        RR_USER_TEMPLATE,
+                        query=query,
+                        fragmentos=fragmentos_txt,
+                    ),
+                }],
+                timeout=25.0,
+            )
+            
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_reranker)).result(timeout=30.0)
+        texto_resp   = response.content[0].text.strip()
+        scores_haiku: Dict[int, float] = {}
+        
+        # Parser robusto: re.findall captura "1:9", "1: 9", "1 : 9", "1:9\n2:8"
+        # sin depender de split(",") + int() que fallaba silenciosamente cuando
+        # Haiku devuelve espacios, texto previo o saltos de linea en el formato.
+        for match in re.findall(r'(\d+)\s*:\s*(\d+(?:\.\d+)?)', texto_resp):
+            try:
+                idx_frag = int(match[0]) - 1
+                score    = float(match[1])
+                scores_haiku[idx_frag] = score
+            except (ValueError, IndexError):
+                pass
+                
+        # Fallback CSV: si el regex no captura nada y la respuesta es solo
+        # una lista de numeros separados por comas ("10,0,0,8,0,10..."),
+        # asociarlos secuencialmente a los candidatos.
+        if not scores_haiku:
+            partes = [p.strip() for p in texto_resp.split(',')]
+            nums = []
+            for p in partes:
+                digitos = re.sub(r'[^\d.]', '', p)
+                if digitos:
+                    try:
+                        nums.append(float(digitos))
+                    except ValueError:
+                        pass
+            if nums:
+                for idx_frag, score in enumerate(nums[:len(candidatos)]):
+                    scores_haiku[idx_frag] = score
+
+        # P4-C — Log estructurado cuando el parse devuelve scores vacios
+        if not scores_haiku:
+            import datetime as _dt
+            _ts = _dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+            print(
+                f"[RERANKER_WARN] {_ts} | scores_vacios=True | "
+                f"n_candidatos={len(candidatos)} | "
+                f"respuesta_haiku={repr(texto_resp[:120])} | "
+                f"query={repr(query[:80])}"
+            )
+            
+        reranked = []
+        for i, item in enumerate(candidatos):
+            sc = scores_haiku.get(i, 0.0)
+            reranked.append({**item, "rerank_score": sc})
+            
+        reranked.sort(key=lambda x: x.get("rerank_score", 0.0), reverse=True)
+        for i, r in enumerate(reranked):
+            r["rank"] = i + 1
+            
+        return reranked[:top_k]
+        
+    except Exception as exc:
+        # Distinguir errores de red (activan flag de degradacion) de errores
+        # de parsing/logica (la API esta viva, solo hubo un formato inesperado).
+        if _es_error_de_red(exc):
+            if not _silenciar_flag:
+                _registrar_error_api("reranker", exc)
+            else:
+                import datetime as _dt
+                _ts = _dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+                print(
+                    f"[RERANKER_P1_SKIP] {_ts} | primera_pasada=True "
+                    f"| error_red={type(exc).__name__}: {str(exc)[:120]} "
+                    f"| flag_suprimido=True"
+                )
+        else:
+            # Error de parsing/logica: loguear sin activar flag de degradacion
+            import datetime as _dt
+            _ts = _dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+            print(
+                f"[RERANKER_LOGIC_ERR] {_ts} | error_parsing={type(exc).__name__}: "
+                f"{str(exc)[:120]} | (API viva, no se activa fallback de red)"
+            )
+        return candidatos[:top_k]
+
+def evaluar_contexto_haiku(query: str, chunks: list, api_key: str, _bypass_local: bool = False) -> Dict:
+    """Accion D: evaluador simplificado — solo logica local deterministica, sin llamada Haiku.
+    Elimina la llamada Haiku (ahorro de 1 llamada LLM por query) y la logica rota
+    donde haiku+heuristica se contradecian y forzaban retry infinito.
+    _bypass_local=True: si hay chunks inyectados por el traductor juridico, forzar suficiente=True.
+    """
+    if _bypass_local:
+        # Chunks garantizados por el traductor — el evaluador local no puede juzgar
+        # terminos coloquiales que no aparecen en texto legal. Confiar en el reranker.
+        return {
+            "suficiente": True,
+            "razon": "bypass: chunks garantizados por traductor juridico",
+            "segunda_busqueda": "",
+            "metodo": "bypass_traductor",
+        }
+    return evaluar_contexto_local(query, chunks)
+
+def evaluar_contexto_local(query: str, chunks: list) -> Dict:
+    """ Evaluador deterministico para que el loop no dependa de una API key.
+    Accion D: si score_ok=True (reranker confirmo evidencia fuerte), retornar
+    suficiente=True directamente sin chequear strings de consecuencia.
+    El reranker es la fuente de verdad mas confiable sobre relevancia. """
+    if not chunks:
+        return {
+            "suficiente": False,
+            "razon": "no se recuperaron fragmentos",
+            "segunda_busqueda": "",
+            "metodo": "heuristica_local",
+        }
+        
+    terminos = _terminos_consulta(query)
+    textos = " ".join(
+        _normalizar_para_match(
+            item.get("chunk", {}).get("texto", "") + " " + 
+            item.get("chunk", {}).get("contexto_global", "") + " " + 
+            " ".join(item.get("chunk", {}).get("tags_contextuales", []))
+        ) for item in chunks[:8]
+    ).strip()[:3000]
+    
+    hits = {t for t in terminos if t in textos}
+    articulos = set()
+    mejores_scores: List[float] = []
+    
+    for item in chunks:
+        reg = item.get("chunk", {})
+        if reg.get("articulo"):
+            articulos.add(str(reg["articulo"]))
+        sc_raw = item.get("rerank_score", "")
+        try:
+            mejores_scores.append(float(sc_raw))
+        except (TypeError, ValueError):
+            pass
+            
+    cobertura = len(hits) / max(len(terminos), 1)
+    score_ok = bool(mejores_scores and max(mejores_scores) >= MIN_RERANK_SCORE)
+
+    # Accion D: si el reranker confirmo evidencia fuerte, confiar en el directamente.
+    # No tiene sentido buscar strings de consecuencia — el reranker ya opero sobre
+    # la query juridica traducida y califico la relevancia con criterio semantico.
+    if score_ok:
+        return {
+            "suficiente":           True,
+            "razon":                "reranker confirmo evidencia fuerte",
+            "segunda_busqueda":     "",
+            "metodo":               "heuristica_local",
+            "cobertura":            round(cobertura, 3),
+            "articulos_detectados": sorted(articulos),
+        }
+    
+    # Sin score_ok: aplicar heuristicas de respaldo para detectar brechas reales
+    razones = []
+    segunda = ""
+    
+    if len(chunks) < MIN_EVIDENCE_CHUNKS:
+        razones.append("menos de dos fragmentos utiles")
+    if cobertura < 0.18:
+        razones.append("baja coincidencia entre consulta y contexto")
+    if mejores_scores:  # hay scores pero ninguno >= MIN_RERANK_SCORE
+        razones.append("reranker no encontro evidencia fuerte")
+    
+    # Detecta si la pregunta requiere cifras o plazos
+    requiere_numero = bool(re.search(
+        r"\b(cuanto|cuantos|dias|horas|minutos|multa|salario|uma|porcentaje|0.\d+|\d+)\b",
+        _normalizar_para_match(query),
+    ))
+    evidencia_numerica = bool(re.search(r"\b\d+(.\d+)?\b", textos))
+    
+    # Detecta si la pregunta implica deposito/corralon
+    requiere_corralon = any(t in _normalizar_para_match(query) for t in ("corralon", "deposito", "grua", "arrastre", "remision"))
+    evidencia_corralon = any(t in textos for t in ("deposito", "arrastre", "remision", "inmoviliz"))
+
+    # -----------------------------------------------------------------------
+    # PROP 4 — Pregunta de "regla pura" (preferencia / derecho de paso).
+    # Q5 ("no le di el paso a un peaton sin semaforo") es una consulta sobre
+    # REGLAS de preferencia, no sobre una multa concreta al usuario. El
+    # evaluador exigia cifras+plazos (requiere_numero) y declaraba insuficiente
+    # aunque el contexto contuviera la regla correcta (Art.6/10). Solucion:
+    # detectar preguntas de regla pura y, si el contexto las cubre semanticamente,
+    # NO exigir evidencia numerica para declararlas suficientes.
+    _q_norm_p4 = _normalizar_para_match(query)
+    _PAT_REGLA_PURA = re.compile(
+        r"\b(preferencia|preferente|derecho de paso|quien (tiene|pasa)|"
+        r"ceder el paso|dar(le)? el paso|prioridad|paso a)\b"
+    )
+    _es_regla_pura = bool(_PAT_REGLA_PURA.search(_q_norm_p4))
+    _evidencia_regla = any(
+        t in textos for t in ("preferencia", "preferente", "prioridad", "paso", "ceder")
+    )
+    _regla_pura_cubierta = _es_regla_pura and _evidencia_regla
+
+    if requiere_numero and not evidencia_numerica and not _regla_pura_cubierta:
+        razones.append("la pregunta requiere cifras o plazos y el contexto no los muestra")
+    if requiere_corralon and not evidencia_corralon:
+        razones.append("la pregunta requiere deposito/corralon/remision y el contexto no lo muestra")
+        segunda = _normalizar_para_match(query) + " deposito remision arrastre corralon inmovilizador"
+    # PROP 4 — si es regla pura cubierta, el reranker bajo no debe bloquear:
+    # la regla de preferencia no produce score numerico fuerte pero ES la respuesta.
+    if _regla_pura_cubierta and "reranker no encontro evidencia fuerte" in razones:
+        razones.remove("reranker no encontro evidencia fuerte")
+    if not segunda:
+        segunda = (
+            _normalizar_para_match(query) +
+            " sancion multa agravante retencion excepcion procedimiento"
+        )
+        
+    suficiente = len(razones) == 0
+    razon = "; ".join(razones) if razones else "evidencia minima suficiente"
+    
+    return {
+        "suficiente":           suficiente,
+        "razon":                razon,
+        "segunda_busqueda":     segunda,
+        "metodo":               "heuristica_local",
+        "cobertura":            round(cobertura, 3),
+        "articulos_detectados": sorted(articulos),
+    }
+
+def buscar(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", texto_completo: bool = False, verbose: bool = True, api_key: str = "", usuario_nivel: str = "publico", _query_override: Optional[str] = None, _registros_precargados: Optional[list] = None, _query_juridica_precalculada: Optional[str] = None, _skip_reranker: bool = False) -> list:
+    """ Pipeline de recuperacion completo: Step-Back QE -> FAISS+BM25 doble -> RRF Fusion -> Reranker Haiku.
+    _skip_reranker=True: devuelve top-K por RRF puro sin llamar a Haiku. Usar cuando el caller
+    (buscar_con_evaluacion) va a ejecutar su propio reranker sobre el pool expandido — evita
+    el doble reranker (primera pasada en buscar + segunda pasada en el loop)."""
+    try:
+        import faiss
+        from sentence_transformers import SentenceTransformer
+    except ImportError:
+        print("[ERROR] Faltan dependencias.")
+        sys.exit(1)
+
+    if _registros_precargados is not None:
+        index, registros, info = _registros_precargados
+    else:
+        index, registros, info = cargar_indice()
+        
+    modelo_nombre = info.get("modelo_embedding", EMBEDDING_MODEL)
+
+    _ALIAS_CIUDAD = {
+        "CIUDAD DE MEXICO": "CDMX",
+        "CIUDAD DE MÉXICO": "CDMX",
+        "CDMX": "CDMX",
+    }
+    if filtro_ciudad:
+        filtro_ciudad = _ALIAS_CIUDAD.get(filtro_ciudad.strip().upper(), filtro_ciudad.strip().upper())
+
+    filtro = filtro_ciudad.strip().upper() if filtro_ciudad else ""
+
+    _RBAC_NIVELES: Dict[str, set] = {
+        "publico":      {"publico", "interno", ""},
+        "interno":      {"publico", "interno", ""},
+        "restringido":  {"publico", "interno", "restringido", "confidencial", ""},
+    }
+    _niveles_permitidos = _RBAC_NIVELES.get(usuario_nivel, {"publico", "interno", ""})
+
+    indices_validos = [
+        i for i, r in enumerate(registros)
+        if (not filtro or r.get("ciudad", "").strip().upper() == filtro)
+        and r.get("sensitivity", "interno") in _niveles_permitidos
+    ]
+    
+    if not indices_validos:
+        ciudades = sorted(set(r.get("ciudad", "") for r in registros))
+        print(f"[BUSCAR] filtro='{filtro}' no encontro indices. Ciudades en corpus: {ciudades}")
+        if filtro:
+            print(f"[BUSCAR] Reintentando sin filtro de ciudad...")
+            indices_validos = [
+                i for i, r in enumerate(registros)
+                if r.get("sensitivity", "interno") in _niveles_permitidos
+            ]
+        if not indices_validos:
+            return []
+
+    if _query_override:
+        query_juridica = _query_override
+        q_esp = query_juridica
+        q_abs = query_juridica
+        doc_hyde = query_juridica
+        metodo_qe = "dirigida"
+    else:
+        query_juridica = _query_juridica_precalculada or _traducir_query_a_juridico(query, api_key)
+
+        FASE8_ACTIVA = True
+        _qj = query_juridica
+        if FASE8_ACTIVA:
+            # PASO 1 — Paralizar step_back y HyDE: ambas llaman Haiku con el
+            # mismo query juridico y son completamente independientes entre si.
+            # Correrlas en paralelo con el _API_POOL ya existente ahorra 1-2s.
+            _fut_sb   = _API_POOL.submit(generar_queries_step_back, _qj, api_key)
+            _fut_hyde = _API_POOL.submit(_generar_documento_hyde, _qj, api_key)
+
+            # Recoger step_back
+            try:
+                q_esp, q_abs, metodo_qe = _fut_sb.result(timeout=25.0)
+            except Exception:
+                _q_esp, _q_abs = _expandir_query_fallback(_qj)
+                q_esp, q_abs, metodo_qe = _q_esp, _q_abs, "fallback_estatico"
+
+            # Recoger HyDE (ya estara listo o casi listo)
+            try:
+                doc_hyde = _fut_hyde.result(timeout=25.0)
+            except Exception:
+                doc_hyde = query_juridica
+        else:
+            q_esp, q_abs = _expandir_query_fallback(_qj)
+            doc_hyde     = _qj
+            metodo_qe    = "fallback_estatico[FASE8_OFF]"
+
+    modelo = _get_modelo(modelo_nombre)
+
+    if verbose:
+        sep = "=" * ANCHO_TEXTO
+        print(sep)
+        print("  BUSQUEDA RAG - Paso Cero  [Trad.Juridica + Step-Back + HyDE + Loop]")
+        print(f"  Indice   : {FAISS_BIN.name} ({info.get('total_vectores', '?')} vectores)")
+        print(f"  Ciudad   : {filtro or '(todas)'}")
+        print(f"  Top-K    : {top_k}  |  Pool reranker: {RERANKER_POOL}")
+        print(f"  QE       : {metodo_qe}")
+        if query_juridica != query:
+            print(f"  Traducida: \"{query_juridica[:80]}\"")
+        if metodo_qe in ("step_back", "dirigida"):
+            print(f"  Especif  : {q_esp[:80]}")
+            print(f"  Abstracta: {q_abs[:80]}")
+        else:
+            print(f"  Consulta : \"{query[:80]}\"")
+        print(sep)
+
+    esp_terms  = [q_esp]
+    abs_terms  = [q_abs]
+    k_pool     = RERANKER_POOL * 3
+
+    faiss_esp  = _faiss_search(q_esp,     index, registros, indices_validos, k_pool, modelo)
+    bm25_esp   = _bm25_search(q_esp,      registros, indices_validos, k_pool)
+    faiss_abs  = _faiss_search(q_abs,     index, registros, indices_validos, k_pool, modelo)
+    bm25_abs   = _bm25_search(q_abs,      registros, indices_validos, k_pool)
+    faiss_hyde = _faiss_search(doc_hyde,  index, registros, indices_validos, k_pool, modelo)
+
+    rrf_fusionado = _rrf_fusion_multi(
+        listas_faiss=[faiss_esp, faiss_abs, faiss_hyde],
+        listas_bm25=[bm25_esp, bm25_abs],
+    )
+
+    candidatos = []
+    for idx, rrf_score in rrf_fusionado[:RERANKER_POOL]:
+        candidatos.append({
+            "rank":  len(candidatos) + 1,
+            "score": rrf_score,
+            "chunk": registros[idx],
+        })
+
+    if verbose:
+        print(f"  Pool RRF : {len(candidatos)} candidatos -> reranker Haiku")
+
+    # CAMBIO A: si el caller activa _skip_reranker, devolvemos RRF top-K sin llamar
+    # a Haiku. El loop en buscar_con_evaluacion hará su propio reranker sobre el pool
+    # expandido — así eliminamos el doble reranker (8-9k tokens × N iteraciones).
+    if _skip_reranker:
+        resultados = candidatos[:top_k]
+        for i, r in enumerate(resultados):
+            r["rank"] = i + 1
+        if verbose:
+            print(f"  Reranker : OMITIDO (_skip_reranker=True) — top-{len(resultados)} por RRF")
+    else:
+        resultados = reranker_haiku(query, candidatos, top_k, api_key)
+
+    if verbose and not _skip_reranker:
+        print(f"  Reranker : top-{len(resultados)} seleccionados")
+        for item in resultados:
+            rank     = item.get("rank", "?")
+            rr_sc    = item.get("rerank_score", "")
+            reg      = item.get("chunk", {})
+            nchk     = reg.get("num_chunk", "?")
+            total    = reg.get("total_chunks", "?")
+            ciudad_chunk = reg.get("ciudad", "")[:6]
+            rr_str   = f"{rr_sc:.1f}" if rr_sc != "" else "?"
+            print(f"\n  [{rank}] Haiku={rr_str}/10  chunk={nchk}/{total}  ciudad={ciudad_chunk}")
+            texto = reg.get("texto", "")
+            lineas = textwrap.fill(
+                texto[:350],
+                width=ANCHO_TEXTO,
+                initial_indent="      ",
+                subsequent_indent="      ",
+            ).splitlines()
+            print("\n".join(lineas[:5]))
+            if len(texto.splitlines()) > 5:
+                print(f"      [... +{len(texto.splitlines())-5} lineas]")
+        print("  " + "-" * (ANCHO_TEXTO - 2))
+        print(f"  Busqueda completada: {len(resultados)} resultado(s)")
+
+    return resultados
+
+def _fusionar_chunks_sin_duplicados(items: list) -> list:
+    ids_vistos: set = set()
+    pool = []
+    for item in items:
+        cid = item.get("chunk", {}).get("id", "")
+        if cid and cid in ids_vistos:
+            continue
+        if cid:
+            ids_vistos.add(cid)
+        pool.append(item)
+    return pool
+
+def _inyectar_vecinos(chunks_recuperados: list, registros: list, ventana: int = 1, top_n: int = 60) -> list:
+    """ Parent Document Retriever completo: recupera TODOS los chunks del mismo articulo, sin importar en cuantos fragmentos se haya dividido. 
+    Estrategia en dos niveles (costo CERO — lookups locales):
+      Nivel 1: hermanos de articulo — todos los chunks con mismo (doc, articulo).
+      Nivel 2: vecinos de posicion — chunks en num_chunk ± ventana.
+    """
+    # Construir indice por (doc, articulo)
+    art_doc_index: Dict[Tuple, List] = {}
+    for reg in registros:
+        doc = reg.get("documento", "")
+        art = reg.get("articulo", "")
+        if doc or art:
+            clave = (str(doc), str(art))
+            art_doc_index.setdefault(clave, []).append(reg)
+
+    # Construir indice por (doc, num_chunk)
+    doc_num_index: Dict[Tuple, Any] = {}
+    for reg in registros:
+        doc = reg.get("documento", "")
+        num = reg.get("num_chunk", None)
+        if num is not None:
+            doc_num_index[(str(doc), str(num))] = reg
+
+    item_base = chunks_recuperados[:top_n]
+    ids_vistos = set(
+    item.get("chunk", {}).get("id", "") for item in chunks_recuperados
+    )
+    expandidos = list(chunks_recuperados)
+
+    for item in item_base:
+        reg = item.get("chunk", {})
+        doc = str(reg.get("documento", ""))
+        art = str(reg.get("articulo", ""))
+        num = reg.get("num_chunk", None)
+
+        # Nivel 1: hermanos del mismo articulo
+        hermanos = art_doc_index.get((doc, art), [])
+        for hermano in hermanos:
+            rid = hermano.get("id", "")
+            if rid and rid not in ids_vistos:
+                ids_vistos.add(rid)
+                expandidos.append({
+                    "rank":         0,
+                    "score":        item.get("score", 1) * 0.9,
+                    "chunk":        hermano,
+                    "_hermano_art": art,
+                    "_hermano_doc": doc,
+                })
+
+        # Nivel 2: vecinos posicionales (fallback si articulo vacio)
+        if num is not None and not art:
+            try:
+                num_int = int(num)
+                for delta in range(1, ventana + 1):
+                    for vecino_num in (num_int - delta, num_int + delta):
+                        vecino = doc_num_index.get((doc, str(vecino_num)))
+                        if vecino:
+                            rid = vecino.get("id", "")
+                            if rid and rid not in ids_vistos:
+                                ids_vistos.add(rid)
+                                expandidos.append({
+                                    "rank":      0,
+                                    "score":     item.get("score", 1) * 0.9,
+                                    "chunk":     vecino,
+                                    "_vecino_de": reg.get("id", ""),
+                                    "_delta":    delta,
+                                })
+            except (ValueError, TypeError):
+                pass
+
+    return expandidos
+
+def _ensamblar_contexto_articulo(chunks: list, registros: list) -> list:
+    """ Accion B — Ensamble por articulo desde el indice completo, no solo el pool.
+    Cuando un articulo aparece en el pool, busca TODOS sus chunks en `registros`
+    (indice completo), los une y reemplaza el item del pool por el articulo completo.
+    Esto resuelve el problema de los 5000 chars de distancia: si FAISS trajo el chunk
+    de la infraccion pero no el de la sancion, el ensamblador los une de todas formas
+    porque busca en el indice, no en el pool.
+
+    FRACCION-AWARE: si el chunk disparador tiene una fraccion detectada (campo
+    'fraccion' no vacio), esa fraccion se presenta PRIMERA en el ensamble con un
+    separador claro, y el resto de chunks del articulo van despues. Esto permite
+    al LLM identificar la fraccion exacta sin hardcodear reglas por articulo.
+    """
+    # Construir indice completo (doc, art) -> todos los chunks del indice
+    full_index: Dict[Tuple, list] = {}
+    for reg in registros:
+        doc = reg.get("documento", "")
+        art = reg.get("articulo", "")
+        if art:
+            full_index.setdefault((str(doc), str(art)), []).append(reg)
+
+    ensamblados:    list = []
+    ids_procesados: set  = set()
+
+    for item in chunks:
+        cid = item.get("chunk", {}).get("id", "")
+        if cid in ids_procesados:
+            continue
+        ids_procesados.add(cid)
+
+        reg = item.get("chunk", {})
+        doc = reg.get("documento", "")
+        art = reg.get("articulo", "")
+        fraccion_disparadora = str(reg.get("fraccion", "")).strip()
+
+        if art:
+            # Recuperar TODOS los chunks del articulo desde el indice completo
+            todos_del_art = full_index.get((str(doc), str(art)), [])
+            if not todos_del_art:
+                todos_del_art = [reg]
+
+            # Ordenar por num_chunk para preservar orden logico del articulo
+            todos_ord = sorted(todos_del_art, key=lambda x: x.get("num_chunk", 0))
+
+            # FRACCION-AWARE: si el chunk disparador tiene fraccion, ponerlo primero
+            if fraccion_disparadora:
+                # Separar: el chunk disparador va primero, el resto despues
+                disparador = [h for h in todos_ord if h.get("id", "") == cid]
+                resto = [h for h in todos_ord if h.get("id", "") != cid]
+                reordenados = disparador + resto
+                textos_ensamble = (
+                    [f"[Frac: {fraccion_disparadora}] " + (disparador[0].get("texto", "") if disparador else "")]
+                    + [h.get("texto", "") for h in resto]
+                ) if disparador else [h.get("texto", "") for h in todos_ord]
+            else:
+                reordenados = todos_ord
+                textos_ensamble = [h.get("texto", "") for h in reordenados]
+
+            # Marcar todos los IDs del articulo como procesados para no duplicar
+            for h in todos_ord:
+                hid = h.get("id", "")
+                if hid:
+                    ids_procesados.add(hid)
+        else:
+            textos_ensamble = [reg.get("texto", "")]
+
+        texto_ensamblado = "\n".join(t for t in textos_ensamble if t)[:6000]
+        chunk_fusionado  = {**reg, "texto": texto_ensamblado,
+                            "_ensamblado": True, "_n_partes": len(textos_ensamble),
+                            "_frac_prioritaria": fraccion_disparadora}
+        # Propagar flag _inyectado_keyword si existia en el item original
+        new_item = {**item, "chunk": chunk_fusionado}
+        if item.get("_inyectado_keyword"):
+            new_item["_inyectado_keyword"] = item["_inyectado_keyword"]
+        # FIX C: propagar tambien _semilla_directa
+        if item.get("_semilla_directa"):
+            new_item["_semilla_directa"] = item["_semilla_directa"]
+        ensamblados.append(new_item)
+
+    return ensamblados
+
+def _expandir_con_relacionados(chunks_recuperados: list, registros: list, top_expansion: int = 1) -> list:
+    """ Enriquece el pool de resultados con artículos cruzados SIN llamar a ningún LLM. """
+    art_index: Dict[str, list] = {}
+    for reg in registros:
+        art = str(reg.get("articulo", "")).strip()
+        if art:
+            art_index.setdefault(art, []).append(reg)
+
+    ids_vistos = set(
+        item.get("chunk", {}).get("id", "") for item in chunks_recuperados
+    )
+    expandidos  = list(chunks_recuperados)
+    relacionados: set = set()
+
+    for item in chunks_recuperados[:top_expansion]:
+        art_num    = str(item.get("chunk", {}).get("articulo", "")).strip()
+        candidatos = art_index.get(art_num, [])
+        for reg_rel in candidatos:
+            lista_rel = reg_rel.get(
+                "articulos_relacionados_v2",
+                reg_rel.get("articulos_relacionados", [])
+            )
+            for art_rel in lista_rel:
+                if str(art_rel) and str(art_rel) != art_num:
+                    relacionados.add(str(art_rel))
+
+    agregados = 0
+    for art_num in relacionados:
+        for reg_rel in art_index.get(art_num, []):
+            rid = reg_rel.get("id", "")
+            if rid and rid not in ids_vistos:
+                ids_vistos.add(rid)
+                score_derivado = 0.85 * (
+                    chunks_recuperados[0].get("score", 1) if chunks_recuperados else 1
+                )
+                expandidos.append({
+                    "rank":            0,
+                    "score":           score_derivado,
+                    "chunk":           reg_rel,
+                    "_expandido_desde": art_num if art_num else "?",
+                })
+                agregados += 1
+
+    return expandidos
+
+def _construir_grafo_cruzado(registros: list) -> Dict[str, set]:
+    """ P4-A - Grafo automatico de referencias cruzadas entre articulos.
+    Escanea el texto de cada chunk del reglamento buscando patrones del tipo:
+      'conforme al articulo 44', 'vease articulo 62', 'articulo 67 fraccion'
+    y construye un grafo {art_origen: {art_citado, ...}} estricta y
+    exclusivamente a partir del texto indexado, sin semillas estaticas.
+
+    El resultado se cachea por numero de registros (una construccion por sesion).
+    """
+    cache_key = str(len(registros))
+    if cache_key in _GRAFO_CRUZADO_CACHE:
+        return _GRAFO_CRUZADO_CACHE[cache_key]
+
+    patron = re.compile(
+        r"(?:art[íi]culo|art\.)\s*(\d+)",
+        re.IGNORECASE,
+    )
+    grafo: Dict[str, set] = {}
+
+    for reg in registros:
+        art_origen = str(reg.get("articulo", "")).strip()
+        if not art_origen:
+            continue
+        texto = (
+            reg.get("texto", "") + " " +
+            reg.get("contexto_global", "") + " " +
+            " ".join(reg.get("tags_contextuales", []))
+        )
+        arts_citados = set(patron.findall(texto))
+        arts_citados.discard(art_origen)
+        if arts_citados:
+            grafo.setdefault(art_origen, set()).update(arts_citados)
+
+    _GRAFO_CRUZADO_CACHE[cache_key] = grafo
+    return grafo
+def _inyectar_cruzados_obligatorios(pool: list, registros: list) -> list:
+    """ Fase 5.4 - Metadatos Cruzados / Contextual RAG. """
+    grafo = _construir_grafo_cruzado(registros)
+    for art_det, arts_vinc in _ARCOS_ESTATICOS.items():
+        grafo.setdefault(art_det, set()).update(arts_vinc)
+
+    art_index: Dict[str, list] = {}
+    art_fracc_index: Dict[Tuple, list] = {}
+    for reg in registros:
+        art  = str(reg.get("articulo", "")).strip()
+        fracc = str(reg.get("fraccion", "")).strip().upper()
+        if art:
+            art_index.setdefault(art, []).append(reg)
+            art_fracc_index.setdefault((art, fracc), []).append(reg)
+
+    arts_en_pool = set(
+        str(item.get("chunk", {}).get("articulo", "")).strip()
+        for item in pool
+    )
+    ids_vistos = set(
+        item.get("chunk", {}).get("id", "") for item in pool
+    )
+    ampliados = list(pool)
+    
+    for art_detonador, arts_vinculados in grafo.items():
+        if art_detonador not in arts_en_pool:
+            continue
+        for art_vinculado in arts_vinculados:
+            if art_vinculado in arts_en_pool:
+                continue
+            for reg in art_index.get(art_vinculado, []):
+                rid = reg.get("id", "")
+                if rid and rid not in ids_vistos:
+                    ids_vistos.add(rid)
+                    ampliados.append({
+                        "rank":           0,
+                        "score":          0.9,
+                        "chunk":          reg,
+                        "_cruzado_desde": art_detonador,
+                        "_cruzado_art":   art_vinculado,
+                    })
+            # Tambien inyectar Fraccion IV si existe
+            for reg in art_fracc_index.get((art_vinculado, "IV"), []):
+                rid = reg.get("id", "")
+                if rid and rid not in ids_vistos:
+                    ids_vistos.add(rid)
+                    ampliados.append({
+                        "rank":           0,
+                        "score":          0.9,
+                        "chunk":          reg,
+                        "_cruzado_desde": art_detonador,
+                        "_cruzado_art":   art_vinculado,
+                    })
+
+    return ampliados
+
+def _agregar_contexto_relacionados_v2(chunks_finales: list, registros: list, max_extra: int = 3) -> list:
+    """ Fase 5.4 — Inyeccion directa de articulos_relacionados_v2 al contexto LLM.
+    max_extra = 3: limite protector para evitar que articulos relacionados inunden
+    el contexto y empujen evidencia relevante al centro (Lost in the Middle).
+    Si se necesita inyectar todos sin limite, pasar max_extra = 0.
+
+    DIFERENCIA con _expandir_con_relacionados:
+      - Esa funcion actua sobre el POOL antes del reranker (ampliar candidatos).
+      - Esta funcion actua sobre los chunks FINALES ya seleccionados y garantiza
+        que el texto de cada articulo vinculado llegue al LLM aunque el reranker
+        lo haya descartado durante la expansion.
+
+    Lee articulos_relacionados_v2 de cada chunk final, busca su texto en
+    el indice y lo agrega como items adicionales (marcados _relacionado_v2=True).
+    """
+    art_index: Dict[str, list] = {}
+    for reg in registros:
+        art = str(reg.get("articulo", "")).strip()
+        if art:
+            art_index.setdefault(art, []).append(reg)
+
+    ids_vistos = set(item.get("chunk", {}).get("id", "") for item in chunks_finales)
+    relacionados_a_inyectar: List[Dict] = []
+    relacionados_vistos: set = set()
+
+    for item in chunks_finales:
+        reg = item.get("chunk", {})
+        # Leer campo v2; si no existe, caer al campo viejo como fallback
+        arts_v2 = reg.get(
+            "articulos_relacionados_v2",
+            reg.get("articulos_relacionados", [])
+        )
+        for art_rel in arts_v2:
+            art_str = str(art_rel).strip()
+            if not art_str or art_str in relacionados_vistos:
+                continue
+            relacionados_vistos.add(art_str)
+            for reg_rel in art_index.get(art_str, []):
+                rid = reg_rel.get("id", "")
+                if rid and rid not in ids_vistos:
+                    ids_vistos.add(rid)
+                    relacionados_a_inyectar.append({
+                        "rank":            0,
+                        "score":           0.80,
+                        "rerank_score":    5.0,
+                        "chunk":           reg_rel,
+                        "_relacionado_v2": True,
+                        "_art_origen":     str(reg.get("articulo", "")),
+                    })
+    # Limite protector: max_extra > 0 recorta, 0 = sin limite
+    if max_extra > 0:
+        relacionados_a_inyectar = relacionados_a_inyectar[:max_extra]
+
+    return chunks_finales + relacionados_a_inyectar
+
+# ---------------------------------------------------------------------------
+# FIX C — Semillas directas: parsea articulos de la query juridica y los
+# inyecta como chunks garantizados antes del reranker.
+# Problema que resuelve: el traductor ya sabe el articulo exacto (ej. "articulo
+# 44 fraccion I") pero el embedding MiniLM no cierra la brecha semantica y
+# FAISS trae el articulo equivocado. Con Fix C, si el traductor menciona el
+# articulo, ese articulo llega si o si al contexto del LLM.
+# ---------------------------------------------------------------------------
+import re as _re_fixc
+_PATRON_ARTICULO_FIXC = _re_fixc.compile(r'art[ií]culo\s+(\d+)', _re_fixc.IGNORECASE)
+
+# Mapa determinístico: keywords del query ORIGINAL del usuario -> articulos garantizados.
+# Corre ANTES de Haiku y es inmune a variaciones en el output del LLM.
+# Cada entrada: (patron_regex_sobre_query_normalizado, [lista_articulos]).
+_KEYWORDS_A_ARTICULOS_RAW: list = [
+    # Licencia de conducir
+    (r'\b(licencia|sin\s+licencia|no\s+(traigo|tengo)\s+licencia|sin\s+carnet)\b', ['44', '67']),
+    # Placas foraneas / de fuera
+    # PROP C: .{0,25} entre "plac..." y "de fuera" tolera palabras intermedias
+    #         como "son", "estan", "son de" — evita el false-negative de "mis placas SON de fuera"
+    (r'\b(plac[ao]s?\b.{0,25}\b(de\s+fuera|for[aá]ne[ao]s?|de\s+otro\s+estado|de\s+otra\s+entidad)|for[aá]nea|otra\s+entidad)\b', ['44', '62']),
+    # PROP D: patron standalone para "de fuera / de otro estado / de otra entidad"
+    #         cubre variaciones como "vengo de fuera", "el carro es de fuera", "soy de fuera"
+    (r'\bde\s+(fuera|otro\s+estado|otra\s+entidad)\b', ['44', '62']),
+    # Alcohol / alcoholimetro
+    (r'\b(alcohol|borracho|aliento\s+alcoh[oó]lico|alcoholímetro|alcoholimetro|ebrio|etílico)\b', ['52']),
+    # Corralon / deposito vehicular
+    (r'\b(corral[oó]n|dep[oó]sito\s+vehicular|grúa|grua|se\s+lo\s+llev[oó]|arrastre|remis[ií][oó]n)\b', ['58', '67']),
+    # Inmovilizador / araña / parquimetro con placas foraneas -> Art.33 Frac.II
+    # Art.33 II: vehículos con placas foráneas en zonas de parquímetro, si no pagaron → corralón
+    (r'\b(inmovilizador|araña|cepo|candado\s+en\s+(llanta|rueda)|parquímetro|parquimetro)\b', ['33', '58', '67']),
+    (r'\b(plac(as?)?\s+(for[aá]ne[ao]s?|de\s+otro\s+estado|de\s+otra\s+entidad))\b.*\b(parquímetro|parquimetro|inmoviliz|araña|estacion)\b', ['33', '62']),
+    # Celular / dispositivo al volante
+    (r'\b(celular|whatsapp|mensaje|aud[íi]fonos|tel[eé]fono\s+al\s+volante|dispositivo)\b', ['11']),
+    # Velocidad — sin carga peligrosa
+    (r'\b(velocidad|l[íi]mite\s+de\s+velocidad|rapidez|qu[eé]\s+tan\s+r[aá]pido|cu[aá]nto\s+puedo\s+ir)\b', ['9']),
+    # Pipa / sustancias peligrosas + velocidad
+    (r'\b(pipa|sustancias\s+peligrosas|t[oó]xica[s]?|qu[íi]mico[s]?|gas)\b.*\b(velocidad|l[íi]mite|r[aá]pido|multa)\b', ['9']),
+    (r'\b(velocidad|l[íi]mite)\b.*\b(pipa|peligrosa[s]?|t[oó]xica[s]?)\b', ['9']),
+    # Semaforo rojo
+    (r'\b(sem[aá]foro\s+(en\s+)?rojo|luz\s+roja|pasa(rse)?\s+(el\s+)?rojo|cruzar\s+en\s+rojo|cruce\s+en\s+rojo)\b', ['10']),
+    # Doble fila
+    (r'\b(doble\s+fila|segunda\s+fila|bloqueando\s+carril)\b', ['30']),
+    # Ciclovia / carril bici
+    (r'\b(ciclov[íi]a|carril\s+(bici|ciclista)|v[íi]a\s+ciclista|ciclocarril)\b', ['11']),
+    # Metrobus / carril exclusivo
+    (r'\b(metrob[uú]s|troleb[uú]s|RTP|BRT|carril\s+(exclusivo|preferente))\b', ['11']),
+    # Cinturon
+    (r'\b(cintur[oó]n|sin\s+cintur[oó]n)\b', ['38']),
+    # Silla infantil / menor
+    (r'\b(silla\s+(infantil|de\s+(beb[eé]|ni[nñ]o))|ni[nñ]o\s+(al\s+frente|en\s+asiento\s+delantero)|menor)\b', ['38']),
+    # Mascota / animal
+    (r'\b(perro|gato|mascota|animal(es)?)\b', ['38']),
+    # Fotomulta / camara
+    (r'\b(fotomulta|c[aá]mara|infracci[oó]n\s+por\s+c[aá]mara)\b', ['64']),
+    # Pago de multa / descuento
+    (r'\b(pago\s+de\s+multa|descuento\s+(en\s+)?multa|pagar\s+la\s+multa)\b', ['62']),
+    # Verificacion
+    (r'\b(verificaci[oó]n|holograma|sin\s+verificar)\b', ['45']),
+    # Reincidencia
+    (r'\b(reincidencia|reincidente)\b', ['61', '64']),
+]
+
+# Compilar patrones una sola vez
+_KEYWORDS_A_ARTICULOS: list = [
+    (_re_fixc.compile(pat, _re_fixc.IGNORECASE | _re_fixc.DOTALL), arts)
+    for pat, arts in _KEYWORDS_A_ARTICULOS_RAW
+]
+
+def _extraer_articulos_derivados(query_raw: str, max_arts: int = 3) -> List[str]:
+    """PROP 1b — Red de RESPALDO derivada del indice. Solo se usa cuando el mapa
+    curado no detecta nada. Hace match por stem (prefijo, len>=6) o palabra exacta
+    contra _KEYWORDS_DERIVADAS (df==1, univoco art<-kw). Cada token del query suma
+    como mucho 1 articulo. Devuelve hasta max_arts articulos, priorizando los
+    matches mas largos (mas especificos)."""
+    if not _KEYWORDS_DERIVADAS:
+        return []
+    texto = _normalizar_para_match(query_raw)
+    q_tokens = set(re.findall(r"[a-z]{5,}", texto))
+    candidatos: List[Tuple[int, str]] = []  # (longitud_match, articulo)
+    vistos_art: set = set()
+    for qt in q_tokens:
+        for kw, art in _KEYWORDS_DERIVADAS.items():
+            # match exacto o por prefijo (stem) con minimo 6 chars compartidos
+            if qt == kw:
+                ok = True
+            else:
+                corto, largo = (kw, qt) if len(kw) <= len(qt) else (qt, kw)
+                ok = len(corto) >= 6 and largo.startswith(corto)
+            if ok and art not in vistos_art:
+                vistos_art.add(art)
+                candidatos.append((len(kw), art))
+    # Mas especifico (keyword mas larga) primero
+    candidatos.sort(key=lambda x: -x[0])
+    return [art for _, art in candidatos[:max_arts]]
+
+
+def _extraer_articulos_de_query_original(query_raw: str) -> List[str]:
+    """Extrae articulos garantizados del query ORIGINAL del usuario usando mapa
+    determinístico de keywords. No depende de la salida de Haiku. Retorna lista
+    deduplicada en orden de primer match.
+
+    PROP 1b: si el mapa curado Y la categoria no detectan nada (true blind spot),
+    consulta la capa derivada del indice como RESPALDO. Esto elimina la ceguera
+    estructural (ej. Q1 polarizado) sin tocar queries que el mapa curado ya cubre.
+    """
+    texto = _normalizar_para_match(query_raw)
+    seen: set = set()
+    result: List[str] = []
+    for pat, arts in _KEYWORDS_A_ARTICULOS:
+        if pat.search(texto):
+            for a in arts:
+                if a not in seen:
+                    seen.add(a)
+                    result.append(a)
+
+    # RESPALDO derivado: solo cuando NO hubo match curado NI categoria detectada.
+    if not result and not _detectar_categoria_infraccion(query_raw):
+        for a in _extraer_articulos_derivados(query_raw):
+            if a not in seen:
+                seen.add(a)
+                result.append(a)
+    return result
+
+
+def _extraer_articulos_de_query(query_juridica: str) -> List[str]:
+    """Extrae numeros de articulo mencionados explicitamente en la query juridica.
+    Retorna lista deduplicada (max 5) en orden de aparicion."""
+    nums = _PATRON_ARTICULO_FIXC.findall(query_juridica)
+    seen: set = set()
+    result: List[str] = []
+    for n in nums:
+        if n not in seen:
+            seen.add(n)
+            result.append(n)
+        if len(result) >= 5:
+            break
+    return result
+
+
+def _inyectar_semillas_directas(arts: List[str], registros: list) -> list:
+    """Recupera TODOS los chunks de los articulos dados directamente desde el
+    indice completo. Los items se marcan _semilla_directa=True para que el
+    pipeline los trate como evidencia garantizada (igual que _inyectado_keyword)
+    y no sean eliminados por el reranker."""
+    art_index: Dict[str, list] = {}
+    for reg in registros:
+        art = str(reg.get('articulo', '')).strip()
+        if art:
+            art_index.setdefault(art, []).append(reg)
+    items: list = []
+    for art in arts:
+        for reg in art_index.get(art, []):
+            items.append({
+                'rank': 0,
+                'score': 0.95,
+                'chunk': reg,
+                '_semilla_directa': True,
+                '_semilla_art': art,
+            })
+    return items
+
+
+def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", verbose: bool = False, api_key: str = "", max_iteraciones: int = MAX_AGENTIC_ITERATIONS) -> Tuple[list, dict]:
+    """ Pipeline agéntico completo — Fase 10.2: Bucle while con Reintento Autónomo.
+    Orden por iteracion:
+      1. buscar() — Step-Back + HyDE + FAISS/BM25 + RRF
+      2. _expandir_con_relacionados + _inyectar_cruzados_obligatorios
+      3. _inyectar_vecinos
+      4. _ensamblar_contexto_articulo
+      5. reranker_haiku (segunda pasada sobre pool expandido)
+      6. evaluar_contexto_haiku
+      7. si insuficiente y quedan iteraciones: retry con segunda_busqueda
+    """
+    limpiar_flags_api()
+    max_iteraciones = max(1, min(int(max_iteraciones), MAX_AGENTIC_ITERATIONS))
+    top_k           = max(1, min(int(top_k), MAX_CHUNKS_LLM))
+
+    historial:    list = []
+    todos_chunks: list = []
+    query_dirigida: str = ""
+    intento = 0
+    chunks_finales: list = []  # inicializar antes del while para que el break del CAMBIO C no cause NameError
+
+    if True:
+        query_juridica_loop = _traducir_query_a_juridico(query, api_key)
+    else:
+        query_juridica_loop = query
+
+    # FIX C — semillas determinísticas del query ORIGINAL (inmune a variaciones de Haiku)
+    # + semillas del query juridico (Haiku puede agregar artículos adicionales)
+    _arts_raw = _extraer_articulos_de_query_original(query)
+    _arts_haiku = _extraer_articulos_de_query(query_juridica_loop)
+    # Deduplicar manteniendo orden: raw primero (determinístico), luego extras de Haiku
+    _seen_arts: set = set(_arts_raw)
+    _arts_extra_haiku = [a for a in _arts_haiku if a not in _seen_arts]
+    _arts_semilla_directa_raw = _arts_raw + _arts_extra_haiku
+
+    # Priorizar dentro del cap: artículos de acción (corralón, inmovilización, pago)
+    # primero para que no sean desplazados por artículos de contexto amplio (44, 9).
+    # Con cap=25 y ~57 semillas, el orden determina qué articulos entran al reranker.
+    # _ARTS_PRIORITARIOS se carga desde rag_config.json (PROP 3); fallback hardcodeado.
+    _ARTS_PRIORITARIOS_LOCAL = _ARTS_PRIORITARIOS if isinstance(_ARTS_PRIORITARIOS, set) else {"33", "58", "67", "62", "64", "61", "52", "53"}
+    _arts_semilla_directa = (
+        [a for a in _arts_semilla_directa_raw if a in _ARTS_PRIORITARIOS_LOCAL] +
+        [a for a in _arts_semilla_directa_raw if a not in _ARTS_PRIORITARIOS_LOCAL]
+    )
+    if verbose:
+        if _arts_raw:
+            print(f"  [FIX-C raw] Articulos por keywords del query original: {_arts_raw}")
+        if _arts_extra_haiku:
+            print(f"  [FIX-C haiku] Articulos adicionales del traductor: {_arts_extra_haiku}")
+        if _arts_semilla_directa:
+            print(f"  [FIX-C] Semillas combinadas: {_arts_semilla_directa}")
+        
+    if verbose and query_juridica_loop != query:
+        print(f"  [LOOP] Query juridica para reranker: \"{query_juridica_loop[:80]}\"")
+
+    _index, registros, _info = cargar_indice()
+    _indice_precargado = (_index, registros, _info)
+
+    # OPCION 1 — Sub-queries paralelas por categoria (solo primera iteracion).
+    # Detecta la categoria del query y genera 2-3 sub-queries especializadas
+    # que cubren los distintos "hechos juridicos" de la infraccion (infraccion,
+    # multa, remision). Cada sub-query corre buscar() en paralelo con _API_POOL.
+    # Los resultados se fusionan al pool principal antes del reranker.
+    # Costo: 0 llamadas API extra. Latencia: +0.5-1s (FAISS es local).
+    _cats_opt1 = _detectar_categoria_infraccion(query)  # ahora es lista
+    _cat_opt1  = _cats_opt1[0] if _cats_opt1 else None  # primaria para sub-queries
+    _subqueries_extra: List[str] = []
+    if _cat_opt1:
+        # Union de arts de TODAS las categorias detectadas para sub-queries mas ricas
+        _arts_cat: List[str] = []
+        _seen_arts_cat: set = set()
+        for _c in _cats_opt1:
+            for _a in _CATEGORIA_ARTICULOS.get(_c, []):
+                if _a not in _seen_arts_cat:
+                    _seen_arts_cat.add(_a)
+                    _arts_cat.append(_a)
+        # Sub-query 1: monto de multa y UMA
+        _subqueries_extra.append(f"{query} monto multa UMA sancion economica importe")
+        # Sub-query 2: sanciones accesorias (remision, puntos, retencion)
+        if any(a in _arts_cat for a in ["67", "65", "66"]):
+            _subqueries_extra.append(f"{query} retencion placa corralon deposito remision puntos licencia")
+        # Sub-query 3: procedimiento (pago, descuento, recuperacion)
+        if "62" in _arts_cat:
+            _subqueries_extra.append(f"{query} pago multa procedimiento recuperacion descuento")
+
+    while intento < max_iteraciones:
+        intento += 1
+        top_k_efectivo = min(top_k + (intento - 1) * 2, MAX_CHUNKS_LLM)
+
+        # Busqueda principal — usa _SEARCH_POOL (no _API_POOL) para evitar deadlock.
+        # buscar() internamente lanza step_back+hyde al _API_POOL; si usaramos _API_POOL
+        # aqui tambien, los workers del pool se bloquean esperando subtareas propias
+        # que nunca llegan a ejecutarse (deadlock -> timeout 18s x3 = ~86s de latencia).
+        _fut_principal = _SEARCH_POOL.submit(
+            buscar,
+            query, top_k_efectivo, filtro_ciudad, False, verbose, api_key,
+            "publico",
+            query_dirigida if query_dirigida else None,
+            _indice_precargado,
+            query_juridica_loop if not query_dirigida else None,
+            True,  # _skip_reranker
+        )
+
+        # Sub-busquedas paralelas (solo primera iteracion para no multiplicar en retries)
+        _futs_sub: list = []
+        if intento == 1 and _subqueries_extra and not query_dirigida:
+            for _sq in _subqueries_extra:
+                # FIX-1: pasar query_juridica_loop precalculada para evitar
+                # 2-3 llamadas paralelas extra a _traducir_query_a_juridico.
+                # Antes: None -> cada sub-query llamaba la API independientemente
+                # -> 3 TimeoutError simultaneos en WSL cuando hay congestion.
+                _futs_sub.append(_SEARCH_POOL.submit(
+                    buscar,
+                    _sq, top_k_efectivo, filtro_ciudad, False, False, api_key,
+                    "publico", None, _indice_precargado, query_juridica_loop, True,
+                ))
+
+        # Recoger resultados
+        try:
+            chunks_base = _fut_principal.result(timeout=30.0)
+        except Exception:
+            chunks_base = []
+
+        # Fusionar sub-busquedas
+        for _fut_s in _futs_sub:
+            try:
+                _sub_res = _fut_s.result(timeout=25.0)
+                chunks_base = _fusionar_chunks_sin_duplicados(chunks_base + _sub_res)
+            except Exception:
+                pass
+
+        if verbose and _futs_sub:
+            print(f"  [OPT1] cat='{_cat_opt1}' subqueries={len(_subqueries_extra)} -> pool base={len(chunks_base)}")
+
+        todos_chunks.extend(chunks_base)
+        todos_chunks = _fusionar_chunks_sin_duplicados(todos_chunks)
+
+        # CAMBIO C: detectar brecha de corpus en iteraciones 2+ antes de gastar el reranker.
+        # Si los IDs de esta busqueda solapan >80% con lo ya acumulado, el corpus no tiene
+        # mas informacion — es una brecha real, no un problema de recuperacion. Salir ya.
+        if intento >= 2 and chunks_base:
+            ids_nuevos    = {c.get("chunk", {}).get("id", "") for c in chunks_base if c.get("chunk", {}).get("id")}
+            ids_acumulados = {c.get("chunk", {}).get("id", "") for c in todos_chunks if c.get("chunk", {}).get("id")}
+            ids_previos   = ids_acumulados - ids_nuevos
+            if ids_previos:
+                solapamiento = len(ids_nuevos & ids_previos) / len(ids_nuevos)
+                if solapamiento >= 0.80:
+                    if verbose:
+                        print(f"  [LOOP it={intento}] Brecha de corpus detectada (solapamiento={solapamiento:.0%}) — saliendo del loop")
+                    historial.append({
+                        "intento":          intento,
+                        "suficiente":       False,
+                        "razon":            f"brecha_corpus: {solapamiento:.0%} solapamiento con iteraciones previas",
+                        "segunda_busqueda": "",
+                        "metodo_eval":      "heuristica_corpus_gap",
+                        "chunks":           len(todos_chunks),
+                        "query_dirigida":   query_dirigida,
+                    })
+                    break
+
+        n_con_relacionados = sum(
+            1 for r in todos_chunks
+            if r.get("chunk", {}).get("articulos_relacionados")
+        )
+        if verbose and n_con_relacionados < len(todos_chunks) * 0.1:
+            print(f"  [AVISO] Solo {n_con_relacionados}/{len(todos_chunks)} "
+                  "chunks tienen 'articulos_relacionados'.")
+
+        pool           = _expandir_con_relacionados(todos_chunks, registros, top_expansion=5)
+        pool           = _inyectar_cruzados_obligatorios(pool, registros)
+
+        # OPCION 2 — Inyeccion por categoria: antes de FIX-C, ampliar el pool
+        # con los articulos obligatorios de la categoria detectada (velocidad,
+        # alcohol, estacionamiento, etc.). Sin costo API, sin latencia.
+        pool, _cat_detectada = _inyectar_por_categoria(query, registros, pool)
+        if verbose and _cat_detectada:
+            _n_cat = sum(1 for i in pool if i.get("_categoria_directa"))
+            print(f"  [OPT2] categoria='{_cat_detectada}' -> +{_n_cat} chunks obligatorios en pool")
+        # Accion C: KEYWORDS_* hardcodeados eliminados.
+        # El traductor juridico (TRADUCCION_SYSTEM_PROMPT) cubre todo el vocabulario
+        # coloq->juridico. FAISS + BM25 recuperan los chunks correctos a partir de la
+        # query traducida. No se necesitan parches por articulo individual.
+
+        pool           = _inyectar_vecinos(pool, registros, ventana=1, top_n=60)
+        pool_ensamblado = _ensamblar_contexto_articulo(pool, registros)
+
+        # FASE 9.2 — Recorte del pool ANTES del reranker.
+        # pool_ensamblado puede crecer a 40-80 items tras las expansiones
+        # (_inyectar_vecinos top_n=60, cruzados, relacionados_v2).
+        # Con 500 chars por chunk (cambio jitter session), enviar el pool
+        # completo al reranker genera rafagas de 7,000-10,000 tokens INPUT
+        # por llamada a Haiku. Con 5 iteraciones x 2 pasadas = hasta 100k
+        # tokens/min -> saturacion TPM garantizada.
+        # Solucion: acotar el pool a los 25 mejores candidatos RRF antes
+        # de pasarlo al reranker. La "red amplia" (RERANKER_POOL=25) sigue
+        # intacta en la primera busqueda; aqui solo se limita el pool expandido.
+        POOL_RERANKER_CAP = 35
+
+        # FIX-C PRE-RERANKER: inyectar TODOS los chunks de los articulos detectados
+        # por el traductor juridico. Deduplicar por chunk_id (no por articulo) para
+        # que el reranker vea y puntue todas las fracciones, no solo las que llegaron
+        # organicamente. Esto corrige el bug donde un articulo con multiples fracciones
+        # quedaba "cubierto" con un solo chunk de baja relevancia.
+        if _arts_semilla_directa:
+            ids_en_pool = {item.get("chunk", {}).get("id", "") for item in pool_ensamblado}
+            semillas_pre = _inyectar_semillas_directas(_arts_semilla_directa, registros)
+            added = 0
+            for sem in semillas_pre:
+                sid = sem.get("chunk", {}).get("id", "")
+                if sid and sid not in ids_en_pool:
+                    pool_ensamblado.append(sem)
+                    ids_en_pool.add(sid)
+                    added += 1
+            if verbose and added:
+                print(f"  [FIX-C pre-reranker] Arts={_arts_semilla_directa}: +{added} chunks nuevos en pool")
+
+        # Separar chunks inyectados por keyword — deben sobrevivir al reranker
+        # independientemente del score que Haiku les asigne (el reranker los ve
+        # fuera de contexto y los elimina). Se reinsertan al final de chunks_finales.
+        # Los _semilla_directa NO se separan: queremos que el reranker los puntue.
+        inyectados_keyword = [
+            item for item in pool_ensamblado
+            if item.get("_inyectado_keyword")
+        ]
+        pool_sin_inyectados = [
+            item for item in pool_ensamblado
+            if not item.get("_inyectado_keyword")
+        ]
+        # Dar prioridad a semillas directas dentro del cap para garantizar que
+        # entren al reranker aunque el pool sea grande.
+        semillas_en_pool = [i for i in pool_sin_inyectados if i.get("_semilla_directa")]
+        resto_pool       = [i for i in pool_sin_inyectados if not i.get("_semilla_directa")]
+        pool_para_reranker = (semillas_en_pool + resto_pool)[:POOL_RERANKER_CAP]
+
+        if verbose:
+            _n_sem = len(semillas_en_pool)
+            _n_rrf = len(pool_para_reranker) - _n_sem
+            print(f"  [POOL pre-reranker] {len(pool_para_reranker)} candidatos ({_n_sem} semillas + {_n_rrf} RRF):")
+            for _i, _it in enumerate(pool_para_reranker[:8]):
+                _ch  = _it.get("chunk", {})
+                _art = _ch.get("articulo", "?")
+                _frac = _ch.get("fraccion", "")
+                _sc   = _it.get("score", _it.get("rrf_score", 0))
+                _seed = " [semilla]" if _it.get("_semilla_directa") else ""
+                _txt  = _ch.get("texto", "")[:60].replace("\n", " ")
+                try:
+                    _sc_str = f"{float(_sc):.4f}"
+                except Exception:
+                    _sc_str = str(_sc)
+                print(f"    [{_i+1}] art={_art!r} frac={_frac!r} score={_sc_str}{_seed} | {_txt}")
+
+        bypass_str = ""
+        if len(pool_para_reranker) >= 2:
+            chunks_finales = reranker_haiku(
+                query_juridica_loop, pool_para_reranker, MAX_CHUNKS_LLM, api_key,
+            )
+        else:
+            chunks_finales = pool_para_reranker[:MAX_CHUNKS_LLM]
+            bypass_str = " [BYPASS reranker — pool < 2]"
+
+        # Reinsertar inyectados al inicio (prioridad maxima) si no ya estan
+        ids_ya_en_finales = {item.get("chunk", {}).get("id", "") for item in chunks_finales}
+        for item in inyectados_keyword:
+            rid = item.get("chunk", {}).get("id", "")
+            if rid not in ids_ya_en_finales:
+                chunks_finales.insert(0, item)
+                ids_ya_en_finales.add(rid)
+
+        # CAMBIO 2 — Filtrar chunks con rerank_score=0.0 que no fueron inyectados
+        # por keyword. Un score 0/10 de Haiku significa "irrelevante confirmado";
+        # dejar estos chunks ocupa slots utiles y puede confundir a Sonnet.
+        # Los inyectados por keyword se preservan siempre (su score no es fiable
+        # porque Haiku los ve fuera de contexto).
+        chunks_finales = [
+            item for item in chunks_finales
+            if item.get("_inyectado_keyword")
+            or item.get("rerank_score", "") == ""
+            or float(item.get("rerank_score", 1)) > 0.0
+        ]
+
+        chunks_finales = _agregar_contexto_relacionados_v2(chunks_finales, registros)
+
+        # FIX-C post-reranker: ELIMINADO. La inyeccion ahora ocurre PRE-reranker
+        # (ver bloque "FIX-C PRE-RERANKER" arriba). Deduplicar por chunk_id alli
+        # garantiza que todas las fracciones de un articulo entren al reranker y
+        # sean puntuadas por Haiku correctamente.
+
+        # FASE 9.2 — El evaluador ve solo Top-5 para eficiencia de tokens.
+        # El generador (Sonnet) recibe todos los chunks_finales completos.
+        # Separamos ambas ventanas para no privar al generador de contexto.
+        TOP_K_EVALUADOR = 5
+        chunks_para_evaluar = chunks_finales[:TOP_K_EVALUADOR]
+
+        # BYPASS del evaluador local si hay chunks inyectados por keyword.
+        # Los chunks inyectados ya garantizan el articulo correcto; el evaluador
+        # local fallaria porque el termino "metrobus" no aparece en el texto legal.
+        # FIX C: igual para _semilla_directa.
+        _hay_inyectados = any(
+            item.get("_inyectado_keyword") or item.get("_semilla_directa")
+            for item in pool_ensamblado
+        )
+        evaluacion = evaluar_contexto_haiku(
+            query, chunks_para_evaluar, api_key,
+            _bypass_local=_hay_inyectados,
+        )
+
+        paso = {
+            "intento":          intento,
+            "suficiente":       evaluacion.get("suficiente", True),
+            "razon":            evaluacion.get("razon", ""),
+            "segunda_busqueda": evaluacion.get("segunda_busqueda", ""),
+            "metodo_eval":      evaluacion.get("metodo", ""),
+            "chunks":           len(chunks_finales),
+            "query_dirigida":   query_dirigida,
+        }
+        historial.append(paso)
+
+        if verbose and not evaluacion.get("suficiente"):
+            print(f"\n  [LOOP it={intento}] Insuficiente: {evaluacion.get('razon', '')}")
+
+        if evaluacion.get("suficiente", True):
+            break
+
+        segunda = evaluacion.get("segunda_busqueda", "").strip()
+        if not segunda:
+            segunda = _normalizar_para_match(query)
+        query_dirigida = segunda + " articulo fraccion sancion procedimiento"
+        
+        if verbose:
+            print(f"  [LOOP it={intento}] Reintento -> \"{query_dirigida}\"")
+
+    try:
+        import datetime as _dt_log
+        _log_entry = {
+            "ts":          _dt_log.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "query":       query[:200],
+            "iteraciones": intento,
+            "suficiente":  (historial[-1].get("suficiente", True) if historial else True),
+            "bloqueado":   (not historial[-1].get("suficiente", True) and intento >= max_iteraciones
+                            if historial else False),
+            "historial":   [
+                {
+                    "intento":          p.get("intento"),
+                    "suficiente":       p.get("suficiente"),
+                    "razon":            p.get("razon", "")[:120],
+                    "segunda_busqueda": p.get("segunda_busqueda", "")[:120],
+                    "metodo_eval":      p.get("metodo_eval", ""),
+                }
+                for p in historial
+            ],
+            "degradacion": resumen_degradacion(),
+        }
+        # PROP 5: usar logger thread-safe en lugar de read+trim+write manual
+        _escribir_audit_log(_log_entry)
+    except Exception:
+        pass
+
+    ultima     = historial[-1] if historial else {}
+    pool_final = chunks_finales if chunks_finales else todos_chunks[:MAX_CHUNKS_LLM]
+
+    # bloqueado=True si: loop agotado por max_iteraciones, o salida temprana por brecha de corpus
+    _corpus_gap = ultima.get("metodo_eval", "") == "heuristica_corpus_gap"
+    # _cat_detectada puede no existir si el while salió sin ejecutar el cuerpo
+    _cat_final = locals().get("_cat_detectada", None)
+    meta = {
+        "intento":          intento,
+        "iteraciones":      intento,
+        "suficiente":       ultima.get("suficiente", True),
+        "razon":            ultima.get("razon", ""),
+        "segunda_busqueda": ultima.get("segunda_busqueda", ""),
+        "metodo_eval":      ultima.get("metodo_eval", ""),
+        "historial":        historial,
+        "bloqueado":        (not ultima.get("suficiente", True)
+                             and (intento >= max_iteraciones or _corpus_gap)),
+        "degradacion":      resumen_degradacion(),
+        "categoria":        _cat_final,  # OPCION 2/3: categoria detectada para self-check
+    }
+
+    return pool_final, meta
+
+def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: str = "claude-sonnet-4-6", meta_loop: Optional[dict] = None) -> Tuple[str, dict]:
+    """ Genera la respuesta final con Claude Sonnet como abogado vial experto. Retorna (texto: str, uso: dict). """
+    USO_VACIO = {"input_tokens": 0, "output_tokens": 0, "costo_usd": 0.0}
+
+    if meta_loop is None:
+        meta_loop = {}
+
+    if not chunks:
+        return "No se encontraron fragmentos relevantes del reglamento.", USO_VACIO
+        
+    _advertencia_loop = ""
+    
+    if meta_loop.get("bloqueado") and not meta_loop.get("suficiente", True):
+        if not chunks:
+            return respuesta_sin_evidencia(query, meta_loop), USO_VACIO
+        _advertencia_loop = (
+            "[Nota: el evaluador interno no encontro una respuesta combinada explicita "
+            "en el reglamento, pero los articulos relevantes si fueron recuperados. "
+            "La siguiente respuesta se basa en esos articulos.]\n\n"
+        )
+
+    degradacion = meta_loop.get("degradacion", {})
+    _advertencia_degradacion = ""
+    if degradacion.get("critico", False):
+        componentes = ", ".join(degradacion.get("componentes", []))
+        _advertencia_degradacion = (
+            f"[Calidad reducida — componentes degradados: {componentes}. "
+            "La respuesta se generó con contexto no optimizado. "
+            "Verifica tu conexión y vuelve a intentar si el resultado no es preciso.]\n\n"
+        )
+        
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+
+    if not api_key:
+        fragmentos_txt = "\n\n---\n".join(
+            item.get("chunk", {}).get("texto", "")[:1200]
+            for item in chunks[:MAX_CHUNKS_LLM]
+        )
+        return (
+            "[Sin API key] Agrega tu ANTHROPIC_API_KEY en la configuracion lateral.\n\n"
+            "Fragmentos recuperados:\n\n" + fragmentos_txt
+        ), USO_VACIO
+
+    try:
+        import anthropic
+    except ImportError:
+        return "[ERROR] anthropic no instalado. pip install anthropic", USO_VACIO
+        
+    chunks_seguros = chunks[:MAX_CHUNKS_LLM]
+
+    # Accion E — Reordenamiento anti-Lost in the Middle.
+    # Los Transformers atienden mejor la informacion al inicio y al final del contexto.
+    # Estrategia: chunk con mayor rerank_score va primero; chunks que mencionan
+    # sancion/multa/remision van al final (posicion de enfasis maximo); el resto al centro.
+    TERMINOS_SANCION = ("multa", "sancion", "sancionara", "remision", "deposito",
+                        "inmoviliz", "arrastre", "amonestacion", "penalidad")
+
+    def _score_num(item):
+        try:
+            return float(item.get("rerank_score", 0) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _menciona_sancion(item):
+        texto = item.get("chunk", {}).get("texto", "").lower()
+        return any(t in texto for t in TERMINOS_SANCION)
+
+    chunks_alta_relevancia = [c for c in chunks_seguros if _score_num(c) >= MIN_RERANK_SCORE]
+    chunks_sancion         = [c for c in chunks_seguros if _menciona_sancion(c) and c not in chunks_alta_relevancia]
+    chunks_centro          = [c for c in chunks_seguros
+                               if c not in chunks_alta_relevancia and c not in chunks_sancion]
+
+    # Orden final: alta relevancia primero, relleno al centro, sancion al final
+    chunks_reordenados = chunks_alta_relevancia + chunks_centro + chunks_sancion
+
+    # Si el reordenamiento quedo vacio (todos en la misma lista), usar original
+    if not chunks_reordenados:
+        chunks_reordenados = chunks_seguros
+
+    contexto_partes = []
+    for i, item in enumerate(chunks_reordenados, start=1):
+        reg     = item.get("chunk", {})
+        ciudad  = reg.get("ciudad", "")
+        doc     = reg.get("documento", "")
+        texto   = reg.get("texto", "")[:1200]
+        rr_sc   = item.get("rerank_score", "")
+        score_str = (f" | Relevancia={rr_sc:.1f}/10" if rr_sc != "" else "")
+        contexto_partes.append(
+            f"[Fragmento {i} | Ciudad: {ciudad} | Doc: {doc} | Art: {reg.get('articulo','?')}, Frac: {reg.get('fraccion','-')}{score_str}]\n{texto}"
+        )
+    contexto = "CONTEXTO DEL REGLAMENTO:\n\n" + "\n\n".join(contexto_partes)
+
+    user_message = (
+        contexto + "\n\nCONSULTA: " + query +
+        "\n\nResponde en el formato EXACTO indicado en el sistema:\n"
+        "Línea 1 — veredicto\nLíneas 2-4 — detalle (solo lo imprescindible)\n"
+        "Última línea — FUENTE: Art. X[, Fracc. X]\n"
+        "STOP. Una sola respuesta. No repitas."
+    )
+
+    try:
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+        
+        def _llamar_sonnet():
+            return client.messages.create(
+                model=modelo_llm or "claude-sonnet-4-6",
+                max_tokens=400,
+                system=SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": user_message}],
+                timeout=45.0,
+            )
+            
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_sonnet, max_reintentos=3, cap=30.0)).result(timeout=55.0)
+        respuesta_texto = response.content[0].text.strip()
+
+        guard = validar_groundedness(query, chunks_seguros, respuesta_texto, api_key)
+        if not guard.get("grounded", True):
+            texto_bloqueado = (
+                "Guardrail interceptó la respuesta: " +
+                guard.get("razon", "sin cita valida")
+            )
+            USO_GUARDRAIL = {
+                "input_tokens":           0,
+                "output_tokens":          0,
+                "costo_usd":              0.0,
+                "guardrail_interceptado": True,
+                "guardrail_razon":        guard.get("razon", "sin cita valida"),
+                "metodo":                 guard.get("metodo", ""),
+            }
+            return texto_bloqueado, USO_GUARDRAIL
+
+        inp   = response.usage.input_tokens
+        out   = response.usage.output_tokens
+        costo = round((inp * 3.0 + out * 15.0) / 1_000_000, 6)
+
+        # OPCION 3 — Self-Check Haiku: verificar cobertura y complementar si faltan elementos.
+        # Solo se activa si hay categoria detectada (costo ~1 Haiku extra, solo si hay gaps).
+        # Se lanza en paralelo con _API_POOL para no bloquear si la respuesta ya es completa.
+        _categoria_meta = meta_loop.get("categoria") if meta_loop else None
+        _registros_meta = meta_loop.get("_registros") if meta_loop else None  # None ok
+        # Necesitamos los registros — los recuperamos del indice cargado en cache
+        try:
+            _, _regs_sc, _ = cargar_indice()
+        except Exception:
+            _regs_sc = []
+        _fut_sc = _API_POOL.submit(
+            _self_check_haiku,
+            query, respuesta_texto, chunks_seguros,
+            _regs_sc, api_key, "", _categoria_meta,
+        )
+        try:
+            _complemento = _fut_sc.result(timeout=22.0)
+        except Exception:
+            _complemento = ""
+
+        return _advertencia_loop + _advertencia_degradacion + respuesta_texto + _complemento, {
+            "input_tokens":  inp,
+            "output_tokens": out,
+            "costo_usd":     costo,
+            "guardrail_interceptado": False,
+        }
+    except anthropic.APITimeoutError:
+        return (
+            "La consulta tardó demasiado y no obtuvo respuesta del modelo. "
+            "Intenta reformular la pregunta de forma más específica o reduce el "
+            "número de fragmentos en la configuración lateral."
+        ), USO_VACIO
+    except anthropic.AuthenticationError:
+        return (
+            "API Key de Anthropic inválida o expirada. "
+            "Verifica tu clave en la sección de configuración lateral."
+        ), USO_VACIO
+    except anthropic.RateLimitError:
+        return (
+            "Se alcanzó el límite de solicitudes de Anthropic. "
+            "Espera unos segundos y vuelve a intentarlo."
+        ), USO_VACIO
+    except anthropic.APIConnectionError:
+        return (
+            "No se pudo conectar con los servidores de Anthropic. "
+            "Verifica tu conexión a internet e intenta de nuevo."
+        ), USO_VACIO
+    except anthropic.APIStatusError as e:
+        codigo = getattr(e, "status_code", "?")
+        return (
+            f"Error del servidor Anthropic (HTTP {codigo}). "
+            "Intenta de nuevo en unos momentos."
+        ), USO_VACIO
+    except Exception as e:
+        return (
+            f"Error inesperado al generar la respuesta: {type(e).__name__}: {e}"
+        ), USO_VACIO
+
+
+# ---------------------------------------------------------------------------
+# OPCION 3 — Self-Check Haiku post-Sonnet
+# Despues de que Sonnet genera la respuesta, Haiku evalua si contiene los
+# 4 elementos obligatorios de una infraccion de transito:
+#   (a) articulo infringido, (b) monto de multa, (c) sancion accesoria,
+#   (d) puntos a matricula/licencia.
+# Si faltan elementos, Haiku realiza una busqueda dirigida adicional y
+# Sonnet genera un parrafo complementario que se anexa a la respuesta.
+# Costo extra: ~1 llamada Haiku + 0-1 busqueda FAISS + 0-1 llamada Sonnet
+# Latencia extra: +2-4 seg solo si faltan elementos (no siempre se activa)
+# ---------------------------------------------------------------------------
+
+_SELFCHECK_SYSTEM = """\
+Eres un evaluador de respuestas legales de transito CDMX. 
+Recibes una respuesta generada y evaluas si contiene EXACTAMENTE 4 elementos.
+Responde SOLO con JSON valido, sin texto extra:
+{"articulo": true/false, "monto_multa": true/false, "sancion_accesoria": true/false, "puntos_licencia": true/false, "faltantes": ["lista de nombres de elementos faltantes"]}
+- articulo: la respuesta menciona un numero de articulo del reglamento
+- monto_multa: la respuesta menciona UMA, pesos o monto economico de la multa
+- sancion_accesoria: menciona retencion de placa, corralon, deposito, inmovilizacion, arresto o puntos
+- puntos_licencia: menciona puntos a la licencia o matricula
+Si un elemento no aplica al caso (ej. alcohol no tiene retencion de placa en todos los casos), marcarlo como true de todas formas."""
+
+_SELFCHECK_USER = """\
+CONSULTA ORIGINAL: {query}
+
+RESPUESTA GENERADA:
+{respuesta}
+
+Evalua si la respuesta incluye los 4 elementos. Responde solo con JSON."""
+
+_SELFCHECK_RETRY_SYSTEM = """\
+Eres un complementador estricto de respuestas legales del Reglamento de Transito CDMX.
+REGLA ABSOLUTA: Solo puedes escribir informacion que este TEXTUALMENTE en los FRAGMENTOS
+DEL REGLAMENTO que se te proporcionan. Cero inferencias. Cero extrapolaciones. Cero datos
+de memoria general. Si el dato faltante NO aparece en los fragmentos, responde con cadena
+vacia "". No inventes montos, puntos, plazos ni articulos que no esten en los fragmentos.
+Si incluyes informacion no presente en los fragmentos, el sistema falla gravemente.
+Empieza con: "Informacion adicional:" solo si tienes datos textuales de los fragmentos."""
+
+_SELFCHECK_RETRY_USER = """\
+CONSULTA: {query}
+
+RESPUESTA YA DADA AL USUARIO:
+{respuesta}
+
+ELEMENTOS FALTANTES A COMPLETAR: {faltantes}
+
+FRAGMENTOS DEL REGLAMENTO (UNICA FUENTE PERMITIDA):
+{contexto_extra}
+
+INSTRUCCION: Si los elementos faltantes NO aparecen textualmente en los fragmentos de
+arriba, responde con exactamente: ""
+Si SI aparecen, agrega 1-2 lineas con "Informacion adicional:" citando el articulo.
+No repitas lo que ya dijo la respuesta. No inventes nada que no este en los fragmentos."""
+
+
+def _self_check_haiku(
+    query: str,
+    respuesta: str,
+    chunks: list,
+    registros: list,
+    api_key: str,
+    filtro_ciudad: str = "",
+    categoria: Optional[str] = None,
+) -> str:
+    """OPCION 3 — Self-Check Haiku: verifica cobertura de la respuesta.
+    Si detecta elementos faltantes, hace una busqueda dirigida y genera
+    un parrafo complementario con Haiku. Retorna texto adicional o ''.
+    """
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        return ""
+
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+
+        # Paso A: evaluar cobertura
+        def _llamar_check():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                max_tokens=150,
+                system=_SELFCHECK_SYSTEM,
+                messages=[{"role": "user", "content": _fmt(
+                    _SELFCHECK_USER, query=query[:300], respuesta=respuesta[:800]
+                )}],
+                timeout=12.0,
+            )
+
+        resp_check = _API_POOL.submit(_con_jitter_retry(_llamar_check)).result(timeout=18.0)
+        txt_check  = resp_check.content[0].text.strip()
+
+        _m = re.search(r"\{[\s\S]*?\}", txt_check)
+        if not _m:
+            return ""
+
+        datos = json.loads(_m.group())
+        faltantes = datos.get("faltantes", [])
+
+        # Si no faltan elementos o la respuesta ya es completa, salir
+        elementos_faltantes = [f for f in faltantes if f]
+        if not elementos_faltantes:
+            return ""
+
+        # Paso B — conciencia de corpus (PROP 4):
+        # Antes de tocar registros/FAISS, verificar si los datos faltantes ya
+        # existen en el texto de los chunks YA recuperados por el pipeline.
+        # Si estan ahi y Sonnet no los cito, generamos el complemento desde los
+        # mismos chunks — cero busqueda extra.  Solo si NO estan en el texto
+        # actual vamos al indice completo (FUENTE 2).
+        _texto_chunks_actuales = " ".join(
+            _normalizar_para_match(c.get("chunk", {}).get("texto", ""))
+            for c in chunks
+        )
+        # Patrones basicos que indican presencia del dato en el corpus recuperado
+        _PATRON_ARTICULO   = re.compile(r"\barticulo\s*\d+|\bart\.?\s*\d+", re.I)
+        _PATRON_MULTA      = re.compile(r"\buma\b|\bmulta\b|\bsancion\b|\bimporte\b|\bpesos\b", re.I)
+        _PATRON_PUNTOS     = re.compile(r"\bpunto[s]?\b.*\blicencia\b|\blicencia\b.*\bpunto[s]?\b", re.I)
+        _PATRON_SANCION    = re.compile(r"\binmoviliz|\bremision\b|\bdeposito\b|\bcorralon\b", re.I)
+        _FALTANTE_CUBIERTO = {
+            "articulo":         bool(_PATRON_ARTICULO.search(_texto_chunks_actuales)),
+            "multa":            bool(_PATRON_MULTA.search(_texto_chunks_actuales)),
+            "puntos":           bool(_PATRON_PUNTOS.search(_texto_chunks_actuales)),
+            "sancion accesoria": bool(_PATRON_SANCION.search(_texto_chunks_actuales)),
+        }
+        # Filtrar: solo mantener faltantes cuyo dato NO esta ya en los chunks
+        elementos_faltantes = [
+            f for f in elementos_faltantes
+            if not any(_FALTANTE_CUBIERTO.get(clave, False)
+                       for clave in _FALTANTE_CUBIERTO
+                       if clave in _normalizar_para_match(f))
+        ]
+        if not elementos_faltantes:
+            # El dato estaba en los chunks — generar complemento desde los mismos
+            # chunks sin ninguna llamada FAISS ni Haiku de busqueda adicional.
+            # Solo si el contexto actual lo soporta generamos el complemento.
+            _ctx_solo_chunks = "\n\n".join(
+                f"[Art.{c['chunk'].get('articulo','?')}] {c['chunk'].get('texto','')[:300]}"
+                for c in chunks[:5]
+            )
+            def _llamar_complemento_directo():
+                return client.messages.create(
+                    model="claude-haiku-4-5",
+                    max_tokens=120,
+                    system=_SELFCHECK_RETRY_SYSTEM,
+                    messages=[{"role": "user", "content": _fmt(
+                        _SELFCHECK_RETRY_USER,
+                        query=query[:300],
+                        respuesta=respuesta[:600],
+                        faltantes=", ".join([f for f in faltantes if f]),
+                        contexto_extra=_ctx_solo_chunks,
+                    )}],
+                    timeout=15.0,
+                )
+            resp_directo = _API_POOL.submit(_con_jitter_retry(_llamar_complemento_directo)).result(timeout=20.0)
+            comp_directo = resp_directo.content[0].text.strip()
+            if comp_directo in ('""', "''", "", '""') or not comp_directo.startswith("Informacion"):
+                return ""
+            return "\n\n" + comp_directo
+
+        # Paso B2: construir contexto usando PRIMERO los chunks ya rescatados por el pipeline
+        # (chunks = resultado del reranker, son la unica fuente autorizada).
+        # El mapa de categoria se usa SOLO como fallback si los chunks rescatados no
+        # contienen artículos de la categoria — y aun asi pasamos max_tokens corto
+        # para que Haiku no pueda inventar nada que no este en el texto crudo.
+        chunks_extra: list = []
+
+        # FUENTE 1 — chunks que el pipeline ya rescato (max confianza, son los validados)
+        for c in chunks:
+            chunks_extra.append(c)
+        ids_ya = {c.get("chunk", {}).get("id", "") for c in chunks_extra}
+
+        # FUENTE 2 — articulos obligatorios de la categoria que NO llegaron al top-k
+        # Solo se agregan si no saturamos ya con 5 chunks de fuente 1
+        if len(chunks_extra) < 5 and categoria and categoria in _CATEGORIA_ARTICULOS:
+            art_index: Dict[str, list] = {}
+            for reg in registros:
+                a = str(reg.get("articulo", "")).strip()
+                if a:
+                    art_index.setdefault(a, []).append(reg)
+
+            for art in _CATEGORIA_ARTICULOS[categoria]:
+                for reg in art_index.get(art, []):
+                    rid = reg.get("id", "")
+                    if rid and rid not in ids_ya:
+                        chunks_extra.append({"chunk": reg})
+                        ids_ya.add(rid)
+                        if len(chunks_extra) >= 8:
+                            break
+                if len(chunks_extra) >= 8:
+                    break
+
+        if not chunks_extra:
+            # Sin ningun chunk disponible: no hay base para complementar sin alucinar
+            return ""
+
+        _ctx_extra = "\n\n".join(
+            f"[Art.{c['chunk'].get('articulo','?')}] {c['chunk'].get('texto','')[:300]}"
+            for c in chunks_extra[:5]
+        )
+
+        # Paso C: generar complemento con Haiku (mas economico que Sonnet)
+        def _llamar_retry():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                max_tokens=120,  # reducido: menos tokens = menos espacio para alucinar
+                system=_SELFCHECK_RETRY_SYSTEM,
+                messages=[{"role": "user", "content": _fmt(
+                    _SELFCHECK_RETRY_USER,
+                    query=query[:300],
+                    respuesta=respuesta[:600],
+                    faltantes=", ".join(elementos_faltantes),
+                    contexto_extra=_ctx_extra,
+                )}],
+                timeout=15.0,
+            )
+
+        resp_retry = _API_POOL.submit(_con_jitter_retry(_llamar_retry)).result(timeout=20.0)
+        complemento = resp_retry.content[0].text.strip()
+        # Filtrar respuesta vacia ("" literal) que Haiku emite cuando no hay datos textuales
+        if complemento in ('""', "''", "", '""'):
+            return ""
+        # Filtrar si Haiku empezo con "" (sin datos) pero agrego texto igual
+        if complemento.startswith('""') or not complemento.startswith("Informacion"):
+            return ""
+        if complemento:
+            return "\n\n" + complemento
+        return ""
+
+    except Exception as _exc:
+        # Self-check es opcional — si falla, la respuesta original se entrega igual
+        import datetime as _dt_sc
+        _ts = _dt_sc.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+        print(f"[SELFCHECK_SKIP] {_ts} | {type(_exc).__name__}: {str(_exc)[:80]}")
+        return ""
+
+
+def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str) -> Dict:
+    """ Guardrail final en dos capas (Cambio 1 — Fase 11.2). """
+    if not respuesta.strip():
+        return {"grounded": False, "razon": "respuesta vacia", "metodo": "local"}
+        
+    contexto = "\n".join(
+        c.get("chunk", {}).get("texto", "") for c in chunks
+    )[:5000]
+
+    # --- CAPA 1: Heuristica local ---
+    respuesta_n = _normalizar_para_match(respuesta)
+    contexto_n  = _normalizar_para_match(contexto)
+    menciona_fuente = bool(re.search(
+        r"\barticulo\b|\bfraccion\b|\bfragmento\b|\bfuente\b",
+        respuesta_n,
+    ))
+    terminos_resp = set(re.findall(r"\b[a-z0-9]{5,}\b", respuesta_n))
+    terminos_ctx  = set(re.findall(r"\b[a-z0-9]{5,}\b", contexto_n))
+    overlap = len(terminos_resp & terminos_ctx) / max(len(terminos_resp), 1)
+
+    arts_en_respuesta = set(re.findall(
+        r"(?:art(?:iculo)?\.?\s*)(\d+)", respuesta_n, re.I
+    ))
+    arts_en_contexto = set(
+        str(item.get("chunk", {}).get("articulo", "")).strip()
+        for item in chunks
+        if item.get("chunk", {}).get("articulo", "")
+    )
+    art_verificado = bool(arts_en_respuesta and arts_en_respuesta & arts_en_contexto)
+
+    arts_con_score_ok: set = set()
+    scores_presentes = [
+        item.get("rerank_score", "")
+        for item in chunks
+        if item.get("rerank_score", "") != ""
+    ]
+    hay_scores_reales = bool(scores_presentes and max(
+        (float(s) for s in scores_presentes if s != ""), default=0.0
+    ) > 0.0)
+    
+    if hay_scores_reales:
+        for item in chunks:
+            sc_raw = item.get("rerank_score", "")
+            try:
+                if float(sc_raw) >= MIN_RERANK_SCORE:
+                    art_chunk = str(item.get("chunk", {}).get("articulo", "")).strip()
+                    if art_chunk:
+                        arts_con_score_ok.add(art_chunk)
+            except (TypeError, ValueError):
+                pass
+    # FIX: chunks inyectados por keyword no pasan por el reranker y no tienen
+    # rerank_score. El guardrail no los ve en arts_con_score_ok y bloquea la
+    # respuesta aunque Art 30 este en el contexto. Solución: tratar chunks
+    # inyectados como si tuvieran score maximo para el guardrail.
+    for item in chunks:
+        if item.get("_inyectado_keyword"):
+            art_chunk = str(item.get("chunk", {}).get("articulo", "")).strip()
+            if art_chunk:
+                arts_con_score_ok.add(art_chunk)
+                hay_scores_reales = True  # asegurar que la rama de scores se active
+
+    if arts_en_respuesta:
+        if hay_scores_reales and arts_con_score_ok:
+            grounded_local = bool(arts_en_respuesta & arts_en_contexto)
+        else:
+            grounded_local = art_verificado
+    else:
+        # Sin citas de articulo explicitas: usar solo overlap de terminos.
+        # Bug 5 fix: no exigir que mencione "articulo/fraccion" — el LLM puede
+        # responder de forma directa sin citar formalmente y ser igualmente grounded.
+        grounded_local = overlap >= 0.15
+
+    razon_local = "" if grounded_local else (
+        f"articulos citados {sorted(arts_en_respuesta)} no encontrados en contexto "
+        f"(contexto tiene: {sorted(arts_en_contexto) or 'ninguno'}) "
+        + (f"| arts con score>={MIN_RERANK_SCORE}: {sorted(arts_con_score_ok) or 'ninguno'}"
+           if hay_scores_reales else "")
+    )
+
+    if not grounded_local:
+        return {
+            "grounded": False,
+            "razon":    razon_local,
+            "accion":   "bloquear",
+            "metodo":   "heuristica_local",
+            "arts_respuesta":    sorted(arts_en_respuesta),
+            "arts_verificados":  [],
+        }
+
+    # --- CAPA 2: Guardrail LLM (Haiku) ---
+    # CAMBIO 3 — Verificacion art+fraccion.
+    # Si la respuesta cita "Art.X, Fracc.Y", el guardrail verifica que ese par
+    # exacto exista en los chunks del contexto, no solo el articulo.
+    # Evita el caso: Sonnet cita "Art.11, Fracc.I" (incorrecto), el guardrail
+    # lo aprueba porque Art.11 SI existe en el pool (en otro chunk diferente).
+    #
+    # Extrae pares (art, frac) de la respuesta. Fraccion puede ser romana o numerica.
+    pares_resp = re.findall(
+        r"art(?:iculo)?\.?\s*(\d+)[,\s]+(?:frac(?:cion)?\.?\s*)([IVXivx\d]+)",
+        respuesta_n, re.I
+    )
+    # Pares (art, frac) disponibles en el contexto.
+    # FUENTE PRIMARIA: texto real de cada chunk (no solo metadata).
+    # Los chunks CCH contienen multiples fracciones en su cuerpo (el intro del
+    # articulo se repite), pero la metadata solo registra la fraccion "primaria".
+    # Usar metadata exclusivamente dejaba 45% de los chunks sin pares validos,
+    # bloqueando respuestas correctas donde Sonnet citaba una fraccion visible
+    # en el texto pero no en el campo metadata.fraccion.
+    # Solucion global: escanear el texto del chunk con el mismo patron romano/numerico
+    # que usamos en la respuesta. La metadata sigue como fuente secundaria de respaldo.
+    pares_ctx: set = set()
+    _PAT_FRAC_TEXTO = re.compile(
+        r"(?:frac(?:cion)?\.\s*|(?<!\w))([IVXivx]{1,5})\.\s",
+    )
+    for item in chunks:
+        ch = item.get("chunk", {})
+        a  = str(ch.get("articulo", "")).strip()
+        if not a:
+            continue
+        # 1) desde metadata (par primario confirmado)
+        f_meta = str(ch.get("fraccion", "")).strip().upper()
+        if f_meta:
+            pares_ctx.add((a, f_meta))
+        # 2) desde el texto real (fracciones visibles que Sonnet pudo citar)
+        texto_chunk = ch.get("texto", "")
+        for m in _PAT_FRAC_TEXTO.finditer(texto_chunk):
+            f_txt = m.group(1).upper()
+            pares_ctx.add((a, f_txt))
+
+    if pares_resp:
+        # Normalizar pares de la respuesta a mayusculas para comparar.
+        pares_resp_norm = {(a, f.upper()) for a, f in pares_resp}
+        par_verificado  = bool(pares_resp_norm & pares_ctx)
+    else:
+        # La respuesta no cita fraccion explicita — la verificacion de articulo
+        # sola es suficiente (comportamiento original).
+        par_verificado = art_verificado
+
+    # -----------------------------------------------------------------------
+    # PROP 3 — Cross-check de ARTICULO contra el dominio esperado de la conducta.
+    # Bug raiz Q4: Sonnet cito Art.7+48 (uso de claxon / sirenas), que SI estaban
+    # en el pool por overlap lexico de "ruido", y par_verificado=True los aprobo
+    # aunque NO tipifican la conducta del query (claxon MODIFICADO = Art.43 VI).
+    # Solucion global: calcular deterministicamente los articulos esperados para
+    # la conducta (categoria + semillas keyword/derivadas). Si la respuesta cita
+    # un articulo de INFRACCION fuera de ese dominio, NO auto-aprobar por
+    # par_verificado: escalar a la CAPA 2 (guardrail LLM) para escrutinio.
+    # No es hard-block: el LLM decide, evitando falsos rechazos.
+    # _ARTS_SANCION_GENERICOS no discriminan conducta (multa/puntos/remision/pago),
+    # se excluyen del dominio para no enmascarar el articulo de infraccion.
+    _ARTS_SANCION_GENERICOS = {"60", "61", "62", "64", "65", "66", "67"}
+    _sospecha_dominio = False
+    try:
+        _cats_esp = _detectar_categoria_infraccion(query)
+        _arts_esperados: set = set()
+        for _c in _cats_esp:
+            _arts_esperados.update(_CATEGORIA_ARTICULOS.get(_c, []))
+        _arts_esperados.update(_extraer_articulos_de_query_original(query))
+        _dominio_infraccion = _arts_esperados - _ARTS_SANCION_GENERICOS
+        if _dominio_infraccion:
+            _arts_infraccion_resp = arts_en_respuesta - _ARTS_SANCION_GENERICOS
+            # Articulos de infraccion citados que NO pertenecen al dominio esperado
+            _fuera = _arts_infraccion_resp - _arts_esperados
+            if _arts_infraccion_resp and _fuera:
+                _sospecha_dominio = True
+    except Exception:
+        _sospecha_dominio = False
+
+    if par_verificado and not _sospecha_dominio:
+        return {
+            "grounded": True,
+            "razon":    "heuristica_local: articulo citado verificado en contexto",
+            "accion":   "permitir",
+            "metodo":   "heuristica_local",
+            "arts_respuesta":   sorted(arts_en_respuesta),
+            "arts_verificados": sorted(arts_en_respuesta & arts_en_contexto),
+        }
+
+    _api = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
+    if not _api:
+        # PROP 3: sin API no podemos escalar a CAPA 2. Si hubo sospecha de dominio
+        # (articulo de infraccion fuera de la conducta esperada), bloquear es lo
+        # seguro por principio #1 (cero alucinacion) en vez de permitir a ciegas.
+        if _sospecha_dominio:
+            return {
+                "grounded": False,
+                "razon":    f"articulo de infraccion citado fuera del dominio esperado para la conducta (sin API para escalar)",
+                "accion":   "bloquear",
+                "metodo":   "heuristica_local_dominio",
+                "arts_respuesta":   sorted(arts_en_respuesta),
+                "arts_verificados": [],
+            }
+        return {
+            "grounded": grounded_local,
+            "razon":    razon_local or "heuristica ok",
+            "accion":   "permitir",
+            "metodo":   "heuristica_local_sin_api",
+            "arts_respuesta":   sorted(arts_en_respuesta),
+            "arts_verificados": sorted(arts_en_respuesta & arts_en_contexto),
+        }
+
+    try:
+        import anthropic
+        _client_guard = anthropic.Anthropic(api_key=_api, max_retries=0)
+
+        _ctx_resumen = "\n".join(
+            f"[{i+1}] Art.{c.get('chunk', {}).get('articulo', '?')}: "
+            + c.get("chunk", {}).get("texto", "")[:300].replace("\n", " ")
+            for i, c in enumerate(chunks[:6])
+        )
+
+        # PROP 3 — si hubo sospecha de dominio, avisar al guardrail LLM que verifique
+        # explicitamente que el articulo citado tipifica la conducta del query, no que
+        # solo comparta vocabulario (caso Art.7 "usar claxon" vs Art.43 "claxon modificado").
+        _nota_dominio = ""
+        if _sospecha_dominio:
+            _nota_dominio = (
+                "\n\nALERTA DE VERIFICACION: la respuesta cita uno o mas articulos que comparten "
+                "vocabulario con la pregunta pero podrian NO tipificar la conducta exacta. "
+                "Verifica que el articulo citado describa precisamente la infraccion del usuario, "
+                "no solo un tema relacionado. Si el articulo regula una conducta distinta "
+                "(aunque use palabras parecidas), responde grounded=false y accion=bloquear."
+            )
+
+        def _llamar_guardrail():
+            return _client_guard.messages.create(
+                model="claude-haiku-4-5",
+                max_tokens=200,
+                system=GUARDRAIL_SYSTEM_PROMPT,
+                messages=[{
+                    "role": "user",
+                    "content": _fmt(
+                        GUARDRAIL_USER_TEMPLATE,
+                        query=query,
+                        contexto=_ctx_resumen,
+                        respuesta=respuesta[:800],
+                    ) + _nota_dominio,
+                }],
+                timeout=15.0,
+            )
+
+        _resp_guard = _API_POOL.submit(_con_jitter_retry(_llamar_guardrail)).result(timeout=20.0)
+        _txt_guard  = _resp_guard.content[0].text.strip()
+
+        _match = re.search(r"\{[\s\S]*?\}", _txt_guard)
+        if _match:
+            try:
+                _datos = json.loads(_match.group())
+                _g     = bool(_datos.get("grounded", True))
+                _razon = str(_datos.get("razon", ""))[:120]
+                _accion = str(_datos.get("accion", "permitir"))
+                _bloqueado = (_accion == "bloquear") or (not _g)
+                return {
+                    "grounded": not _bloqueado,
+                    "razon":    _razon,
+                    "accion":   "bloquear" if _bloqueado else "permitir",
+                    "metodo":   "haiku_guardrail",
+                    "arts_respuesta":   sorted(arts_en_respuesta),
+                    "arts_verificados": sorted(arts_en_respuesta & arts_en_contexto),
+                }
+            except Exception:
+                pass
+
+        return {
+            "grounded": True,
+            "razon":    "guardrail_haiku_parse_parcial — confia en heuristica_local",
+            "accion":   "permitir",
+            "metodo":   "haiku_guardrail_heuristico",
+            "arts_respuesta":   sorted(arts_en_respuesta),
+            "arts_verificados": sorted(arts_en_respuesta & arts_en_contexto),
+        }
+
+    except Exception as _exc_guard:
+        import datetime as _dt_g
+        _ts_g = _dt_g.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+        _tipo_exc = type(_exc_guard).__name__
+        if _es_error_de_red(_exc_guard):
+            print(
+                f"[GUARDRAIL_FALLBACK] {_ts_g} | error_red={_tipo_exc}: "
+                f"{str(_exc_guard)[:120]} | usando heuristica_local"
+            )
+        else:
+            print(
+                f"[GUARDRAIL_LOGIC_ERR] {_ts_g} | error_parsing={_tipo_exc}: "
+                f"{str(_exc_guard)[:120]} | usando heuristica_local (API viva)"
+            )
+        return {
+            "grounded": grounded_local,
+            "razon":    razon_local or "heuristica ok (guardrail llm fallo)",
+            "accion":   "permitir",
+            "metodo":   "heuristica_local_fallback",
+            "arts_respuesta":   sorted(arts_en_respuesta),
+            "arts_verificados": sorted(arts_en_respuesta & arts_en_contexto),
+        }
+
+
+def listar_ciudades() -> List[str]:
+    if not META_JSON.exists():
+        return []
+    try:
+        with open(META_JSON, "r", encoding="utf-8") as f:
+            registros = json.load(f)
+        return sorted(set(
+            r.get("ciudad", "").strip().upper()
+            for r in registros
+            if r.get("ciudad", "").strip()
+        ))
+    except Exception:
+        return []
+
+def borrar_ciudad(ciudad: str) -> Dict:
+    """Elimina todos los chunks de una ciudad del indice y reconstruye."""
+    meta_path = BASE_DIR / "07-index" / "embeddings" / "metadata.json"
+    faiss_path = BASE_DIR / "07-index" / "embeddings" / "faiss_index.bin"
+    info_path = BASE_DIR / "07-index" / "embeddings" / "index_info.json"
+
+    if not meta_path.exists():
+        return {"ok": False, "chunks_eliminados": 0, "mensaje": "No existe el indice."}
+
+    try:
+        with open(meta_path, "r", encoding="utf-8") as f:
+            registros = json.load(f)
+
+        ciudad_upper = ciudad.strip().upper()
+        antes     = len(registros)
+        restantes = [r for r in registros
+                     if r.get("ciudad", "").strip().upper() != ciudad_upper]
+        eliminados = antes - len(restantes)
+
+        if eliminados == 0:
+            return {
+                "ok": False,
+                "chunks_eliminados": 0,
+                "mensaje": f"No se encontro la ciudad '{ciudad}' en el indice.",
+            }
+
+        # Borrar archivos si el indice queda vacio
+        if not restantes:
+            for p in (meta_path, faiss_path, info_path):
+                if p.exists():
+                    p.unlink()
+            return {
+                "ok": True,
+                "chunks_eliminados": eliminados,
+                "mensaje": f"Ciudad '{ciudad}' eliminada. Indice vacio.",
+            }
+
+        # Reconstruir indice FAISS con los restantes
+        import faiss
+        from sentence_transformers import SentenceTransformer
+
+        def _te(r):
+            tags  = r.get("tags_contextuales", [])
+            texto = r.get("texto", "")
+            if tags:
+                return texto + "\n\n[Conceptos: " + ", ".join(tags) + "]"
+            return texto
+
+        _MODEL  = "paraphrase-multilingual-MiniLM-L12-v2"
+        _DIM    = 384
+        modelo  = SentenceTransformer(_MODEL)
+        textos  = [_te(r) for r in restantes]
+        vectores = modelo.encode(
+            textos,
+            batch_size=32,
+            show_progress_bar=False,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+        ).astype("float32")
+
+        index = faiss.IndexFlatIP(_DIM)
+        index.add(vectores)
+        faiss.write_index(index, str(faiss_path))
+
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(restantes, f, ensure_ascii=False, indent=2)
+
+        ciudades_rest = sorted(set(
+            r.get("ciudad", "") for r in restantes
+        ))
+        with open(info_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "modelo_embedding": _MODEL,
+                "dimension":        _DIM,
+                "tipo_indice":      "IndexFlatIP",
+                "total_vectores":   index.ntotal,
+                "ciudades":         ciudades_rest,
+            }, f, ensure_ascii=False, indent=2)
+
+        return {
+            "ok": True,
+            "chunks_eliminados": eliminados,
+            "mensaje": (
+                f"Ciudad '{ciudad}' eliminada ({eliminados} chunks). "
+                f"Indice reconstruido con {len(restantes)} chunks."
+            ),
+        }
+    except Exception as e:
+        return {"ok": False, "chunks_eliminados": 0, "mensaje": f"Error: {e}"}
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Busqueda semantica RAG Paso Cero - Pipeline agéntico",
+    )
+    parser.add_argument("--query", "-q", type=str, default=CONSULTA_PRUEBA)
+    parser.add_argument("--filtro", "-c", type=str, default="")
+    parser.add_argument("--top", "-k", type=int, default=TOP_K_DEFAULT)
+    parser.add_argument("--full", "-f", action="store_true", default=False)
+    parser.add_argument("--ciudades", action="store_true", default=False)
+    parser.add_argument("--no-loop", action="store_true", default=False, help="Deshabilitar el loop agéntico (solo busqueda simple)")
+    args = parser.parse_args()
+
+    if args.ciudades:
+        print("Ciudades en el indice: " + str(listar_ciudades()))
+        return
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+
+    if args.no_loop:
+        resultados = buscar(
+            query=args.query,
+            top_k=args.top,
+            filtro_ciudad=args.filtro,
+            texto_completo=args.full,
+            verbose=True,
+            api_key=api_key,
+        )
+        meta = {"intento": 1, "suficiente": True}
+    else:
+        resultados, meta = buscar_con_evaluacion(
+            query=args.query,
+            top_k=args.top,
+            filtro_ciudad=args.filtro,
+            verbose=True,
+            api_key=api_key,
+        )
+
+    print(f"\n  Loop: intento={meta.get('intento', 1)}  "
+          f"suficiente={meta.get('suficiente', True)}")
+    if meta.get("razon"):
+        print(f"  Razon: {meta['razon']}\n")
+
+    sep = "=" * ANCHO_TEXTO
+    print(sep)
+    print("  RESPUESTA DEL ABOGADO VIAL")
+    print(sep)
+    respuesta, uso = generar_respuesta(
+        query=args.query, chunks=resultados, api_key=api_key,
+    )
+    print(respuesta)
+    print(f"\n  Tokens: {uso.get('input_tokens', 0)} in / "
+          f"{uso.get('output_tokens', 0)} out | "
+          f"${uso.get('costo_usd', 0):.6f} USD")
+
+if __name__ == "__main__":
+    main()
+
+# ---------------------------------------------------------------------------
+# Carga automatica del cache semantico desde disco al importar el modulo.
+# Si populate_cache_faq.py ya fue ejecutado, las FAQs estaran disponibles
+# desde el primer request sin necesidad de llamar a la API.
+# Se ejecuta silenciosamente: si el archivo no existe, no hace nada.
+# Se envuelve en try/except para que un error aqui nunca rompa el import.
+# ---------------------------------------------------------------------------
+try:
+    cache_cargar_desde_disco()
+except Exception:
+    pass

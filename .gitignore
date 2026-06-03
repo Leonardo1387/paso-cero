@@ -1,0 +1,33 @@
+# === Secretos / credenciales — NUNCA versionar ===
+.env
+.env.*
+*.key
+.streamlit/secrets.toml
+
+# === Entorno virtual (5.9G) ===
+venv/
+.venv/
+
+# === Cachés y bytecode de Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+
+# === Respaldos manuales y temporales ===
+.backups/
+*.bak
+*.bak_*
+*.tmp
+*.orig
+
+# === Logs de runtime (crecen en ejecución) ===
+07-index/rag_audit_log.jsonl
+*.log
+
+# === Artefactos de SO / editor ===
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
