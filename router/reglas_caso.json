@@ -29,6 +29,21 @@
     "velocidad_carriles_centrales": {
       "patrones": ["carriles centrales", "carril central", "periferico", "viaducto", "anillo periferico", "via de acceso controlado", "vias de acceso controlado"],
       "excluir": ["carril lateral", "carriles laterales", "vias secundarias"]
+    },
+    "conduce_con_alcohol": {
+      "_doc": "Solo dispara ante ebriedad MANIFIESTA o positivo confirmado (no 'una cerveza'). El monto/limite lo compara el system prompt; esta regla blinda el riesgo legal de minimizar el alcohol sobre el limite (Art.50).",
+      "patrones": ["estaba borracho", "iba borracho", "bien borracho", "andaba borracho", "estaba ebrio", "iba ebrio", "estado de ebriedad", "en estado inconveniente", "iba tomado", "bien tomado", "andaba tomado", "manejando tomado", "conduciendo tomado", "di positivo", "sali positivo", "marco positivo", "el alcoholimetro me marco", "pase de copas", "me pase de copas", "iba pedo", "andaba pedo", "briago", "alcoholizado", "0.8 gramos", "1.0 gramos", "1.2 gramos", "1.5 gramos", "sobrepase el limite de alcohol", "arriba del limite de alcohol"],
+      "excluir": ["no tome", "no habia tomado", "no bebi", "no estaba borracho", "no iba borracho", "no estaba ebrio", "no iba tomado", "no di positivo", "di negativo", "salio negativo", "cero alcohol", "estaba sobrio", "iba sobrio", "una sola cerveza", "una cerveza", "ni una gota", "no consumi alcohol"]
+    },
+    "accidente_con_lesionados": {
+      "_doc": "Dispara ante lesion o muerte en hecho de transito (Art.55 -> remision al Ministerio Publico). Se excluye explicitamente el caso 'sin lesionados' (Art.54, solo danos). NO se incluye 'atropelle' suelto porque atropello SIN lesiones es Art.56 (Juez Civico).",
+      "patrones": ["hubo un lesionado", "hubo lesionados", "hay lesionados", "hay un lesionado", "resulto lesionado", "quedo lesionado", "una persona lesionada", "personas lesionadas", "hay heridos", "hubo heridos", "un herido", "resulto herido", "quedo herido", "una persona herida", "personas heridas", "deje herido", "lo deje herido", "hubo muertos", "hubo un muerto", "fallecio", "se murio", "perdio la vida", "provoque la muerte", "lesiones graves"],
+      "excluir": ["sin lesionados", "no hubo lesionados", "no hubo ningun lesionado", "nadie se lesiono", "nadie resulto lesionado", "sin heridos", "no hubo heridos", "ningun herido", "no hubo lesiones", "sin lesiones", "sin muertos", "no hubo muertos", "nadie murio", "no hubo fallecidos"]
+    },
+    "atropello_sin_lesion": {
+      "_doc": "Embestir a un peaton o no motorizado SIN ocasionar lesiones -> Art.56 (remision al Juez Civico a peticion del agraviado). Si hay lesion, NO dispara (eso es accidente_con_lesionados/Art.55). Sirve de red al guardrail para que no vete el Art.56 alegando 'truncado'.",
+      "patrones": ["golpee a un ciclista", "golpee levemente a un ciclista", "golpee a un peaton", "golpee levemente a un peaton", "embesti a un ciclista", "embesti a un peaton", "atropelle a un ciclista", "atropelle a un peaton", "le pegue a un ciclista", "le pegue a un peaton", "choque con un ciclista", "choque con un peaton"],
+      "excluir": ["resulto lesionado", "resulto herido", "quedo lesionado", "quedo herido", "lo lesione", "lo deje herido", "hubo lesionados", "hay lesionados", "lesiones graves", "fallecio", "se murio", "perdio la vida", "provoque la muerte"]
     }
   },
 
@@ -83,6 +98,37 @@
         { "patron": "20,?\\s*25\\s*y\\s*30" }
       ],
       "afirmacion_correcta": "En carriles centrales de vias de acceso controlado (Art. 9, Fraccion I, ej. Periferico, limite 80 km/h) la multa por exceso de velocidad es de 10, 15 o 20 veces la UMA mas tres puntos a la licencia (o de 1 a 5 puntos a la matricula si es fotomulta), para CUALQUIER tipo de vehiculo. El monto de 20, 25 o 30 UMA NO aplica a carriles centrales: corresponde a otras fracciones (zonas de transito calmado o escolares para transporte publico/carga). Si hubo exceso mayor al 40% de la velocidad maxima, se anade una penalizacion especial de 5 puntos a la matricula (parrafo general del Art. 9), pero NO cambia la multa base de 10, 15 o 20 UMA."
+    },
+    {
+      "id": "alcohol_arresto_remision_deposito",
+      "si_hechos": ["conduce_con_alcohol"],
+      "debe_contener": { "any": ["arresto", "deposito", "remitid", "remision", "juez civico", "juzgado civico"] },
+      "prohibido_afirmar": [
+        { "patron": "(?:solo|unicamente|nada mas)\\s+(?:te|le)?\\s*(?:pondran?|pone[nr]?|dan?|impone[nr]?|sera|seras)?\\s*(?:una)?\\s*multa", "excepto_si_contiene": ["arresto", "deposito", "remitid", "remision", "no solo", "ademas"] },
+        { "patron": "arresto(?:.{0,40})?(?:conmutable|se conmuta|pued[ae]s? conmutar|se puede conmutar|pagar para no|pagas para no)", "excepto_si_contiene": ["inconmutable", "no se conmuta", "no es conmutable", "no puede conmutar"] }
+      ],
+      "afirmacion_correcta": "Conducir con alcohol sobre el limite legal (mas de 0.8 g/L en sangre o 0.4 mg/L en aire espirado, Art. 50) se sanciona con ARRESTO administrativo INCONMUTABLE de 20 a 36 horas y seis puntos de penalizacion a la licencia; ademas el vehiculo SERA remitido al deposito vehicular (Art. 67, Frac. VI), salvo las excepciones del Art. 68 (sustancias toxicas o distintivo de discapacidad). El arresto es INCONMUTABLE: no se sustituye por el pago de una multa."
+    },
+    {
+      "id": "lesionados_remision_ministerio_publico",
+      "si_hechos": ["accidente_con_lesionados"],
+      "debe_contener": { "any": ["ministerio publico", "agente del ministerio", "ministerio p", "deslinde", "deslindar"] },
+      "prohibido_afirmar": [
+        { "patron": "(?:solo|unicamente|basta con|nada mas)(?:.{0,40})?(?:acuerd[oae]|arregl[oae]|aseguradora|entre las partes|entre ustedes)", "excepto_si_contiene": ["ministerio publico", "agente del ministerio", "no basta", "ademas", "no es suficiente"] }
+      ],
+      "afirmacion_correcta": "En un hecho de transito con personas lesionadas o fallecidas, el agente remitira a los conductores involucrados ante el Agente del Ministerio Publico para que deslinde responsabilidades (Art. 55). NO basta con un acuerdo entre las partes ni con la aseguradora: cuando hay lesionados o muertos la intervencion del Ministerio Publico es obligatoria, ademas de prestar auxilio a los lesionados y dar aviso a los servicios de emergencia."
+    },
+    {
+      "id": "red_guardrail_menor_sin_permiso",
+      "_doc": "RED DEL GUARDRAIL (no agrega gate de PASS/FAIL; solo garantiza el Art.44 como grounded). Un menor de edad que conduce vehiculo de uso particular requiere permiso para conducir; conducir sin el incumple el Art.44 Frac.I inciso a) (multa 10/15/20 UMA). Sin esta red, el guardrail vetaba el Art.44 alegando 'truncado' aunque el chunk esta completo en el indice.",
+      "si_hechos": ["menor_de_edad"],
+      "afirmacion_correcta": "Una persona menor de edad que conduce un vehiculo motorizado de uso particular debe portar permiso para conducir (Art. 44, Frac. I, inciso a)). Las motocicletas y VEMEPE no pueden ser conducidos por menores de edad. El incumplimiento se sanciona con multa de 10, 15 o 20 veces la UMA (Art. 44)."
+    },
+    {
+      "id": "red_guardrail_atropello_sin_lesion",
+      "_doc": "RED DEL GUARDRAIL (no agrega gate de PASS/FAIL; solo garantiza el Art.56 como grounded). Embestir a un peaton o no motorizado SIN lesiones remite ante el Juez Civico a peticion del agraviado (Art.56). Sin esta red, el guardrail vetaba el Art.56 alegando 'truncado' aunque el chunk esta completo en el indice.",
+      "si_hechos": ["atropello_sin_lesion"],
+      "afirmacion_correcta": "Al conductor que embista con su vehiculo a un peaton o a un conductor de vehiculo no motorizado SIN ocasionar lesiones, se le remitira ante el Juez Civico a peticion de la parte agraviada (Art. 56). La sancion es multa de 11, 15 o 20 veces la UMA, o arresto administrativo de 13 a 24 horas, y tres puntos de penalizacion a la licencia."
     }
   ]
 }

@@ -141,7 +141,7 @@ Los conf=media/baja: confirma TU (eres el experto) que el 'must' sea correcto.
     query   : mis placas no coinciden con el vehiculo que manejo
     must    : ['45']   faltan: []
     should  : ['62'] faltan: ['62']
-    arts recuperados (6): ['29', '33', '40', '43', '44', '45']
+    arts recuperados (5): ['29', '40', '43', '44', '45']
 
 [licencia_cancelada] PASS (alta)
     query   : maneje con mi licencia cancelada y me pararon
