@@ -87,7 +87,7 @@ Los conf=media/baja: confirma TU (eres el experto) que el 'must' sea correcto.
     query   : soy taxista y no traigo la licencia correspondiente
     must    : ['44']   faltan: []
     should  : [] faltan: []
-    arts recuperados (8): ['3', '22', '44', '51', '52', '59', '60', '67']
+    arts recuperados (7): ['22', '44', '45', '46', '51', '52', '67']
 
 [camion_carga_horario] PASS (alta)
     query   : iba en mi camion de carga en un horario no permitido
@@ -105,7 +105,7 @@ Los conf=media/baja: confirma TU (eres el experto) que el 'must' sea correcto.
     query   : me multaron por dejar el coche en doble fila
     must    : ['30']   faltan: []
     should  : [] faltan: []
-    arts recuperados (5): ['8', '10', '29', '30', '41']
+    arts recuperados (6): ['8', '10', '29', '30', '41', '67']
 
 [cajon_discapacidad] PASS (alta)
     query   : me estacione en un cajon para personas con discapacidad
@@ -141,7 +141,7 @@ Los conf=media/baja: confirma TU (eres el experto) que el 'must' sea correcto.
     query   : mis placas no coinciden con el vehiculo que manejo
     must    : ['45']   faltan: []
     should  : ['62'] faltan: ['62']
-    arts recuperados (5): ['29', '40', '43', '44', '45']
+    arts recuperados (6): ['29', '33', '40', '43', '44', '45']
 
 [licencia_cancelada] PASS (alta)
     query   : maneje con mi licencia cancelada y me pararon

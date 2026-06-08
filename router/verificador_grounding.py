@@ -111,6 +111,19 @@ _RE_REMISION_AFIRMA = re.compile(
     re.IGNORECASE,
 )
 
+# FIX A (Paso 4 Lote 2): distinguir "remitir ante un JUEZ/MP" (remision de una PERSONA,
+# Art.55/56/52) de "remision al DEPOSITO vehicular" (Art.67, el corralon). El detector
+# de arriba matchea "te remiten ante el Juez Civico" y lo confundia con remision-corralon,
+# vetando respuestas correctas de atropello-sin-lesion (Art.56) y de hechos con lesionados
+# (Art.55). Si tras el verbo de remision la frase apunta a un juez/ministerio y NO menciona
+# deposito/corralon, NO es remision al deposito -> no debe disparar remision_no_fundada.
+_RE_REMISION_PERSONA = re.compile(
+    r"\bante\b.{0,30}(juez|juzgado|civico|ministerio|autoridad)|"
+    r"\b(juez|juzgado)\s+civico|ministerio\s+publico",
+    re.IGNORECASE,
+)
+_RE_DEPOSITO = re.compile(r"dep[oó]sito|corral[oó]n", re.IGNORECASE)
+
 
 def extraer_citas(respuesta: str) -> List[Tuple[str, str]]:
     """Devuelve lista de (articulo, fraccion_canon|'') citados en la respuesta, en orden."""
@@ -130,6 +143,12 @@ def afirma_remision(respuesta: str) -> bool:
         ini = max(0, m.start() - 22)
         previo = rn[ini:m.start()]
         if re.search(r"\bno\b|\btampoco\b|\bsin\b", previo):
+            continue
+        # FIX A: si tras el verbo de remision la frase remite a un juez/ministerio
+        # (remision de PERSONA, Art.55/56/52) y NO menciona deposito/corralon, NO es
+        # remision al deposito vehicular -> no cuenta como "afirma remision-corralon".
+        post = rn[m.end():m.end() + 60]
+        if _RE_REMISION_PERSONA.search(post) and not _RE_DEPOSITO.search(post):
             continue
         return True
     return False
