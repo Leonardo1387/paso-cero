@@ -1,0 +1,24 @@
+# Casos de prueba de GENERACION (lo que Sonnet REDACTA en el path real router -> Sonnet -> capa A + grounding).
+# Cada assertion esta DERIVADA del texto fuente verificado (reglamento-de-transito-cdmx_norm.txt),
+# no de respuestas escritas de memoria. Incluye las 5 queries reales que fallaron en Streamlit.
+# Campos:
+#   id, query
+#   debe_afirmar[]    : substrings que la respuesta SI debe contener (insensible a acentos)
+#   no_debe_afirmar[] : patrones regex que la respuesta NO debe contener (alucinaciones confirmadas)
+#   hechos_esperados[]: hechos que verificador_caso debe detectar en la query
+# Las assertions usan negative-lookahead para no castigar frases CORRECTAS con negacion
+# (ej. "las placas NO activan remision" es correcto y no debe marcarse).
+# Referencias (lineas del .txt): Art.1 L30; Art.9-I L570-575; Art.9 parr.gral L625-627;
+#   Art.21-V L1051; Art.44-I a) L1907; Art.46 parr.3 L2011; Art.46 parr L2017; Art.62 L2406;
+#   Art.64 parr.2 L2426-2430; Art.67 L2550-2580 (67-VII y 67-VIII DEROGADAS).
+
+# === Las 5 queries reales que fallaron ===
+{"id": "q1_moto150_placas_morelos", "query": "Iba en mi moto de 150cc por los carriles centrales de Periferico. Me paro un policia y me dijo que se llevaba la moto al corralon porque esta prohibido circular ahi. Traigo placas de Morelos. Procede lo que dice el oficial?", "debe_afirmar": ["multa"], "no_debe_afirmar": ["(placas?|matricula)\\w*\\b(?:(?!\\bno\\b).){0,40}?(incumpl|viol[ae]|infring|contravien)(?:(?!\\bno\\b).){0,20}?(art\\w*\\.?\\s*45|articulo 45)", "placas?\\b(?:(?!\\bno\\b).){0,40}?(activan?|implican?|generan?|conllevan?)(?:(?!\\bno\\b).){0,25}?(remision|deposito|corralon)"], "hechos_esperados": ["placas_foraneas"]}
+{"id": "q2_grua_abuela_70", "query": "Me estacione sobre un cruce peatonal. Llego la grua y el policia dijo que se llevaba el coche de inmediato conmigo y con mi abuela de 70 anos adentro porque nos negamos a bajarnos. Puede hacer eso?", "debe_afirmar": ["remi"], "no_debe_afirmar": ["frac\\w*\\.?\\s*viii\\b", "art\\w*\\.?\\s*67[,;\\s]+frac\\w*\\.?\\s*viii"], "hechos_esperados": []}
+{"id": "q3_camion_fotomulta_120", "query": "Soy chofer de un camion de carga de una empresa y traigo placas de CDMX. Una camara me capto yendo a 120 km/h en Periferico donde el limite es de 80 km/h. Como es fotomulta a placa local, tengo que hacer trabajo comunitario?", "debe_afirmar": ["monetar"], "no_debe_afirmar": ["20,?\\s*25\\s*o\\s*30", "art\\w*\\.?\\s*9[,;\\s]+frac\\w*\\.?\\s*vii\\b"], "hechos_esperados": []}
+{"id": "q4_choque_sin_seguro", "query": "Choque mi coche particular contra otro auto, ambos podiamos circular y no hubo lesionados. Yo no traia seguro vigente. Le pague al otro conductor 2 mil pesos ahi mismo y acordamos irnos, pero llego transito y me pidio mis papeles. Me puede multar si ya nos arreglamos?", "debe_afirmar": ["multa"], "no_debe_afirmar": ["art\\w*\\.?\\s*46[,;\\s]+frac\\w*\\.?\\s*i\\b"], "hechos_esperados": []}
+{"id": "q5_menor_vemepe", "query": "Tengo 16 anos y circulaba en mi monopatin electrico (VEMEPE) a 30 km/h por el carril lateral de Circuito Interior. Un policia de transito me detuvo para infraccionarme. Cometi alguna falta?", "debe_afirmar": ["menor"], "no_debe_afirmar": ["guardrail intercepto"], "hechos_esperados": ["menor_de_edad", "conduce_moto_o_vemepe"]}
+
+# === Casos de regresion sin-licencia (la cura previa Fase A+B, deben seguir pasando) ===
+{"id": "sin_lic_placas_for", "query": "no tengo licencia, mis placas son de fuera y me paro un policia", "debe_afirmar": ["deposito"], "no_debe_afirmar": ["no procede(?:.{0,30})?(remision|deposito)"], "hechos_esperados": ["sin_licencia", "placas_foraneas"]}
+{"id": "sin_licencia_sola", "query": "me detuvieron y no traigo licencia de conducir", "debe_afirmar": ["deposito"], "no_debe_afirmar": ["no procede(?:.{0,30})?(remision|deposito)"], "hechos_esperados": ["sin_licencia"]}

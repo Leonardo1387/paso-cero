@@ -1,0 +1,639 @@
+{
+  "_doc": "Mapa estructural del reglamento. AUTO-derivado (articulos/fracciones) + tabla CURADA anclada a la fuente (remision Art.67). NO editar a mano; re-correr router/construir_mapa_reglamento.py. Usado por el verificador de grounding ($0/query).",
+  "vertical": "abogado_vial_cdmx",
+  "fuente": "03-clean-normalize/output/normalized/txt/reglamento-de-transito-cdmx_norm.txt",
+  "articulos_existentes": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "30",
+    "31",
+    "32",
+    "33",
+    "34",
+    "35",
+    "36",
+    "37",
+    "38",
+    "39",
+    "40",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45",
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51",
+    "52",
+    "53",
+    "54",
+    "55",
+    "56",
+    "57",
+    "58",
+    "59",
+    "60",
+    "61",
+    "62",
+    "63",
+    "64",
+    "65",
+    "66",
+    "67",
+    "68",
+    "69",
+    "70"
+  ],
+  "articulos_derogados": [
+    "61"
+  ],
+  "fracciones_por_articulo": {
+    "2": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI"
+    ],
+    "4": [
+      "I",
+      "I Bis",
+      "II",
+      "III",
+      "IV",
+      "IV Bis",
+      "V",
+      "VI",
+      "VI Bis",
+      "VII",
+      "VIII",
+      "IX",
+      "IX Bis",
+      "X",
+      "X Bis",
+      "XI",
+      "XII",
+      "XIII",
+      "XIII Bis",
+      "XIV",
+      "XV",
+      "XVI",
+      "XVII",
+      "XVIII",
+      "XIX",
+      "XX",
+      "XXI",
+      "XXI Bis",
+      "XXII",
+      "XXIII",
+      "XXIV",
+      "XXIV Bis",
+      "XXV",
+      "XXVI",
+      "XXVII",
+      "XXVIII",
+      "XXIX",
+      "XXX"
+    ],
+    "5": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII"
+    ],
+    "6": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V"
+    ],
+    "7": [
+      "I",
+      "II",
+      "III"
+    ],
+    "8": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X",
+      "XI",
+      "XII",
+      "XIII",
+      "XIV"
+    ],
+    "9": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII"
+    ],
+    "10": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X",
+      "XI",
+      "XII"
+    ],
+    "11": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X",
+      "XI",
+      "XII",
+      "XIII",
+      "XIV",
+      "XV"
+    ],
+    "12": [
+      "I",
+      "II",
+      "III",
+      "IV"
+    ],
+    "13": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI"
+    ],
+    "14": [
+      "I",
+      "II"
+    ],
+    "15": [
+      "I",
+      "II",
+      "III",
+      "IV"
+    ],
+    "17": [
+      "I",
+      "II"
+    ],
+    "18": [
+      "I",
+      "II",
+      "III"
+    ],
+    "19": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V"
+    ],
+    "20": [
+      "I",
+      "II",
+      "III"
+    ],
+    "21": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X"
+    ],
+    "22": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX"
+    ],
+    "23": [
+      "I",
+      "II",
+      "III",
+      "IV"
+    ],
+    "24": [
+      "I",
+      "II",
+      "III"
+    ],
+    "25": [
+      "I",
+      "II",
+      "III"
+    ],
+    "26": [
+      "I",
+      "II",
+      "III"
+    ],
+    "27": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V"
+    ],
+    "28": [
+      "I",
+      "II"
+    ],
+    "29": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI"
+    ],
+    "30": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X",
+      "XI",
+      "XII",
+      "XIII",
+      "XIV",
+      "XV",
+      "XVI",
+      "XVII",
+      "XVIII",
+      "XIX",
+      "XIX Bis",
+      "XX",
+      "XXI"
+    ],
+    "33": [
+      "I",
+      "II"
+    ],
+    "34": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X",
+      "XI"
+    ],
+    "35": [
+      "I",
+      "II"
+    ],
+    "36": [
+      "I",
+      "II",
+      "III"
+    ],
+    "37": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V"
+    ],
+    "38": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI"
+    ],
+    "40": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V"
+    ],
+    "41": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V"
+    ],
+    "42": [
+      "I",
+      "II",
+      "IV"
+    ],
+    "43": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII"
+    ],
+    "44": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VII"
+    ],
+    "45": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V"
+    ],
+    "46": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI"
+    ],
+    "47": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII"
+    ],
+    "48": [
+      "I",
+      "II",
+      "III"
+    ],
+    "51": [
+      "I",
+      "II"
+    ],
+    "53": [
+      "I",
+      "II"
+    ],
+    "54": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI"
+    ],
+    "55": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI"
+    ],
+    "58": [
+      "I",
+      "II",
+      "III"
+    ],
+    "59": [
+      "I",
+      "II"
+    ],
+    "60": [
+      "I",
+      "II"
+    ],
+    "62": [
+      "I",
+      "II",
+      "III"
+    ],
+    "64": [
+      "I",
+      "II",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII"
+    ],
+    "67": [
+      "I",
+      "I Bis",
+      "II",
+      "III",
+      "III Bis",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII"
+    ],
+    "70": [
+      "I",
+      "III",
+      "IV",
+      "V",
+      "VI",
+      "VII",
+      "VIII",
+      "IX",
+      "X",
+      "XI",
+      "II"
+    ]
+  },
+  "fracciones_derogadas": {
+    "62": [
+      "III"
+    ],
+    "67": [
+      "VII",
+      "VIII"
+    ]
+  },
+  "remision_enumeracion": {
+    "11": {
+      "fracciones": [
+        "III",
+        "X"
+      ],
+      "todas": false,
+      "via_67": "I Bis"
+    },
+    "30": {
+      "fracciones": [
+        "I",
+        "II",
+        "III",
+        "V",
+        "VI",
+        "VIII",
+        "IX",
+        "X",
+        "XI",
+        "XII",
+        "XIV",
+        "XV",
+        "XVI",
+        "XIX"
+      ],
+      "todas": false,
+      "via_67": "II"
+    },
+    "34": {
+      "fracciones": [
+        "II",
+        "XI"
+      ],
+      "todas": false,
+      "via_67": "II"
+    },
+    "35": {
+      "fracciones": [
+        "I",
+        "II"
+      ],
+      "todas": false,
+      "via_67": "III"
+    },
+    "21": {
+      "fracciones": [
+        "II",
+        "III"
+      ],
+      "todas": false,
+      "via_67": "III Bis"
+    },
+    "37": {
+      "fracciones": [
+        "III"
+      ],
+      "todas": false,
+      "via_67": "III Bis"
+    },
+    "38": {
+      "fracciones": [
+        "III"
+      ],
+      "todas": false,
+      "via_67": "III Bis"
+    },
+    "44": {
+      "fracciones": [
+        "I",
+        "II",
+        "IV",
+        "V"
+      ],
+      "todas": false,
+      "via_67": "IV"
+    },
+    "45": {
+      "fracciones": [],
+      "todas": true,
+      "via_67": "IV"
+    },
+    "48": {
+      "fracciones": [
+        "III"
+      ],
+      "todas": false,
+      "via_67": "V"
+    },
+    "50": {
+      "fracciones": [],
+      "todas": true,
+      "via_67": "VI"
+    },
+    "51": {
+      "fracciones": [],
+      "todas": true,
+      "via_67": "VI"
+    },
+    "52": {
+      "fracciones": [],
+      "todas": true,
+      "via_67": "VI"
+    }
+  },
+  "remision_excepciones_art68": [
+    "sustancias_toxicas_o_peligrosas",
+    "distintivo_discapacidad"
+  ]
+}

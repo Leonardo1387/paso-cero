@@ -1,0 +1,88 @@
+{
+  "_doc": "Capa A (verificacion determinista post-generacion). Perilla del BLUEPRINT: estas reglas codifican el razonamiento legal de CRUCE (multi-hop) que el LLM hace de forma poco confiable. Editable sin tocar codigo. Para un vertical nuevo (otra ciudad / otra industria) se reemplaza este archivo. Costo: $0/query en la verificacion; solo gasta 1 Sonnet extra si hubo que corregir. NOTA: si_hechos usa logica AND (issubset) -> una regla con varios hechos exige que TODOS esten presentes; asi se modelan condiciones compuestas (ej. menor_de_edad + conduce_moto_o_vemepe).",
+  "vertical": "abogado_vial_cdmx",
+
+  "articulos_ruido": ["4"],
+  "_doc_ruido": "Articulos puramente definitorios (glosario). Se excluyen del contexto que ve Sonnet en consultas sancionatorias para bajar ruido (Fase B). Art.4 = definiciones del Reglamento de Transito CDMX.",
+
+  "hechos": {
+    "sin_licencia": {
+      "patrones": ["no tengo licencia", "sin licencia", "no traigo licencia", "no porto licencia", "no cuento con licencia", "no llevo licencia", "sin permiso para conducir", "no tengo permiso"],
+      "excluir": ["si tengo licencia", "con licencia vigente", "tengo mi licencia"]
+    },
+    "placas_foraneas": {
+      "patrones": ["placas de fuera", "placas son de fuera", "son de fuera", "placas foraneas", "placa foranea", "placas de otro estado", "placas de otra entidad", "matricula de otra entidad", "placas de otro pais", "placas de provincia", "placas extranjeras", "placas de otro lado", "placas de morelos", "placas del estado de mexico", "placas de puebla", "placas de hidalgo", "placas de guerrero", "placas de michoacan", "placas de queretaro", "placas de jalisco", "placas de veracruz", "placas de oaxaca", "placas de guanajuato", "placas de tlaxcala", "placas de nuevo leon", "placas de chiapas"],
+      "excluir": []
+    },
+    "sin_tarjeta_circulacion": {
+      "patrones": ["sin tarjeta de circulacion", "no tengo tarjeta de circulacion", "sin tarjeta"],
+      "excluir": []
+    },
+    "menor_de_edad": {
+      "patrones": ["tengo 17 anos", "tengo 16 anos", "tengo 15 anos", "tengo 14 anos", "tengo 13 anos", "tengo 12 anos", "tengo 17", "tengo 16", "tengo 15", "tengo 14", "soy menor", "menor de edad", "soy menor de edad", "mi hijo de 1", "mi hijo menor"],
+      "excluir": []
+    },
+    "conduce_moto_o_vemepe": {
+      "patrones": ["motocicleta", "mi moto", "en moto", "una moto", "la moto", "moto de", "vemepe", "monopatin", "scooter electrico", "vehiculo electrico personal", "patin electrico"],
+      "excluir": []
+    },
+    "velocidad_carriles_centrales": {
+      "patrones": ["carriles centrales", "carril central", "periferico", "viaducto", "anillo periferico", "via de acceso controlado", "vias de acceso controlado"],
+      "excluir": ["carril lateral", "carriles laterales", "vias secundarias"]
+    }
+  },
+
+  "reglas": [
+    {
+      "id": "remision_no_licencia",
+      "si_hechos": ["sin_licencia"],
+      "debe_contener": { "any": ["remision", "deposito", "corralon"] },
+      "afirmacion_correcta": "El vehiculo SI sera remitido al deposito vehicular (corralon). Conducir sin licencia transgrede el Art. 44, Frac. I, inciso b), y el Art. 67, Frac. IV, ordena la remision al deposito en ese supuesto. La remision es obligatoria salvo las excepciones del Art. 68 (sustancias peligrosas o vehiculo con distintivo de discapacidad).",
+      "prohibido_afirmar": [
+        { "patron": "no procede(?:.{0,30})?(remision|deposito|corralon)" },
+        { "patron": "no (?:te|lo|los)?\\s*(?:lleva[rn]?|remit[ei]r[ai]?n?)(?:.{0,25})?(deposito|corralon)" },
+        { "patron": "sin(?:.{0,20})?remision(?:.{0,20})?deposito" }
+      ]
+    },
+    {
+      "id": "procedimiento_placas_foraneas",
+      "si_hechos": ["placas_foraneas"],
+      "debe_contener": { "any": ["placa delantera", "tarjeta de circulacion", "retener la licencia", "retiene la licencia", "retirar la placa", "retira la placa", "retener una placa", "retener placa", "retener una licencia", "garantia", "art. 62", "articulo 62"] },
+      "afirmacion_correcta": "Por placas de otra entidad federativa o pais (Art. 62), el agente debe retirar la placa delantera, o retener la licencia de conducir, o retener la tarjeta de circulacion, e indicarlo en la boleta. La placa o documento retenido se devuelve en oficinas de Seguridad Ciudadana tras pagar la infraccion y adeudos. Las placas foraneas NO son por si mismas causa de remision al deposito."
+    },
+    {
+      "id": "placas_foraneas_no_violan_art45",
+      "si_hechos": ["placas_foraneas"],
+      "prohibido_afirmar": [
+        { "patron": "(placas?|matricula)(?:.{0,40})?(incumpl|viol[ae]|infring|contravien)(?:.{0,20})?(art\\w*\\.?\\s*45|articulo 45)", "excepto_si_contiene": ["no incumpl", "no viol", "no infring", "no contravien"] },
+        { "patron": "(art\\w*\\.?\\s*45|articulo 45)(?:.{0,40})?(placas?|matricula)(?:.{0,30})?(foranea|de otr|extranjer|de fuera|de morelos)", "excepto_si_contiene": ["no incumpl", "no viol", "no infring", "no contravien"] },
+        { "patron": "placas?(?:.{0,40})?(activan?|implican?|generan?|conllevan?)(?:.{0,25})?(remision|deposito|corralon)", "excepto_si_contiene": ["no activa", "no activan", "no implica", "no implican", "no genera", "no generan", "no conlleva", "no conllevan", "no son por si mismas causa", "no son causa de remision"] }
+      ],
+      "afirmacion_correcta": "Tener placas de otra entidad o pais NO incumple el Art. 45 ni activa la remision al deposito. El reglamento (Art. 1) aplica a vehiculos matriculados en el pais o el extranjero. El procedimiento por placa foranea es el del Art. 62: retencion de una placa, licencia o tarjeta de circulacion como garantia del pago de la multa."
+    },
+    {
+      "id": "coherencia_sin_licencia",
+      "si_hechos": ["sin_licencia"],
+      "prohibido_afirmar": [
+        { "patron": "(?:te|le)?\\s*retien[ea]n?(?:.{0,15})?(?:tu|la|su)?\\s*licencia", "excepto_si_contiene": ["no la tienes", "como no la tienes", "al no contar con licencia", "no cuentas con licencia", "no portas licencia", "no tienes licencia", "carece de licencia", "ya que no la tienes", "como garantia", "garantia del pago", "garantia de pago", "placa delantera", "tarjeta de circulacion", "licencia/tarjeta", "licencia o tarjeta"] },
+        { "patron": "retencion(?:.{0,15})?(?:de la|tu)?\\s*licencia", "excepto_si_contiene": ["no la tienes", "no portas licencia", "no tienes licencia", "como garantia", "garantia del pago", "placa delantera", "tarjeta de circulacion"] }
+      ],
+      "afirmacion_correcta": "Como NO portas licencia, el agente NO puede retenerte la licencia: en su lugar retirara la placa delantera o retendra la tarjeta de circulacion (Art. 62, Frac. III), y anotara en la boleta que conduces sin licencia."
+    },
+    {
+      "id": "menor_no_conduce_moto_vemepe",
+      "si_hechos": ["menor_de_edad", "conduce_moto_o_vemepe"],
+      "debe_contener": { "any": ["menor de edad", "menores de edad", "ser menor", "siendo menor", "por tu edad", "por ser menor", "no puede conducir", "no pueden conducir", "art. 44", "articulo 44", "art 44"] },
+      "afirmacion_correcta": "El Art. 44, Fraccion I, inciso a) establece que las personas menores de edad NO pueden conducir motocicletas ni VEMEPE. Por lo tanto, la falta principal es conducir un VEMEPE/motocicleta siendo menor de edad, independientemente de la via o la velocidad. Esto debe senalarse como la infraccion central del caso."
+    },
+    {
+      "id": "multa_velocidad_carriles_centrales",
+      "si_hechos": ["velocidad_carriles_centrales"],
+      "prohibido_afirmar": [
+        { "patron": "20,?\\s*25\\s*o\\s*30" },
+        { "patron": "20,?\\s*25\\s*y\\s*30" }
+      ],
+      "afirmacion_correcta": "En carriles centrales de vias de acceso controlado (Art. 9, Fraccion I, ej. Periferico, limite 80 km/h) la multa por exceso de velocidad es de 10, 15 o 20 veces la UMA mas tres puntos a la licencia (o de 1 a 5 puntos a la matricula si es fotomulta), para CUALQUIER tipo de vehiculo. El monto de 20, 25 o 30 UMA NO aplica a carriles centrales: corresponde a otras fracciones (zonas de transito calmado o escolares para transporte publico/carga). Si hubo exceso mayor al 40% de la velocidad maxima, se anade una penalizacion especial de 5 puntos a la matricula (parrafo general del Art. 9), pero NO cambia la multa base de 10, 15 o 20 UMA."
+    }
+  ]
+}

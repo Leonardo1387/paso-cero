@@ -132,6 +132,12 @@ RERANKER_POOL = 25
 TOP_K_DEFAULT = 12
 MAX_CHUNKS_LLM = 8
 TOP_K_GENERADOR = 8
+# Fase B — presupuesto de BREADTH del generador (chunks distintos que ve Sonnet).
+# Reemplaza el corte ciego chunks[:8] que decapitaba fracciones decisivas del
+# mismo articulo (bug Art.67 Frac.IV: la fraccion que ordena la remision al
+# deposito caia en la posicion 36 del interleave y nunca llegaba a Sonnet).
+MAX_CHUNKS_GEN = 12          # breadth: 1+ chunk por articulo prioritario
+MAX_DECISIVO_EXTRA = 6      # profundidad: fracciones de sancion/remision con cross-ref
 MAX_AGENTIC_ITERATIONS = 1  # single-pass: pipeline lineal, sin retries (Accion A)
 MIN_EVIDENCE_CHUNKS = 2
 MIN_RERANK_SCORE = 4.0
@@ -923,6 +929,24 @@ SYSTEM_PROMPT = (
     "de autoridad — usa solo el texto de esa fraccion para el caso concreto. "
     "El resto de fracciones del articulo solo son contexto de respaldo. "
     "Jamas cites una fraccion cuyo texto no coincida exactamente con el hecho del caso.\n"
+    "- CITA PRECISA Y HONESTA (anti-bloqueo del guardrail Y anti-invencion): en la "
+    "linea FUENTE cita el par Art. X, Frac. Y SOLO cuando la fraccion del fragmento "
+    "que respalda tu veredicto coincide EXACTAMENTE con la conducta del caso, copiando "
+    "articulo y fraccion TAL CUAL aparecen en el encabezado [Fragmento N | Art: X, Frac: Y]. "
+    "REGLA CRITICA: si el dato que sustenta tu veredicto (monto, regla, sancion) aparece "
+    "en un PARRAFO GENERAL del articulo (NO bajo un numeral de fraccion) cita el articulo "
+    "SIN fraccion (ej. 'Art. 64' a secas). Muchas reglas (montos de transporte de carga, "
+    "umbral de 40% de exceso de velocidad, multa por falta de poliza) viven en parrafos "
+    "generales, no en fracciones. PROHIBIDO inventar o adivinar un numero de fraccion para "
+    "'completar' el formato: una fraccion incorrecta es una alucinacion legal grave. "
+    "Si dudas de la fraccion exacta, cita SOLO el articulo.\n"
+    "- LENGUAJE FIEL A LA FUENTE (no exageres): describe la conducta usando las "
+    "palabras del fragmento. PROHIBIDO usar absolutos como 'expresamente prohibido', "
+    "'estrictamente prohibido' o 'siempre/nunca' SALVO que esas palabras aparezcan "
+    "literalmente en el texto del fragmento. Si el fragmento dice 'se prohibe', di "
+    "'el reglamento prohibe'; si establece una condicion o excepcion, menciónala. "
+    "Parafrasear con un absoluto que la fuente no contiene provoca el rechazo del "
+    "guardrail aunque el articulo sea correcto.\n"
     "- REGLA ANTI-ALUCINACION: Si el dato solicitado NO aparece mencionado en ninguno "
     "de los fragmentos del contexto, responde únicamente: "
     "'El reglamento indexado no contiene ese dato específico.' "
@@ -944,18 +968,21 @@ SYSTEM_PROMPT = (
     "FUENTE, esta nota exacta: "
     "'[Nota: monto para vehículo PARTICULAR o motocicleta. "
     "Si tu vehículo es transporte público, escolar, turístico o de carga, el monto es diferente.]'\n"
-    "- REMISION AL DEPOSITO (Art.67): Cuando la infracción activa la remisión al depósito "
-    "(Art.67), esta ES OBLIGATORIA — el reglamento dice 'sólo procederá', es una lista "
-    "taxativa sin discrecionalidad del agente. "
-    "PROHIBIDO usar 'puede ser remitido': di siempre 'será remitido al depósito vehicular'. "
-    "EXCEPCION Art.68 — NO procede la remisión en DOS casos exclusivos: "
-    "(1) el vehículo transporta sustancias tóxicas o peligrosas, "
-    "(2) el vehículo tiene la autorización, calcomanía o distintivo oficial para traslado "
-    "o conducción de personas con discapacidad. "
-    "Si aplica alguna excepción, di: 'No procede remisión al depósito (Art.68); "
-    "debe presentarse un familiar o responsable a recoger el vehículo en el lugar.' "
-    "Si el caso no menciona ninguna de estas dos excepciones, aplica remisión obligatoria "
-    "sin condicionales.\n"
+    "- REMISION AL DEPOSITO (Art.67 — lista TAXATIVA): la remision al deposito SOLO "
+    "procede para las conductas que el Art.67 enumera EXPRESAMENTE. El Art.67 dice "
+    "'solo procedera la remision... en los siguientes casos' y remite a fracciones "
+    "concretas de OTROS articulos (ej. fracciones II y III del Art.21; todas las del "
+    "Art.45; Art.44 incisos; Arts.50-52). ANTES de afirmar remision, confirma que la "
+    "infraccion del caso este en esa lista. Si la conducta NO aparece en la enumeracion "
+    "del Art.67 (aunque sea una infraccion real con multa), NO afirmes remision ni "
+    "corralon: la sancion es solo multa y/o puntos. Ejemplo: una moto menor a 250cc en "
+    "carriles centrales infringe el Art.21 Frac.V, que NO esta en el Art.67 -> NO hay "
+    "corralon, solo multa. Las placas de otra entidad o pais NO activan remision: el "
+    "Art.62 indica que el agente retira una placa o retiene licencia/tarjeta como "
+    "garantia del pago, no el vehiculo. Cuando la conducta SI esta en el Art.67, la "
+    "remision es obligatoria: di 'sera remitido al deposito vehicular' (no 'puede ser'). "
+    "EXCEPCION Art.68 — NO procede remision en DOS casos: (1) transporta sustancias "
+    "toxicas o peligrosas, (2) tiene distintivo oficial de discapacidad.\n"
 )
 
 # ---------------------------------------------------------------------------
@@ -2786,6 +2813,168 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
 
     return pool_final, meta
 
+def _recortar_preservando_sancion(texto: str, limite: int = 1200) -> str:
+    """Recorta un chunk a `limite` chars SIN perder la oracion de la sancion.
+
+    Bug Q8 (alto en rojo): los chunks legales largos (Art.10 Frac.VI = 1868 chars)
+    colocan la multa al FINAL ("...10, 15 o 20 veces la UMA..." en el char 1643).
+    El corte ciego texto[:1200] DECAPITABA la multa antes de enviarla a Sonnet,
+    que entonces respondia "el reglamento no contiene ese dato".
+
+    Solucion: si la(s) oracion(es) de sancion caen despues del limite, se
+    re-anexan al final del recorte. Solo afecta a ~8/180 chunks largos y suma
+    ~250 chars (~65 tokens) UNICAMENTE cuando esos chunks se recuperan, por lo
+    que el impacto en costo/query es despreciable.
+    """
+    if not texto or len(texto) <= limite:
+        return texto or ""
+    cabeza = texto[:limite]
+    # Re-anexar las oraciones de sancion cuyos DIGITOS de multa caen despues del
+    # corte. Filtramos por la posicion de los digitos (no del inicio de oracion):
+    # algunos articulos (Art.33) tienen una oracion larguisima sin punto que
+    # empieza antes del char 1200 pero cuya multa aparece despues.
+    extras: List[str] = []
+    for m in _PAT_SANCION_UMA.finditer(texto):
+        num = _PAT_NUM_UMA.search(m.group(0))
+        digit_pos = m.start() + (num.start() if num else 0)
+        if digit_pos >= limite:
+            clausula = m.group(0).strip()
+            if clausula not in extras:
+                extras.append(clausula)
+    if extras:
+        return cabeza.rstrip() + " […] " + " ".join(extras)
+    return cabeza
+
+
+_PAT_NUM_UMA = re.compile(
+    r"\b\d{1,2}\s*,\s*\d{1,2}\s*o\s*\d{1,2}\s*veces?\s+la\s+Unidad",
+    re.IGNORECASE,
+)
+_PAT_SANCION_UMA = re.compile(
+    r"(?:multa\s+equivalente\s+a\s+)?\b\d{1,2}\s*,\s*\d{1,2}\s*o\s*\d{1,2}\s*veces?\s+la\s+Unidad[^.]*\.",
+    re.IGNORECASE,
+)
+
+
+# ---------------------------------------------------------------------------
+# Fase B — Ensamblado de contexto BREADTH + profundidad decisiva.
+# Antes: chunks[:8] cortaba por posicion del interleave y dejaba fuera
+# fracciones legalmente decisivas del mismo articulo (Art.67 Frac.IV ordena la
+# remision al deposito por no tener licencia, pero caia en la posicion 36).
+# Ahora:
+#   1) excluye articulos de RUIDO puro (definiciones, ej. Art.4) — perilla en
+#      router/reglas_caso.json, editable por vertical sin tocar codigo.
+#   2) BREADTH: round-robin, garantiza >=1 chunk de cada articulo prioritario.
+#   3) PROFUNDIDAD DECISIVA: fuerza la inclusion de fracciones que mencionan
+#      remision/deposito Y que cruzan con otro articulo prioritario (cross-ref
+#      legal multi-hop), que el corte por posicion perdia.
+# Funciona para AMBOS paths (router e hibrido): solo usa articulo + texto.
+# ---------------------------------------------------------------------------
+def _seleccionar_chunks_para_generador(chunks: list) -> list:
+    try:
+        from router import verificador_caso as _vc
+        noise = set(_vc.articulos_ruido())
+    except Exception:
+        noise = set()
+
+    def _art(it):
+        return str(it.get("chunk", {}).get("articulo", "")).strip()
+
+    def _txt(it):
+        return _normalizar_para_match(it.get("chunk", {}).get("texto", ""))
+
+    # 1) agrupar por articulo en orden de prioridad (primera aparicion), sin ruido
+    orden: List[str] = []
+    por_art: Dict[str, list] = {}
+    for it in chunks:
+        a = _art(it)
+        if not a or a in noise:
+            continue
+        if a not in por_art:
+            por_art[a] = []
+            orden.append(a)
+        por_art[a].append(it)
+
+    if not orden:
+        return chunks[:MAX_CHUNKS_LLM]  # fallback seguro: comportamiento previo
+
+    prioritarios = set(orden)
+    seleccion: List[dict] = []
+    vistos: set = set()
+
+    def _add(it) -> bool:
+        k = id(it)
+        if k in vistos:
+            return False
+        vistos.add(k)
+        seleccion.append(it)
+        return True
+
+    # 2) BREADTH — round-robin: el mejor chunk de cada articulo, luego el 2o, etc.
+    ronda = 0
+    while len(seleccion) < MAX_CHUNKS_GEN:
+        agrego = False
+        for a in orden:
+            lst = por_art.get(a, [])
+            if ronda < len(lst):
+                if _add(lst[ronda]):
+                    agrego = True
+                if len(seleccion) >= MAX_CHUNKS_GEN:
+                    break
+        if not agrego:
+            break
+        ronda += 1
+
+    # 3) PROFUNDIDAD DECISIVA — fracciones de remision/deposito que cruzan con
+    # OTRO articulo prioritario (cross-ref legal). Surge exactamente la fraccion
+    # que ordena la remision por la infraccion concreta (ej. Art.67 Frac.IV ->
+    # articulo 44/45). Acotado por MAX_DECISIVO_EXTRA para no inflar el costo.
+    extras = 0
+    for a in orden:
+        for it in por_art.get(a, []):
+            if extras >= MAX_DECISIVO_EXTRA:
+                break
+            if id(it) in vistos:
+                continue
+            t = _txt(it)
+            if "remision" not in t and "deposito" not in t:
+                continue
+            refs = set(re.findall(r"art(?:iculo)?\.?\s*(\d+)", t))
+            cruza = (refs & prioritarios) - {a}
+            if cruza:
+                if _add(it):
+                    extras += 1
+        if extras >= MAX_DECISIVO_EXTRA:
+            break
+
+    return seleccion
+
+
+# ---------------------------------------------------------------------------
+# Capa A — Regeneracion dirigida tras violacion del verificador determinista.
+# Solo se invoca cuando router/verificador_caso.py detecta una afirmacion
+# legalmente incorrecta. Reinyecta las correcciones exactas y pide a Sonnet
+# rehacer la respuesta. Costo: 1 Sonnet extra UNICAMENTE si hubo violacion.
+# ---------------------------------------------------------------------------
+def _regenerar_con_correcciones(client, modelo_llm, user_message, correcciones, anthropic_mod):
+    directiva = (
+        "\n\nCORRECCION LEGAL OBLIGATORIA — tu borrador anterior contenia un error "
+        "de derecho. Reescribe la respuesta COMPLETA incorporando, de forma natural "
+        "y sin contradecirte, estos hechos juridicos que son INDISCUTIBLES:\n"
+        + "\n".join(f"  - {c}" for c in correcciones)
+        + "\nMantén el formato exacto (veredicto, detalle, FUENTE). No menciones que "
+        "hubo una correccion. Una sola respuesta."
+    )
+    resp = client.messages.create(
+        model=modelo_llm or "claude-sonnet-4-6",
+        max_tokens=400,
+        system=SYSTEM_PROMPT,
+        messages=[{"role": "user", "content": user_message + directiva}],
+        timeout=45.0,
+    )
+    return resp
+
+
 def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: str = "claude-sonnet-4-6", meta_loop: Optional[dict] = None) -> Tuple[str, dict]:
     """ Genera la respuesta final con Claude Sonnet como abogado vial experto. Retorna (texto: str, uso: dict). """
     USO_VACIO = {"input_tokens": 0, "output_tokens": 0, "costo_usd": 0.0}
@@ -2835,7 +3024,12 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
     except ImportError:
         return "[ERROR] anthropic no instalado. pip install anthropic", USO_VACIO
         
-    chunks_seguros = chunks[:MAX_CHUNKS_LLM]
+    # Fase B — seleccion de contexto: breadth por articulo + fracciones decisivas
+    # (cross-ref de remision/deposito). Reemplaza el corte ciego chunks[:8] que
+    # decapitaba la fraccion que ordena la remision (Art.67 Frac.IV en pos 36).
+    chunks_seguros = _seleccionar_chunks_para_generador(chunks)
+    if not chunks_seguros:
+        chunks_seguros = chunks[:MAX_CHUNKS_LLM]
 
     # Accion E — Reordenamiento anti-Lost in the Middle.
     # Los Transformers atienden mejor la informacion al inicio y al final del contexto.
@@ -2871,7 +3065,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         reg     = item.get("chunk", {})
         ciudad  = reg.get("ciudad", "")
         doc     = reg.get("documento", "")
-        texto   = reg.get("texto", "")[:1200]
+        texto   = _recortar_preservando_sancion(reg.get("texto", ""), 1200)
         rr_sc   = item.get("rerank_score", "")
         score_str = (f" | Relevancia={rr_sc:.1f}/10" if rr_sc != "" else "")
         contexto_partes.append(
@@ -2902,7 +3096,78 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         response = _API_POOL.submit(_con_jitter_retry(_llamar_sonnet, max_reintentos=3, cap=30.0)).result(timeout=55.0)
         respuesta_texto = response.content[0].text.strip()
 
-        guard = validar_groundedness(query, chunks_seguros, respuesta_texto, api_key)
+        # Capa A + Capa de GROUNDING — Verificacion determinista post-generacion ($0/query).
+        #  (A) verificador_caso: razonamiento legal de CRUCE (reglas_caso.json) —
+        #      ej. "sin licencia => SI procede remision".
+        #  (G) verificador_grounding: cada cita Art.X/Frac.Y contra el MAPA estructural
+        #      derivado del texto fuente — caza fracciones derogadas/inexistentes,
+        #      articulos inexistentes y remision NO fundada en la lista taxativa del Art.67.
+        # Las correcciones de ambas capas se fusionan y se inyectan en UNA sola
+        # regeneracion dirigida. Costo: 1 Sonnet extra UNICAMENTE cuando hubo violacion.
+        _tokens_correccion = {"inp": 0, "out": 0}
+        _correccion_aplicada = False
+        _vc = None
+        _vg = None
+        try:
+            from router import verificador_caso as _vc
+            _ver = _vc.verificar_respuesta(query, respuesta_texto)
+        except Exception:
+            _ver = {"ok": True, "correcciones": [], "violaciones": []}
+        try:
+            from router import verificador_grounding as _vg
+            _verg = _vg.verificar_grounding(query, respuesta_texto)
+        except Exception:
+            _verg = {"ok": True, "correcciones": [], "violaciones": []}
+
+        _correcciones = list(_ver.get("correcciones", [])) + [
+            c for c in _verg.get("correcciones", []) if c not in _ver.get("correcciones", [])
+        ]
+        _hay_violacion = (not _ver.get("ok", True)) or (not _verg.get("ok", True))
+
+        if _hay_violacion and _correcciones:
+            try:
+                _resp2 = _regenerar_con_correcciones(
+                    client, modelo_llm, user_message,
+                    _correcciones, anthropic,
+                )
+                _texto2 = _resp2.content[0].text.strip()
+                # Re-verificar con AMBAS capas: aceptar la regeneracion solo si ya
+                # no viola ninguna (si aun viola, conservar el borrador original
+                # para no empeorar; el guardrail final decide si bloquea).
+                _ok_a = True
+                _ok_g = True
+                if _vc is not None:
+                    _ok_a = _vc.verificar_respuesta(query, _texto2).get("ok", True)
+                if _vg is not None:
+                    _ok_g = _vg.verificar_grounding(query, _texto2).get("ok", True)
+                if _ok_a and _ok_g:
+                    respuesta_texto = _texto2
+                    _correccion_aplicada = True
+                    _tokens_correccion["inp"] = _resp2.usage.input_tokens
+                    _tokens_correccion["out"] = _resp2.usage.output_tokens
+            except Exception:
+                pass  # si la regeneracion falla, conservar la respuesta original
+
+        # Articulos garantizados por la correccion determinista aplicada: provienen
+        # de reglas/mapa verificados contra la fuente, asi que el guardrail debe
+        # tratarlos como grounded aunque la recuperacion no los haya traido (evita
+        # que el guardrail vete una correccion legal correcta, ej. Art.44 para menor).
+        _arts_garantizados: set = set()
+        # (1) Articulos de reglas APLICABLES al caso (hechos detectados), aunque NO
+        #     se haya disparado correccion: la recuperacion lexica no siempre trae
+        #     el articulo del cruce multi-hop (ej. Art.44 'menor conduce VEMEPE').
+        if _vc is not None:
+            try:
+                _arts_garantizados |= _vc.articulos_garantizados_por_hechos(query)
+            except Exception:
+                pass
+        # (2) Articulos de las correcciones efectivamente aplicadas.
+        if _correccion_aplicada:
+            for _c in _correcciones:
+                for _a in re.findall(r"art(?:[ií]culo)?\.?\s*(\d+)", _c, re.I):
+                    _arts_garantizados.add(_a)
+
+        guard = validar_groundedness(query, chunks_seguros, respuesta_texto, api_key, arts_garantizados=_arts_garantizados)
         if not guard.get("grounded", True):
             texto_bloqueado = (
                 "Guardrail interceptó la respuesta: " +
@@ -2920,6 +3185,9 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
 
         inp   = response.usage.input_tokens
         out   = response.usage.output_tokens
+        # Capa A — sumar tokens de la regeneracion dirigida si se aplico (transparencia presupuesto B)
+        inp  += _tokens_correccion["inp"]
+        out  += _tokens_correccion["out"]
         costo = round((inp * 3.0 + out * 15.0) / 1_000_000, 6)
 
         # OPCION 3 — Self-Check Haiku: verificar cobertura y complementar si faltan elementos.
@@ -2947,6 +3215,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             "output_tokens": out,
             "costo_usd":     costo,
             "guardrail_interceptado": False,
+            "correccion_determinista": _correccion_aplicada,
         }
     except anthropic.APITimeoutError:
         return (
@@ -3220,11 +3489,22 @@ def _self_check_haiku(
         return ""
 
 
-def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str) -> Dict:
-    """ Guardrail final en dos capas (Cambio 1 — Fase 11.2). """
+def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str, arts_garantizados: Optional[set] = None) -> Dict:
+    """ Guardrail final en dos capas (Cambio 1 — Fase 11.2).
+
+    arts_garantizados: articulos cuya cita esta RESPALDADA por una correccion
+    determinista ya aplicada (verificador_caso / verificador_grounding). Esos
+    articulos provienen de reglas/mapa verificados contra la fuente, NO de la
+    imaginacion del modelo, por lo que el guardrail debe tratarlos como grounded
+    aunque no aparezcan en los chunks recuperados (evita que el guardrail vete una
+    correccion legal correcta — ej. Art.44 inyectado para 'menor conduce VEMEPE'
+    cuando la recuperacion no trajo el articulo de licencias).
+    """
     if not respuesta.strip():
         return {"grounded": False, "razon": "respuesta vacia", "metodo": "local"}
-        
+
+    arts_garantizados = {str(a).strip() for a in (arts_garantizados or set()) if str(a).strip()}
+
     contexto = "\n".join(
         c.get("chunk", {}).get("texto", "") for c in chunks
     )[:5000]
@@ -3248,6 +3528,9 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str)
         for item in chunks
         if item.get("chunk", {}).get("articulo", "")
     )
+    # Los articulos garantizados por una correccion determinista cuentan como
+    # presentes en el contexto (respaldo verificado contra la fuente).
+    arts_en_contexto |= arts_garantizados
     art_verificado = bool(arts_en_respuesta and arts_en_respuesta & arts_en_contexto)
 
     arts_con_score_ok: set = set()
@@ -3280,6 +3563,12 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str)
             if art_chunk:
                 arts_con_score_ok.add(art_chunk)
                 hay_scores_reales = True  # asegurar que la rama de scores se active
+
+    # Articulos garantizados por una correccion determinista: respaldados contra
+    # la fuente, cuentan como score-ok (no dependen de recuperacion/reranker).
+    if arts_garantizados:
+        arts_con_score_ok |= arts_garantizados
+        hay_scores_reales = True
 
     if arts_en_respuesta:
         if hay_scores_reales and arts_con_score_ok:
@@ -3353,6 +3642,16 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str)
         # Normalizar pares de la respuesta a mayusculas para comparar.
         pares_resp_norm = {(a, f.upper()) for a, f in pares_resp}
         par_verificado  = bool(pares_resp_norm & pares_ctx)
+        # ESCUDO MULTI-HOP: un par (art,frac) cuyo ARTICULO esta garantizado por
+        # una regla determinista (verificada contra el mapa-fuente) cuenta como
+        # verificado aunque la recuperacion lexica no haya traido ese articulo
+        # (ej. Art.44 'menor conduce VEMEPE': la query no tiene senal de licencia,
+        # asi que el par (44,I) no esta en pares_ctx). Solo puede convertir un
+        # bloqueo-falso en permitir; verificador_grounding caza aparte cualquier
+        # fraccion derogada/inexistente del articulo.
+        if not par_verificado and arts_garantizados:
+            if any(a in arts_garantizados for a, _f in pares_resp_norm):
+                par_verificado = True
     else:
         # La respuesta no cita fraccion explicita — la verificacion de articulo
         # sola es suficiente (comportamiento original).
@@ -3381,8 +3680,12 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str)
         _dominio_infraccion = _arts_esperados - _ARTS_SANCION_GENERICOS
         if _dominio_infraccion:
             _arts_infraccion_resp = arts_en_respuesta - _ARTS_SANCION_GENERICOS
-            # Articulos de infraccion citados que NO pertenecen al dominio esperado
-            _fuera = _arts_infraccion_resp - _arts_esperados
+            # Articulos de infraccion citados que NO pertenecen al dominio esperado.
+            # Los garantizados por una regla determinista (verificados contra el
+            # mapa-fuente) NO se consideran "fuera de dominio": codifican el cruce
+            # multi-hop legitimo que la deteccion de conducta por keywords no ve
+            # (ej. Art.44 para 'menor conduce VEMEPE', dominio detectado=velocidad).
+            _fuera = _arts_infraccion_resp - _arts_esperados - arts_garantizados
             if _arts_infraccion_resp and _fuera:
                 _sospecha_dominio = True
     except Exception:

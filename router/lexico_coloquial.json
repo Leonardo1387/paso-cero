@@ -1,0 +1,65 @@
+{
+  "_meta": {
+    "descripcion": "Red DETERMINISTA concepto-coloquial -> articulos canonicos. Cierra la brecha de vocabulario entre la jerga del ciudadano y el texto legal verbatim, que ni Haiku (router semantico) ni BM25 (lexico) logran puentear porque las palabras NO coinciden. Es aditiva: SOLO suma recall, nunca quita un articulo ya recuperado. Costo: $0/query (regex puro, sin llamadas LLM).",
+    "como_editar": "Eres el experto legal: agrega/ajusta 'triggers' (regex en MINUSCULAS y SIN acentos, porque la query se normaliza antes de comparar) y la lista 'articulos' canonicos. Verifica cada mapeo contra el texto verbatim del indice.",
+    "version": 1,
+    "evidencia_verbatim": {
+      "62": "Art.62: 'placas de matricula de OTRA ENTIDAD FEDERATIVA o pais... retirar la PLACA DELANTERA o retener la licencia'. El ciudadano dice 'de otro estado / de fuera / foraneas' -> sin puente lexico.",
+      "67": "Art.67: 'remision de vehiculos al DEPOSITO... ARRASTRE'. El ciudadano dice 'corralon / grua' -> sin puente lexico.",
+      "8": "Art.8-IV: 'Circular en el SENTIDO que indique la via'. El token se diluye entre los arts 6/10/11/13/30 y el 8 no sube al top.",
+      "44_67": "Art.67-IV remite al deposito por las causales del Art.44-I (no portar licencia)."
+    }
+  },
+  "conceptos": [
+    {
+      "concepto": "placas_foraneas",
+      "triggers": [
+        "foran",
+        "de fuera",
+        "otro estado",
+        "otra entidad",
+        "de otro lado",
+        "de provincia",
+        "placas? de afuera",
+        "placas? del? extranjero",
+        "matricula de otro"
+      ],
+      "articulos": ["62", "64"]
+    },
+    {
+      "concepto": "sin_licencia",
+      "triggers": [
+        "sin licencia",
+        "no (tengo|traigo|porto|cuento con|traje|llevo) (mi |la )?licencia",
+        "no traigo licencia",
+        "olvide (mi |la )?licencia",
+        "se me olvido (mi |la )?licencia"
+      ],
+      "articulos": ["44", "67"]
+    },
+    {
+      "concepto": "corralon_grua",
+      "triggers": [
+        "corralon",
+        "grua",
+        "deposito vehic",
+        "arrastre",
+        "se (lo |me )?llevaron (el|mi|la) (carro|coche|vehiculo|auto|camioneta|moto)",
+        "remitieron (el|mi) (carro|coche|vehiculo|auto)"
+      ],
+      "articulos": ["67"]
+    },
+    {
+      "concepto": "sentido_contrario",
+      "triggers": [
+        "sentido contrario",
+        "contramano",
+        "contra el sentido",
+        "sentido equivocado",
+        "en sentido opuesto",
+        "circulando al reves"
+      ],
+      "articulos": ["8"]
+    }
+  ]
+}

@@ -49,6 +49,55 @@ st.set_page_config(
 BASE_DIR = Path(__file__).parent
 PYTHON   = str(BASE_DIR / "venv" / "bin" / "python")
 
+
+# ---------------------------------------------------------------------------
+# DESPACHADOR DE ESTRATEGIA DE RECUPERACION
+# ---------------------------------------------------------------------------
+# El abogado vial usa la estrategia "router" (Enrutador de Articulos, Opcion A):
+# corpus legal pequeno -> Haiku elige articulos -> fetch deterministico del
+# chunkeo limpio (structure_aware). Resuelve la alucinacion de multa por
+# doble-chunkeo que sufria el pipeline parchado.
+#
+# La estrategia "hibrido" usa search.buscar_con_evaluacion() (el RAG enterprise
+# de 7 capas: Step-Back+HyDE+FAISS+BM25+RRF+Reranker+Loop). Se conserva intacto
+# para los verticales futuros (gobierno, despachos, manufactura).
+#
+# Se elige por variable de entorno ESTRATEGIA_RAG (router|hibrido). Default:
+# router. Ambas estrategias exponen la MISMA firma y devuelven (chunks, meta),
+# por lo que generar_respuesta/guardrail/cache de search.py se reusan sin tocar.
+# Si el router falla por cualquier causa, hay FALLBACK automatico a hibrido.
+# ---------------------------------------------------------------------------
+ESTRATEGIA_RAG = os.environ.get("ESTRATEGIA_RAG", "router").strip().lower()
+
+
+def _recuperar(search_mod, query, top_k, ciudad, api_key):
+    """Despacha la recuperacion segun ESTRATEGIA_RAG. Retorna (chunks, meta).
+
+    Firma y forma de retorno identicas a search.buscar_con_evaluacion(), de modo
+    que los call sites no necesitan saber que estrategia corrio.
+    """
+    if ESTRATEGIA_RAG == "router":
+        try:
+            if str(BASE_DIR) not in sys.path:
+                sys.path.insert(0, str(BASE_DIR))
+            from router import retriever_router
+            chunks, meta = retriever_router.buscar_con_router(query, api_key=api_key)
+            if chunks:
+                return chunks, meta
+            # router sin resultados -> caer a hibrido como red de seguridad
+        except Exception as e:
+            print(f"[despachador] router fallo ({type(e).__name__}: {e}); "
+                  f"fallback a hibrido")
+    # estrategia hibrido (enterprise) o fallback
+    return search_mod.buscar_con_evaluacion(
+        query=query,
+        top_k=top_k,
+        filtro_ciudad=ciudad,
+        verbose=False,
+        api_key=api_key,
+    )
+
+
 # ---------------------------------------------------------------------------
 # CSS - chat bubbles + badges de confianza + loop steps
 # ---------------------------------------------------------------------------
@@ -378,13 +427,9 @@ def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
         uso_cache  = {**entrada.get("uso", {}), "cache_hit": True}
         return entrada["chunks"], entrada["respuesta"], uso_cache, meta_cache
 
-    # Pipeline agéntico completo
-    resultados, meta_loop = search_mod.buscar_con_evaluacion(
-        query=query,
-        top_k=top_k,
-        filtro_ciudad=ciudad,
-        verbose=False,
-        api_key=api_key,
+    # Pipeline agéntico completo (despachado segun ESTRATEGIA_RAG)
+    resultados, meta_loop = _recuperar(
+        search_mod, query=query, top_k=top_k, ciudad=ciudad, api_key=api_key
     )
 
     # Generacion final con Claude Sonnet + Guardrail interceptor
@@ -822,12 +867,8 @@ if st.session_state.query_pendiente and ciudad_activa:
 
             # Paso 2 — Búsqueda híbrida triple + enriquecimiento + loop agéntico
             status.write("⚡ **Paso 2/5** — FAISS×3 + BM25 + RRF + Vecinos + Ensamblaje...")
-            resultados, meta_loop = search_mod.buscar_con_evaluacion(
-                query=query,
-                top_k=top_k,
-                filtro_ciudad=ciudad_activa,
-                verbose=False,
-                api_key=api_key,
+            resultados, meta_loop = _recuperar(
+                search_mod, query=query, top_k=top_k, ciudad=ciudad_activa, api_key=api_key
             )
             iteraciones = meta_loop.get("iteraciones", meta_loop.get("intento", 1))
             status.write(f"  ↳ {len(resultados)} fragmentos al salir del pipeline")

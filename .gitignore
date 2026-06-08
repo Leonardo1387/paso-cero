@@ -31,3 +31,8 @@ __pycache__/
 Thumbs.db
 .idea/
 .vscode/
+
+# === Scripts de diagnostico temporal / scratch (no son la base) ===
+_diag_*.py
+_diag_*.json
+router/_ultimo_run_*.txt

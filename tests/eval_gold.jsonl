@@ -1,0 +1,32 @@
+{"id": "lic_foraneas", "query": "no tengo licencia, mis placas son de fuera y me paro un policia", "must": ["44", "62", "67"], "should": [], "conf": "alta", "note": "verificado en corpus: 44-I multa, 62 retencion placa foranea, 67-IV corralon"}
+{"id": "sin_licencia", "query": "me detuvieron y no traigo mi licencia de conducir", "must": ["44"], "should": ["67"], "conf": "alta", "note": "44-I sancion no portar licencia"}
+{"id": "placas_foraneas", "query": "traigo placas de otro estado y el policia me quiere infraccionar", "must": ["62"], "should": ["44", "45"], "conf": "alta", "note": "62 parrafo placas de otra entidad"}
+{"id": "corralon_generico", "query": "se llevaron mi carro al corralon, en que casos procede", "must": ["67"], "should": ["58"], "conf": "alta", "note": "67 articulo maestro de remision al deposito"}
+{"id": "celular_manejando", "query": "me multaron por ir hablando por el celular manejando", "must": ["38"], "should": [], "conf": "alta", "note": "38 dispositivos de comunicacion"}
+{"id": "exceso_velocidad", "query": "me pararon por ir a exceso de velocidad", "must": ["9"], "should": [], "conf": "alta", "note": "9 limites de velocidad"}
+{"id": "alcoholimetro", "query": "me detuvieron en el alcoholimetro y di positivo", "must": ["51"], "should": ["50", "52", "67"], "conf": "alta", "note": "50/51/52 alcohol; 67-VI remision"}
+{"id": "estacionado_corralon", "query": "deje mi coche estacionado en lugar prohibido y se lo llevaron", "must": ["30"], "should": ["67"], "conf": "alta", "note": "30 prohibiciones de estacionamiento; 67-II remision"}
+{"id": "sin_tarjeta", "query": "no traigo la tarjeta de circulacion", "must": ["45"], "should": ["62"], "conf": "alta", "note": "45 documentos del vehiculo"}
+{"id": "sin_poliza", "query": "no tengo poliza de seguro vigente", "must": ["46"], "should": [], "conf": "alta", "note": "46 seguro de responsabilidad civil"}
+{"id": "sin_placas", "query": "ando manejando sin placas, me pueden remitir al corralon", "must": ["45"], "should": ["67"], "conf": "alta", "note": "45 placas obligatorias; 67 remision"}
+{"id": "menor_manejando", "query": "mi hijo menor de edad iba manejando el coche", "must": ["44"], "should": [], "conf": "alta", "note": "44-I-a menores de edad"}
+{"id": "moto_carga", "query": "soy repartidor en moto y me pararon sin licencia", "must": ["44"], "should": ["67"], "conf": "alta", "note": "verificado NotebookLM | 44-I motocicleta; revisar tipo licencia"}
+{"id": "taxista_licencia", "query": "soy taxista y no traigo la licencia correspondiente", "must": ["44"], "should": [], "conf": "alta", "note": "verificado NotebookLM | 44-II transporte publico de pasajeros"}
+{"id": "camion_carga_horario", "query": "iba en mi camion de carga en un horario no permitido", "must": ["25"], "should": [], "conf": "alta", "note": "verificado NotebookLM | 25 transporte de carga; verificar"}
+{"id": "carga_estacionado", "query": "estacione mi camion de carga fuera de un lugar autorizado", "must": ["26"], "should": ["67"], "conf": "alta", "note": "verificado NotebookLM | 26 prohibiciones a transporte de carga"}
+{"id": "doble_fila", "query": "me multaron por dejar el coche en doble fila", "must": ["30"], "should": [], "conf": "alta", "note": "verificado NotebookLM | 30 estacionamiento; verificar fraccion"}
+{"id": "cajon_discapacidad", "query": "me estacione en un cajon para personas con discapacidad", "must": ["30"], "should": [], "conf": "alta", "note": "verificado NotebookLM | 30 estacionamiento prohibido"}
+{"id": "rampa_cochera", "query": "me estacione tapando la rampa de una cochera", "must": ["30"], "should": [], "conf": "alta", "note": "verificado NotebookLM | 30 frente a entradas/salidas"}
+{"id": "vehiculo_abandonado", "query": "mi coche lleva semanas abandonado en la calle", "must": ["35"], "should": ["67"], "conf": "alta", "note": "35 abandono; 67-III remision"}
+{"id": "grua_pago", "query": "una grua se llevo mi vehiculo, cuanto tengo que pagar para sacarlo", "must": ["67"], "should": [], "conf": "alta", "note": "67 derechos de arrastre y almacenaje"}
+{"id": "torreta_falsa", "query": "me multaron por traer torreta sin ser ambulancia", "must": ["48"], "should": ["13"], "conf": "alta", "note": "verificado NotebookLM | 48 dispositivos de emergencia no autorizados"}
+{"id": "placas_no_coinciden", "query": "mis placas no coinciden con el vehiculo que manejo", "must": ["45"], "should": ["62"], "conf": "alta", "note": "verificado NotebookLM | 45 placas retenidas; vehiculo a deposito"}
+{"id": "licencia_cancelada", "query": "maneje con mi licencia cancelada y me pararon", "must": ["66"], "should": ["67"], "conf": "alta", "note": "verificado NotebookLM | 66 licencias canceladas; remision + multa 180 UMA"}
+{"id": "pago_multa", "query": "donde y como puedo pagar mi multa de transito", "must": ["62"], "should": [], "conf": "alta", "note": "62 lugares y plazo de pago"}
+{"id": "descuento_multa", "query": "si pago rapido mi multa me hacen descuento", "must": ["62"], "should": [], "conf": "alta", "note": "62 descuento 50% en 30 dias naturales"}
+{"id": "semaforo_rojo", "query": "me pase un semaforo en rojo", "must": ["10"], "should": [], "conf": "alta", "note": "verificado NotebookLM | 10 preferencias/semaforos; REVISAR articulo correcto"}
+{"id": "no_cedi_peaton", "query": "no le cedi el paso a un peaton en la esquina", "must": ["6"], "should": ["10"], "conf": "alta", "note": "verificado NotebookLM | 6 preferencia peaton; REVISAR"}
+{"id": "ciclista_preferencia", "query": "no le di preferencia a un ciclista", "must": ["15"], "should": ["10"], "conf": "alta", "note": "verificado NotebookLM | 15 preferencia no motorizados"}
+{"id": "vuelta_prohibida", "query": "di una vuelta en u donde estaba prohibido", "must": ["11"], "should": [], "conf": "alta", "note": "verificado NotebookLM | REVISAR articulo de vueltas/sentido"}
+{"id": "carril_confinado", "query": "me meti al carril confinado del metrobus", "must": ["11"], "should": [], "conf": "alta", "note": "verificado NotebookLM | REVISAR articulo carriles exclusivos"}
+{"id": "contramano", "query": "iba circulando en sentido contrario", "must": ["8"], "should": [], "conf": "alta", "note": "verificado NotebookLM: 8-IV sentido de circulacion (NO 11)"}

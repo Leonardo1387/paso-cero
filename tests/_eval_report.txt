@@ -1,0 +1,200 @@
+REPORTE DE RECUPERACION — motor=router — 32/32 PASS
+======================================================================
+FAIL = un articulo que DEBIA recuperarse (must) no llego al contexto.
+Revisa los FAIL de conf=alta primero (esos son bugs reales seguros).
+Los conf=media/baja: confirma TU (eres el experto) que el 'must' sea correcto.
+======================================================================
+
+[lic_foraneas] PASS (alta)
+    query   : no tengo licencia, mis placas son de fuera y me paro un policia
+    must    : ['44', '62', '67']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (10): ['4', '26', '29', '33', '44', '45', '46', '62', '64', '67']
+
+[sin_licencia] PASS (alta)
+    query   : me detuvieron y no traigo mi licencia de conducir
+    must    : ['44']   faltan: []
+    should  : ['67'] faltan: []
+    arts recuperados (8): ['8', '11', '21', '30', '44', '59', '60', '67']
+
+[placas_foraneas] PASS (alta)
+    query   : traigo placas de otro estado y el policia me quiere infraccionar
+    must    : ['62']   faltan: []
+    should  : ['44', '45'] faltan: []
+    arts recuperados (8): ['1', '4', '33', '35', '44', '45', '62', '64']
+
+[corralon_generico] PASS (alta)
+    query   : se llevaron mi carro al corralon, en que casos procede
+    must    : ['67']   faltan: []
+    should  : ['58'] faltan: ['58']
+    arts recuperados (6): ['24', '33', '54', '64', '67', '68']
+
+[celular_manejando] PASS (alta)
+    query   : me multaron por ir hablando por el celular manejando
+    must    : ['38']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (6): ['4', '38', '46', '59', '60', '64']
+
+[exceso_velocidad] PASS (alta)
+    query   : me pararon por ir a exceso de velocidad
+    must    : ['9']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (5): ['8', '9', '21', '60', '64']
+
+[alcoholimetro] PASS (alta)
+    query   : me detuvieron en el alcoholimetro y di positivo
+    must    : ['51']   faltan: []
+    should  : ['50', '52', '67'] faltan: ['67']
+    arts recuperados (3): ['50', '51', '52']
+
+[estacionado_corralon] PASS (alta)
+    query   : deje mi coche estacionado en lugar prohibido y se lo llevaron
+    must    : ['30']   faltan: []
+    should  : ['67'] faltan: []
+    arts recuperados (6): ['12', '26', '30', '33', '34', '67']
+
+[sin_tarjeta] PASS (alta)
+    query   : no traigo la tarjeta de circulacion
+    must    : ['45']   faltan: []
+    should  : ['62'] faltan: []
+    arts recuperados (6): ['44', '45', '46', '51', '58', '62']
+
+[sin_poliza] PASS (alta)
+    query   : no tengo poliza de seguro vigente
+    must    : ['46']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (5): ['36', '46', '51', '54', '55']
+
+[sin_placas] PASS (alta)
+    query   : ando manejando sin placas, me pueden remitir al corralon
+    must    : ['45']   faltan: []
+    should  : ['67'] faltan: []
+    arts recuperados (7): ['13', '18', '44', '45', '51', '67', '68']
+
+[menor_manejando] PASS (alta)
+    query   : mi hijo menor de edad iba manejando el coche
+    must    : ['44']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (7): ['37', '38', '39', '44', '49', '66', '67']
+
+[moto_carga] PASS (alta)
+    query   : soy repartidor en moto y me pararon sin licencia
+    must    : ['44']   faltan: []
+    should  : ['67'] faltan: []
+    arts recuperados (6): ['24', '25', '29', '44', '66', '67']
+
+[taxista_licencia] PASS (alta)
+    query   : soy taxista y no traigo la licencia correspondiente
+    must    : ['44']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (8): ['3', '22', '44', '51', '52', '59', '60', '67']
+
+[camion_carga_horario] PASS (alta)
+    query   : iba en mi camion de carga en un horario no permitido
+    must    : ['25']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (7): ['24', '25', '26', '32', '37', '41', '50']
+
+[carga_estacionado] PASS (alta)
+    query   : estacione mi camion de carga fuera de un lugar autorizado
+    must    : ['26']   faltan: []
+    should  : ['67'] faltan: ['67']
+    arts recuperados (5): ['26', '29', '30', '33', '60']
+
+[doble_fila] PASS (alta)
+    query   : me multaron por dejar el coche en doble fila
+    must    : ['30']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (5): ['8', '10', '29', '30', '41']
+
+[cajon_discapacidad] PASS (alta)
+    query   : me estacione en un cajon para personas con discapacidad
+    must    : ['30']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (5): ['4', '29', '30', '33', '68']
+
+[rampa_cochera] PASS (alta)
+    query   : me estacione tapando la rampa de una cochera
+    must    : ['30']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (5): ['4', '11', '29', '30', '33']
+
+[vehiculo_abandonado] PASS (alta)
+    query   : mi coche lleva semanas abandonado en la calle
+    must    : ['35']   faltan: []
+    should  : ['67'] faltan: []
+    arts recuperados (6): ['4', '5', '10', '29', '35', '67']
+
+[grua_pago] PASS (alta)
+    query   : una grua se llevo mi vehiculo, cuanto tengo que pagar para sacarlo
+    must    : ['67']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (7): ['7', '12', '30', '33', '62', '67', '68']
+
+[torreta_falsa] PASS (alta)
+    query   : me multaron por traer torreta sin ser ambulancia
+    must    : ['48']   faltan: []
+    should  : ['13'] faltan: ['13']
+    arts recuperados (6): ['2', '24', '41', '44', '48', '60']
+
+[placas_no_coinciden] PASS (alta)
+    query   : mis placas no coinciden con el vehiculo que manejo
+    must    : ['45']   faltan: []
+    should  : ['62'] faltan: ['62']
+    arts recuperados (6): ['29', '33', '40', '43', '44', '45']
+
+[licencia_cancelada] PASS (alta)
+    query   : maneje con mi licencia cancelada y me pararon
+    must    : ['66']   faltan: []
+    should  : ['67'] faltan: ['67']
+    arts recuperados (6): ['4', '11', '30', '44', '59', '66']
+
+[pago_multa] PASS (alta)
+    query   : donde y como puedo pagar mi multa de transito
+    must    : ['62']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (6): ['3', '10', '11', '30', '35', '62']
+
+[descuento_multa] PASS (alta)
+    query   : si pago rapido mi multa me hacen descuento
+    must    : ['62']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (5): ['30', '33', '36', '62', '64']
+
+[semaforo_rojo] PASS (alta)
+    query   : me pase un semaforo en rojo
+    must    : ['10']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (6): ['10', '11', '16', '53', '59', '60']
+
+[no_cedi_peaton] PASS (alta)
+    query   : no le cedi el paso a un peaton en la esquina
+    must    : ['6']   faltan: []
+    should  : ['10'] faltan: []
+    arts recuperados (6): ['5', '6', '10', '18', '22', '56']
+
+[ciclista_preferencia] PASS (alta)
+    query   : no le di preferencia a un ciclista
+    must    : ['15']   faltan: []
+    should  : ['10'] faltan: []
+    arts recuperados (5): ['4', '6', '10', '15', '17']
+
+[vuelta_prohibida] PASS (alta)
+    query   : di una vuelta en u donde estaba prohibido
+    must    : ['11']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (5): ['10', '11', '25', '26', '35']
+
+[carril_confinado] PASS (alta)
+    query   : me meti al carril confinado del metrobus
+    must    : ['11']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (6): ['4', '8', '11', '18', '19', '51']
+
+[contramano] PASS (alta)
+    query   : iba circulando en sentido contrario
+    must    : ['8']   faltan: []
+    should  : [] faltan: []
+    arts recuperados (6): ['6', '8', '10', '11', '13', '30']
+
+RESULTADO: 32/32 PASS  |  0 FAIL

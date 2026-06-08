@@ -1,0 +1,28 @@
+CASOS A VERIFICAR EN NOTEBOOKLM (solo conf media/baja)
+Pregunta a NotebookLM: '<query>' -> ¿que articulo(s) del reglamento aplican?
+Si el articulo que dice 'ESPERO' coincide con NotebookLM -> deja OK.
+Si NotebookLM dice otro -> escribe el correcto al lado.
+====================================================================
+
+[media] id=moto_carga QUERY:  soy repartidor en moto y me pararon sin licencia ESPERO: art 44   (mi nota: 44-I motocicleta; revisar tipo licencia) NOTEBOOKLM DICE: Artículo 44 (Fracción I, inciso b)
+   [X] OK
+
+[media] id=taxista_licencia QUERY:  soy taxista y no traigo la licencia correspondiente ESPERO: art 44   (mi nota: 44-II transporte publico de pasajeros) NOTEBOOKLM DICE: Artículo 44 (Fracción II, inciso a)
+   [X] OK
+
+[media] id=camion_carga_horario QUERY:  iba en mi camion de carga en un horario no permitido ESPERO: art 25   (mi nota: 25 transporte de carga; verificar) NOTEBOOKLM DICE: Artículo 25 (Fracción I)   [X] OK
+[media] id=carga_estacionado QUERY:  estacione mi camion de carga fuera de un lugar autorizado ESPERO: art 26   (mi nota: 26 prohibiciones a transporte de carga) NOTEBOOKLM DICE: Artículo 26 (Fracción II)   [X] OK
+[media] id=doble_fila QUERY:  me multaron por dejar el coche en doble fila ESPERO: art 30   (mi nota: 30 estacionamiento; verificar fraccion) NOTEBOOKLM DICE: Artículo 30 (Fracción XII)   [X] OK
+[media] id=cajon_discapacidad QUERY:  me estacione en un cajon para personas con discapacidad ESPERO: art 30   (mi nota: 30 estacionamiento prohibido) NOTEBOOKLM DICE: Artículo 30 (Fracción XV)   [X] OK
+[media] id=rampa_cochera QUERY:  me estacione tapando la rampa de una cochera ESPERO: art 30   (mi nota: 30 frente a entradas/salidas) NOTEBOOKLM DICE: Artículo 30 (Fracción X, inciso g)   [X] OK
+
+[media] id=torreta_falsa QUERY:  me multaron por traer torreta sin ser ambulancia ESPERO: art 48   (mi nota: 48 dispositivos de emergencia no autorizados) NOTEBOOKLM DICE: Artículo 48   [X] OK
+[media] id=placas_no_coinciden QUERY:  mis placas no coinciden con el vehiculo que manejo ESPERO: art 45   (mi nota: 45 placas retenidas; vehiculo a deposito) NOTEBOOKLM DICE: Artículo 45 (Fracción I, inciso c)   [X] OK
+[media] id=licencia_cancelada QUERY:  maneje con mi licencia cancelada y me pararon ESPERO: art 66   (mi nota: 66 licencias canceladas; remision + multa 180 UMA) NOTEBOOKLM DICE: Artículo 66   [X] OK
+[media] id=semaforo_rojo QUERY:  me pase un semaforo en rojo ESPERO: art 10   (mi nota: 10 preferencias/semaforos; REVISAR articulo correcto) NOTEBOOKLM DICE: Artículo 10 (Fracción VI, inciso a)   [X] OK
+[media] id=no_cedi_peaton QUERY:  no le cedi el paso a un peaton en la esquina ESPERO: art 6   (mi nota: 6 preferencia peaton; REVISAR) NOTEBOOKLM DICE: Artículo 6   [X] OK
+[media] id=ciclista_preferencia QUERY:  no le di preferencia a un ciclista ESPERO: art 15   (mi nota: 15 preferencia no motorizados) NOTEBOOKLM DICE: Artículo 15   [X] OK
+[baja] id=vuelta_prohibida QUERY:  di una vuelta en u donde estaba prohibido ESPERO: art 11   (mi nota: REVISAR articulo de vueltas/sentido) NOTEBOOKLM DICE: Artículo 11 (Fracción VIII)   [X] OK
+[baja] id=carril_confinado QUERY:  me meti al carril confinado del metrobus ESPERO: art 11   (mi nota: REVISAR articulo carriles exclusivos) NOTEBOOKLM DICE: Artículo 11 (Fracción X, inciso a)   [X] OK
+[baja] id=contramano QUERY:  iba circulando en sentido contrario ESPERO: art 11   (mi nota: REVISAR articulo sentido de circulacion) NOTEBOOKLM DICE: Artículo 8 (Fracción IV)====================================================================
+Los 16 casos conf=alta NO necesitan verificacion (ya cotejados contra el corpus).
