@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abogado Vial — Variante Claro Minimalista</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  background: #F0F4F8;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 20px 60px;
+  gap: 12px;
+}
+h1 {
+  color: rgba(0,0,0,0.3);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+/* -------- PHONE FRAME -------- */
+.phone {
+  width: 390px;
+  height: 844px;
+  background: #FFFFFF;
+  border-radius: 50px;
+  box-shadow:
+    0 0 0 1.5px #d1dae6,
+    0 0 0 3px #e8eef4,
+    0 40px 100px rgba(0,30,80,0.15);
+  overflow: hidden;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.notch {
+  position: absolute;
+  top: 0; left: 50%;
+  transform: translateX(-50%);
+  width: 126px; height: 34px;
+  background: #FFFFFF;
+  border-radius: 0 0 18px 18px;
+  z-index: 10;
+}
+
+.status-bar {
+  height: 50px;
+  padding: 14px 30px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(0,0,0,0.5);
+  position: relative;
+  z-index: 9;
+}
+
+/* -------- SCREENS -------- */
+.screen {
+  display: none;
+  flex-direction: column;
+  height: calc(844px - 50px);
+  overflow: hidden;
+}
+.screen.active { display: flex; }
+
+/* ============ AUTH SCREEN ============ */
+.auth-screen {
+  background: #fff;
+  padding: 20px 28px 36px;
+}
+
+.logo-block { text-align: center; padding: 16px 0 28px; }
+.logo-emoji { font-size: 48px; display: block; margin-bottom: 8px; }
+.logo-name {
+  font-size: 26px; font-weight: 800;
+  color: #1A3A6E;
+  letter-spacing: -0.5px;
+}
+.logo-tagline { font-size: 13px; color: #8A9BB5; margin-top: 4px; }
+
+.tabs {
+  display: flex;
+  border-bottom: 2px solid #EEF2F7;
+  margin-bottom: 24px;
+}
+.tab {
+  flex: 1; text-align: center;
+  padding: 10px;
+  font-size: 14px; font-weight: 700;
+  cursor: pointer;
+  color: #8A9BB5;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -2px;
+  transition: all 0.2s;
+  user-select: none;
+}
+.tab.active { color: #1A3A6E; border-bottom-color: #1A3A6E; }
+
+.field { margin-bottom: 14px; }
+.field-label {
+  font-size: 12px; font-weight: 700;
+  color: #8A9BB5; letter-spacing: 0.4px;
+  text-transform: uppercase; margin-bottom: 6px;
+}
+.field input {
+  width: 100%;
+  background: #F5F8FC;
+  border: 1.5px solid #E0E8F2;
+  border-radius: 12px;
+  padding: 13px 15px;
+  font-size: 15px; color: #1A3A6E;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.2s;
+}
+.field input::placeholder { color: #B0BDD0; }
+.field input:focus { border-color: #1A3A6E; background: #fff; }
+
+.btn {
+  width: 100%; border: none;
+  border-radius: 14px; padding: 16px;
+  font-size: 16px; font-weight: 700;
+  cursor: pointer; font-family: inherit;
+  transition: opacity 0.15s, transform 0.1s;
+  margin-top: 4px;
+}
+.btn:hover { opacity: 0.88; }
+.btn:active { transform: scale(0.98); }
+.btn-navy { background: #1A3A6E; color: #fff; }
+.btn-outline {
+  background: transparent;
+  border: 2px solid #1A3A6E;
+  color: #1A3A6E;
+  margin-top: 10px;
+}
+
+.free-note {
+  margin-top: 16px;
+  padding: 13px 16px;
+  background: #EEF5FF;
+  border: 1px solid #C8DCFF;
+  border-radius: 11px;
+  font-size: 13px; color: #1A3A6E;
+  text-align: center; line-height: 1.5;
+}
+
+/* ============ MAIN APP ============ */
+.app-screen { background: #F5F8FC; flex-direction: column; }
+
+.app-header {
+  background: #fff;
+  padding: 14px 20px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid #EEF2F7;
+  box-shadow: 0 1px 8px rgba(0,30,80,0.04);
+}
+.header-logo { display: flex; align-items: center; gap: 8px; }
+.header-logo-text { font-size: 17px; font-weight: 800; color: #1A3A6E; }
+.header-avatar {
+  width: 34px; height: 34px;
+  background: #EEF5FF; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; cursor: pointer;
+  border: 1.5px solid #C8DCFF;
+}
+
+.city-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid #EEF2F7;
+}
+.city-select {
+  flex: 1;
+  background: #F5F8FC;
+  border: 1.5px solid #E0E8F2;
+  border-radius: 10px;
+  padding: 9px 13px;
+  font-size: 14px; color: #1A3A6E;
+  outline: none; appearance: none;
+  font-family: inherit; cursor: pointer;
+}
+.gps-pill {
+  display: flex; align-items: center; gap: 5px;
+  background: #EEF5FF;
+  border: 1.5px solid #C8DCFF;
+  border-radius: 10px; padding: 8px 12px;
+  font-size: 13px; color: #1A3A6E;
+  white-space: nowrap; cursor: pointer; font-weight: 600;
+}
+
+.chat-zone {
+  flex: 1; overflow-y: auto;
+  padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+
+.user-bubble {
+  align-self: flex-end;
+  background: #1A3A6E;
+  color: rgba(255,255,255,0.9);
+  border-radius: 18px 18px 4px 18px;
+  padding: 11px 15px;
+  font-size: 13.5px; max-width: 82%;
+  line-height: 1.5;
+}
+
+.bot-bubble {
+  align-self: flex-start;
+  background: #fff;
+  border-radius: 18px 18px 18px 4px;
+  padding: 14px 16px;
+  font-size: 13.5px; max-width: 92%;
+  line-height: 1.65;
+  color: #2D3E52;
+  border: 1px solid #E0E8F2;
+  box-shadow: 0 2px 8px rgba(0,30,80,0.05);
+}
+.bot-bubble strong { color: #1A3A6E; }
+
+.audio-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 9px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #EEF2F7;
+}
+.play-btn {
+  width: 30px; height: 30px;
+  background: #1A3A6E; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; cursor: pointer; color: white;
+  border: none;
+}
+.audio-wave {
+  display: flex; align-items: center; gap: 2px; flex: 1; height: 20px;
+}
+.wbar {
+  width: 3px; border-radius: 2px;
+  background: linear-gradient(180deg, #1A3A6E, #6B92C8);
+  animation: wb 0.8s ease-in-out infinite;
+}
+.wbar:nth-child(1) { height: 6px;  animation-delay: 0.00s; }
+.wbar:nth-child(2) { height: 14px; animation-delay: 0.10s; }
+.wbar:nth-child(3) { height: 10px; animation-delay: 0.20s; }
+.wbar:nth-child(4) { height: 18px; animation-delay: 0.30s; }
+.wbar:nth-child(5) { height: 12px; animation-delay: 0.40s; }
+.wbar:nth-child(6) { height: 8px;  animation-delay: 0.50s; }
+.wbar:nth-child(7) { height: 16px; animation-delay: 0.60s; }
+.wbar:nth-child(8) { height: 10px; animation-delay: 0.70s; }
+@keyframes wb {
+  0%,100% { transform: scaleY(0.4); }
+  50%      { transform: scaleY(1); }
+}
+.audio-time { font-size: 12px; color: #8A9BB5; }
+
+.mic-dock {
+  background: #fff;
+  padding: 14px 22px 26px;
+  border-top: 1px solid #EEF2F7;
+  display: flex; flex-direction: column;
+  align-items: center; gap: 9px;
+}
+.query-counter {
+  font-size: 12px; color: #8A9BB5;
+}
+.query-counter b { color: #1A3A6E; }
+.mic-button {
+  width: 80px; height: 80px;
+  border-radius: 50%;
+  background: #1A3A6E;
+  border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 32px;
+  box-shadow: 0 0 0 0 rgba(26,58,110,0.15), 0 6px 20px rgba(26,58,110,0.22);
+  transition: transform 0.1s, box-shadow 0.2s;
+}
+.mic-button:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 14px rgba(26,58,110,0.07), 0 8px 24px rgba(26,58,110,0.3);
+}
+.mic-button:active { transform: scale(0.96); }
+.mic-hint { font-size: 12px; color: #B0BDD0; }
+
+/* ---- Mic recording state ---- */
+.mic-button--recording {
+  background: #E53935 !important;
+  animation: micPulse 1.2s ease-out infinite;
+}
+@keyframes micPulse {
+  0%   { box-shadow: 0 0 0 0    rgba(229,57,53,0.5),  0 6px 20px rgba(229,57,53,0.3); }
+  70%  { box-shadow: 0 0 0 22px rgba(229,57,53,0),    0 6px 20px rgba(229,57,53,0.3); }
+  100% { box-shadow: 0 0 0 0    rgba(229,57,53,0),    0 6px 20px rgba(229,57,53,0.3); }
+}
+/* ---- Mic processing state ---- */
+.mic-button--processing {
+  background: #8A9BB5 !important;
+  cursor: not-allowed !important;
+  animation: none !important;
+}
+/* ---- Sound wave (recording) ---- */
+.mic-sound-wave {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+}
+.sbar {
+  width: 4px;
+  border-radius: 2px;
+  background: #E53935;
+  animation: swave 0.7s ease-in-out infinite;
+}
+.sbar:nth-child(1) { height:  8px; animation-delay: 0.00s; }
+.sbar:nth-child(2) { height: 18px; animation-delay: 0.10s; }
+.sbar:nth-child(3) { height: 12px; animation-delay: 0.20s; }
+.sbar:nth-child(4) { height: 22px; animation-delay: 0.30s; }
+.sbar:nth-child(5) { height: 14px; animation-delay: 0.40s; }
+.sbar:nth-child(6) { height: 20px; animation-delay: 0.50s; }
+.sbar:nth-child(7) { height: 10px; animation-delay: 0.60s; }
+@keyframes swave {
+  0%,100% { transform: scaleY(0.3); }
+  50%     { transform: scaleY(1); }
+}
+/* ---- Cancel link ---- */
+.mic-cancel {
+  font-size: 12px; color: #E53935;
+  text-decoration: none; font-weight: 600;
+  display: none;
+}
+.mic-cancel:hover { text-decoration: underline; }
+
+/* ============ PAYWALL ============ */
+.paywall-screen {
+  background: #fff;
+  padding: 36px 28px 40px;
+  align-items: center; justify-content: center;
+}
+.paywall-lock { font-size: 52px; margin-bottom: 16px; }
+.paywall-title { font-size: 22px; font-weight: 800; color: #1A3A6E; text-align: center; margin-bottom: 8px; }
+.paywall-sub { font-size: 14px; color: #8A9BB5; text-align: center; line-height: 1.6; margin-bottom: 26px; }
+
+.plan-card {
+  width: 100%;
+  background: #F0F6FF;
+  border: 2px solid #C8DCFF;
+  border-radius: 20px;
+  padding: 22px 22px;
+  text-align: center;
+  margin-bottom: 16px;
+}
+.plan-price { font-size: 48px; font-weight: 900; color: #1A3A6E; }
+.plan-currency { font-size: 22px; font-weight: 700; vertical-align: super; }
+.plan-period { font-size: 14px; color: #8A9BB5; margin-top: 2px; }
+.plan-detail { font-size: 13px; color: #4A6080; margin-top: 10px; font-weight: 600; }
+.plan-features {
+  margin-top: 14px; text-align: left;
+  display: flex; flex-direction: column; gap: 7px;
+}
+.plan-feat { font-size: 13px; color: #4A6080; display: flex; gap: 8px; }
+.plan-feat::before { content: "✓"; color: #1A3A6E; font-weight: 800; }
+
+/* -------- NAV (demo) -------- */
+.demo-nav {
+  position: absolute; bottom: 10px;
+  left: 0; right: 0;
+  display: flex; justify-content: center;
+  gap: 6px; z-index: 20;
+  padding: 0 12px; flex-wrap: wrap;
+}
+.demo-pill {
+  padding: 5px 12px;
+  background: rgba(0,0,0,0.05);
+  border: none; border-radius: 20px;
+  color: rgba(0,0,0,0.35);
+  font-size: 11px; cursor: pointer;
+  font-family: inherit; transition: all 0.15s;
+}
+.demo-pill:hover { background: rgba(0,0,0,0.1); color: rgba(0,0,0,0.6); }
+</style>
+</head>
+<body>
+
+<h1>Abogado Vial — Variante B: Claro Minimalista (blanco · azul marino)</h1>
+
+<div class="phone">
+  <div class="notch"></div>
+
+  <div class="status-bar">
+    <span>9:41</span>
+    <span style="font-size:11px">●●● ▲ 🔋</span>
+  </div>
+
+  <!-- ===== SIGN IN ===== -->
+  <div class="screen auth-screen active" id="s-signin">
+    <div class="logo-block">
+      <span class="logo-emoji">⚖️</span>
+      <div class="logo-name">Abogado Vial</div>
+      <div class="logo-tagline">Tu defensa en el camino</div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active">Entrar</div>
+      <div class="tab" onclick="go('s-signup')">Registrarme</div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Correo electrónico</div>
+      <input type="email" placeholder="correo@ejemplo.com">
+    </div>
+    <div class="field">
+      <div class="field-label">Contraseña</div>
+      <input type="password" placeholder="••••••••">
+    </div>
+
+    <button class="btn btn-navy" onclick="go('s-app')">Entrar →</button>
+
+    <div class="free-note">🎁 Al registrarte incluye <strong>5 consultas gratis</strong></div>
+
+    <div class="demo-nav">
+      <button class="demo-pill" onclick="go('s-signup')">Registro →</button>
+      <button class="demo-pill" onclick="go('s-app')">App →</button>
+      <button class="demo-pill" onclick="go('s-paywall')">Paywall →</button>
+    </div>
+  </div>
+
+  <!-- ===== SIGN UP ===== -->
+  <div class="screen auth-screen" id="s-signup">
+    <div class="logo-block">
+      <span class="logo-emoji">⚖️</span>
+      <div class="logo-name">Abogado Vial</div>
+      <div class="logo-tagline">Tu defensa en el camino</div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab" onclick="go('s-signin')">Entrar</div>
+      <div class="tab active">Registrarme</div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Correo electrónico</div>
+      <input type="email" placeholder="correo@ejemplo.com">
+    </div>
+    <div class="field">
+      <div class="field-label">Contraseña</div>
+      <input type="password" placeholder="Mínimo 8 caracteres">
+    </div>
+    <div class="field">
+      <div class="field-label">Confirmar contraseña</div>
+      <input type="password" placeholder="••••••••">
+    </div>
+
+    <button class="btn btn-navy" onclick="go('s-app')">Crear cuenta →</button>
+    <div class="free-note">🎁 Empieza con <strong>5 consultas gratis</strong> · Sin tarjeta</div>
+
+    <div class="demo-nav">
+      <button class="demo-pill" onclick="go('s-signin')">← Login</button>
+      <button class="demo-pill" onclick="go('s-app')">App →</button>
+    </div>
+  </div>
+
+  <!-- ===== MAIN APP ===== -->
+  <div class="screen app-screen" id="s-app">
+    <div class="app-header">
+      <div class="header-logo">
+        <span style="font-size:18px">⚖️</span>
+        <span class="header-logo-text">Abogado Vial</span>
+      </div>
+      <div class="header-avatar" onclick="go('s-signin')">👤</div>
+    </div>
+
+    <div class="city-row">
+      <select class="city-select">
+        <option>🏙️ Ciudad de México (CDMX)</option>
+        <option>🏙️ Guadalajara, Jalisco</option>
+        <option>🏙️ Monterrey, N.L.</option>
+        <option>🏙️ Puebla</option>
+        <option>🛣️ Caminos y Puentes Federales</option>
+      </select>
+      <div class="gps-pill">📍 GPS</div>
+    </div>
+
+    <div class="chat-zone">
+      <div class="user-bubble">"¿Me pueden quitar el carro por no traer licencia?"</div>
+
+      <div class="bot-bubble">
+        <div class="audio-row">
+          <button class="play-btn">▶</button>
+          <div class="audio-wave">
+            <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+            <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+            <div class="wbar"></div><div class="wbar"></div>
+          </div>
+          <span class="audio-time">0:18</span>
+        </div>
+        Conforme al <strong>[ Respuesta del reglamento aparece aquí... ]</strong>
+      </div>
+    </div>
+
+    <div class="mic-dock">
+      <div class="query-counter">Consultas gratuitas: <b>3 de 5</b> usadas</div>
+      <a id="mic-cancel-link" class="mic-cancel" href="#" onclick="setMicState('idle'); return false;">✕ Cancelar</a>
+      <div id="mic-sound-wave" class="mic-sound-wave">
+        <div class="sbar"></div><div class="sbar"></div><div class="sbar"></div>
+        <div class="sbar"></div><div class="sbar"></div><div class="sbar"></div>
+        <div class="sbar"></div>
+      </div>
+      <button id="mic-btn" class="mic-button" onclick="handleMicTap()">🎙️</button>
+      <div id="mic-hint" class="mic-hint">Toca para consultar</div>
+    </div>
+
+    <div class="demo-nav" style="bottom:6px">
+      <button class="demo-pill" onclick="go('s-signin')">← Login</button>
+      <button class="demo-pill" onclick="go('s-paywall')">Paywall →</button>
+    </div>
+  </div>
+
+  <!-- ===== PAYWALL ===== -->
+  <div class="screen paywall-screen" id="s-paywall">
+    <div class="paywall-lock">🔒</div>
+    <div class="paywall-title">Agotaste tus consultas gratuitas</div>
+    <div class="paywall-sub">Activa Abogado Vial para seguir<br>protegiéndote en el camino.</div>
+
+    <div class="plan-card">
+      <div class="plan-price"><span class="plan-currency">$</span>120</div>
+      <div class="plan-period">MXN al mes</div>
+      <div class="plan-detail">60 consultas mensuales</div>
+      <div class="plan-features">
+        <div class="plan-feat">Consultas de voz (60 / mes)</div>
+        <div class="plan-feat">Respuestas basadas en el reglamento oficial</div>
+        <div class="plan-feat">GPS + detección automática de ciudad</div>
+        <div class="plan-feat">Historial de consultas</div>
+      </div>
+    </div>
+
+    <button class="btn btn-navy">Activar con Stripe →</button>
+
+    <div class="demo-nav" style="bottom:6px">
+      <button class="demo-pill" onclick="go('s-signin')">← Login</button>
+      <button class="demo-pill" onclick="go('s-app')">← App</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function go(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  /* ---- Mic tap-to-talk state machine ---- */
+  var micState = 'idle';
+  var processingTimer = null;
+
+  function setMicState(state) {
+    micState = state;
+    var btn        = document.getElementById('mic-btn');
+    var hint       = document.getElementById('mic-hint');
+    var cancelLink = document.getElementById('mic-cancel-link');
+    var wave       = document.getElementById('mic-sound-wave');
+
+    /* clear any pending auto-return timer */
+    if (processingTimer) { clearTimeout(processingTimer); processingTimer = null; }
+
+    /* reset all modifier classes */
+    btn.classList.remove('mic-button--recording', 'mic-button--processing');
+
+    if (state === 'idle') {
+      btn.textContent            = '🎙️';
+      btn.disabled               = false;
+      hint.textContent           = 'Toca para consultar';
+      cancelLink.style.display   = 'none';
+      wave.style.display         = 'none';
+
+    } else if (state === 'recording') {
+      btn.classList.add('mic-button--recording');
+      btn.textContent            = '🎙️';
+      btn.disabled               = false;
+      hint.textContent           = 'Grabando... toca para enviar';
+      cancelLink.style.display   = 'block';
+      wave.style.display         = 'flex';
+
+    } else if (state === 'processing') {
+      btn.classList.add('mic-button--processing');
+      btn.textContent            = '⏳';
+      btn.disabled               = true;
+      hint.textContent           = 'Procesando...';
+      cancelLink.style.display   = 'none';
+      wave.style.display         = 'none';
+
+      /* auto-return to idle after 1.5 s */
+      processingTimer = setTimeout(function() { setMicState('idle'); }, 1500);
+    }
+  }
+
+  function handleMicTap() {
+    if (micState === 'idle')      { setMicState('recording');  return; }
+    if (micState === 'recording') { setMicState('processing'); return; }
+    /* processing state: button is disabled, tap is ignored */
+  }
+</script>
+</body>
+</html>

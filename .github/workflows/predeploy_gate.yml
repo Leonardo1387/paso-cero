@@ -1,0 +1,39 @@
+# ============================================================================
+# Gate de pre-deploy de Paso Cero  --  CAPA 4 del blindaje (CI, $0)
+# ============================================================================
+# Corre el blindaje determinista ($0, sin API) en cada push y PR.
+# Si falla, el check queda en ROJO.
+#
+# COMO BLOQUEA EL DEPLOY A RAILWAY (configuracion de una sola vez):
+#   Railway -> proyecto -> Settings -> "Wait for CI" (o "Check Suites must pass")
+#   -> activar. Con eso Railway NO publica una rama cuyo check de GitHub este rojo.
+#   Alternativa: marcar este job como Required status check en la proteccion de
+#   la rama main (GitHub -> Settings -> Branches -> Branch protection rules).
+#
+# Es stdlib puro: las dos pruebas solo importan router/verificador_caso (sin
+# faiss, torch, anthropic). Por eso el job no instala dependencias pesadas.
+# ============================================================================
+name: gate-predeploy
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+jobs:
+  blindaje-determinista:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Gate determinista ($0, sin API)
+        env:
+          PYTHON: python3
+        run: bash tests/gate_predeploy.sh

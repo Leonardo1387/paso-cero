@@ -35,6 +35,8 @@ except ImportError:
     pass  # python-dotenv no instalado; confiar en variables de entorno del sistema
 
 import streamlit as st
+from componentes_ui import disclaimer_legal
+from observabilidad import registrar_query
 
 # ---------------------------------------------------------------------------
 # Configuracion de pagina
@@ -443,7 +445,10 @@ def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
 
     # Guardar en cache solo si la respuesta es valida (no bloqueada por guardrail)
     if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado"):
-        search_mod.cache_guardar(query, resultados, meta_loop, respuesta, uso)
+        from tts_client import generar_audio
+        openai_key = st.session_state.get("openai_api_key", "")
+        mp3_path = generar_audio(respuesta, openai_key) if openai_key else None
+        search_mod.cache_guardar(query, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
 
     return resultados, respuesta, uso, meta_loop
 
@@ -480,6 +485,9 @@ if "historial" not in st.session_state:
 
 if "llm_api_key" not in st.session_state or not st.session_state.llm_api_key:
     st.session_state.llm_api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+
+if "openai_api_key" not in st.session_state or not st.session_state.openai_api_key:
+    st.session_state.openai_api_key = os.environ.get("OPENAI_API_KEY", "")
 
 if "llm_modelo" not in st.session_state:
     st.session_state.llm_modelo = "claude-sonnet-4-6"
@@ -667,6 +675,7 @@ with st.sidebar:
 # AREA PRINCIPAL
 # ===========================================================================
 st.title("⚖️ Consulta de Reglamento Vial")
+disclaimer_legal()
 
 if ciudad_activa:
     st.caption(f"Consultando: **{ciudad_activa}** · {top_k} fragmentos · Abogado vial experto")
@@ -909,7 +918,12 @@ if st.session_state.query_pendiente and ciudad_activa:
 
             # Guardar en caché si válida
             if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado"):
-                search_mod.cache_guardar(query, resultados, meta_loop, respuesta, uso)
+                from tts_client import generar_audio
+                openai_key = st.session_state.get("openai_api_key", "")
+                mp3_path = generar_audio(respuesta, openai_key) if openai_key else None
+                if mp3_path:
+                    status.write("  ↳ 🔊 Audio TTS generado")
+                search_mod.cache_guardar(query, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
                 status.write("  ↳ Guardado en caché semántico")
 
             # Estado final del status widget
@@ -927,6 +941,28 @@ if st.session_state.query_pendiente and ciudad_activa:
     # IMPORTANTE: los chunks se guardan SIN el campo 'texto' para evitar que
     # el historial de sesion crezca como bola de nieve con el PDF completo.
     # Solo se conservan los metadatos de display (rank, score, ciudad, doc, etc.).
+
+    # Reproducir audio si hay MP3 en el cache (HIT) o recien generado (MISS)
+    _mp3_para_reproducir = None
+    if meta_loop.get("cache_hit"):
+        # Buscar mp3_path en la entrada del cache
+        _hit_ref = search_mod.cache_buscar(query)
+        if _hit_ref:
+            _mp3_para_reproducir = _hit_ref["entrada"].get("mp3_path")
+    else:
+        # MISS: tomar mp3_path del ultimo elemento guardado en cache
+        _stats = search_mod.cache_stats()
+        if _stats["entradas"] > 0:
+            # acceder directamente a la ultima entrada guardada
+            import search as _sm_audio
+            if _sm_audio._CACHE_SEMANTICO:
+                _mp3_para_reproducir = _sm_audio._CACHE_SEMANTICO[-1].get("mp3_path")
+    if _mp3_para_reproducir:
+        import pathlib as _pl
+        _mp3 = _pl.Path(_mp3_para_reproducir)
+        if _mp3.exists():
+            st.audio(str(_mp3), format="audio/mp3", autoplay=True)
+
     def _chunks_ligeros(items):
         ligeros = []
         for item in items:
@@ -955,6 +991,9 @@ if st.session_state.query_pendiente and ciudad_activa:
         "uso":       uso,
         "meta_loop": meta_loop,
     })
+
+    # Logging por-query ($0 API — serializa dicts que ya existen)
+    registrar_query(query, respuesta, uso, meta_loop, ciudad=ciudad_activa)
 
     st.rerun()
 

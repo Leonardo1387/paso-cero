@@ -24,6 +24,8 @@ __pycache__/
 
 # === Logs de runtime (crecen en ejecución) ===
 07-index/rag_audit_log.jsonl
+07-index/cobertura_log.jsonl
+07-index/generacion_log.jsonl
 *.log
 
 # === Artefactos de SO / editor ===

@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abogado Vial — Variante Escudo (Oscuro)</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  background: #111827;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 20px 60px;
+  gap: 12px;
+}
+h1 {
+  color: rgba(255,255,255,0.25);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+/* -------- PHONE FRAME -------- */
+.phone {
+  width: 390px;
+  height: 844px;
+  background: #0A1628;
+  border-radius: 50px;
+  box-shadow:
+    0 0 0 1.5px #1e3a5f,
+    0 0 0 3px #0d1b2e,
+    0 40px 100px rgba(0,0,0,0.9);
+  overflow: hidden;
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* notch */
+.notch {
+  position: absolute;
+  top: 0; left: 50%;
+  transform: translateX(-50%);
+  width: 126px; height: 34px;
+  background: #0A1628;
+  border-radius: 0 0 18px 18px;
+  z-index: 10;
+}
+
+.status-bar {
+  height: 50px;
+  padding: 14px 30px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.65);
+  position: relative;
+  z-index: 9;
+}
+
+/* -------- SCREENS -------- */
+.screen {
+  display: none;
+  flex-direction: column;
+  height: calc(844px - 50px);
+  overflow: hidden;
+}
+.screen.active { display: flex; }
+
+/* ============ AUTH SCREEN ============ */
+.auth-screen {
+  background: #0A1628;
+  padding: 24px 28px 36px;
+  justify-content: flex-start;
+  gap: 0;
+}
+
+.logo-block {
+  text-align: center;
+  padding: 20px 0 32px;
+}
+.logo-emoji { font-size: 52px; display: block; margin-bottom: 10px; }
+.logo-name {
+  font-size: 26px;
+  font-weight: 800;
+  color: #E8A020;
+  letter-spacing: -0.5px;
+}
+.logo-tagline {
+  font-size: 13px;
+  color: rgba(255,255,255,0.35);
+  margin-top: 4px;
+}
+
+.tabs {
+  display: flex;
+  background: #12233a;
+  border-radius: 11px;
+  padding: 3px;
+  margin-bottom: 24px;
+}
+.tab {
+  flex: 1;
+  text-align: center;
+  padding: 9px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  color: rgba(255,255,255,0.4);
+  transition: all 0.2s;
+  user-select: none;
+}
+.tab.active { background: #E8A020; color: #0A1628; }
+
+.field { margin-bottom: 14px; }
+.field-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.4);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.field input {
+  width: 100%;
+  background: #12233a;
+  border: 1.5px solid #1e3a5f;
+  border-radius: 12px;
+  padding: 13px 15px;
+  font-size: 15px;
+  color: #fff;
+  outline: none;
+  transition: border-color 0.2s;
+  font-family: inherit;
+}
+.field input::placeholder { color: rgba(255,255,255,0.18); }
+.field input:focus { border-color: #E8A020; }
+
+.btn {
+  width: 100%;
+  border: none;
+  border-radius: 14px;
+  padding: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.15s, transform 0.1s;
+  margin-top: 4px;
+}
+.btn:hover { opacity: 0.88; }
+.btn:active { transform: scale(0.98); }
+.btn-gold { background: linear-gradient(135deg, #E8A020, #c98810); color: #0A1628; }
+
+.free-note {
+  margin-top: 18px;
+  padding: 13px 16px;
+  background: rgba(232,160,32,0.07);
+  border: 1px solid rgba(232,160,32,0.18);
+  border-radius: 11px;
+  font-size: 13px;
+  color: rgba(232,160,32,0.8);
+  text-align: center;
+  line-height: 1.5;
+}
+
+/* ============ MAIN APP ============ */
+.app-screen {
+  background: #0A1628;
+  flex-direction: column;
+}
+
+.app-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 22px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.nav-logo { display: flex; align-items: center; gap: 8px; }
+.nav-logo-text { font-size: 16px; font-weight: 800; color: #E8A020; }
+.nav-avatar {
+  width: 34px; height: 34px;
+  background: #12233a;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; cursor: pointer;
+  border: 1.5px solid #1e3a5f;
+}
+
+.city-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  background: #0c1d32;
+}
+.city-select {
+  flex: 1;
+  background: #12233a;
+  border: 1.5px solid #1e3a5f;
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 14px;
+  color: rgba(255,255,255,0.85);
+  outline: none;
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.gps-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(232,160,32,0.1);
+  border: 1.5px solid rgba(232,160,32,0.3);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #E8A020;
+  white-space: nowrap;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.response-zone {
+  flex: 1;
+  padding: 18px 18px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.response-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: rgba(255,255,255,0.15);
+  font-size: 13px;
+  text-align: center;
+}
+.response-empty-icon { font-size: 42px; opacity: 0.3; }
+
+.response-card {
+  background: #12233a;
+  border-radius: 16px;
+  padding: 15px 17px;
+  border-left: 3px solid #E8A020;
+}
+.response-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.audio-indicator {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+}
+.abar {
+  width: 3px;
+  border-radius: 2px;
+  background: #E8A020;
+  animation: ab 0.7s ease-in-out infinite;
+}
+.abar:nth-child(1) { height: 5px;  animation-delay: 0.0s; }
+.abar:nth-child(2) { height: 13px; animation-delay: 0.1s; }
+.abar:nth-child(3) { height: 9px;  animation-delay: 0.2s; }
+.abar:nth-child(4) { height: 13px; animation-delay: 0.3s; }
+.abar:nth-child(5) { height: 5px;  animation-delay: 0.4s; }
+@keyframes ab {
+  0%,100% { transform: scaleY(0.45); }
+  50%      { transform: scaleY(1); }
+}
+.audio-label { font-size: 12px; color: #E8A020; font-weight: 600; }
+.response-text {
+  font-size: 14px;
+  color: rgba(255,255,255,0.82);
+  line-height: 1.65;
+}
+.response-text strong { color: #E8A020; }
+
+.user-query-chip {
+  align-self: flex-end;
+  background: #1e3a5f;
+  border-radius: 14px 14px 4px 14px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: rgba(255,255,255,0.75);
+  max-width: 85%;
+  font-style: italic;
+}
+
+.mic-dock {
+  padding: 16px 22px 28px;
+  border-top: 1px solid rgba(255,255,255,0.05);
+  background: #0c1d32;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.query-counter {
+  font-size: 12px;
+  color: rgba(255,255,255,0.3);
+}
+.query-counter b { color: #E8A020; }
+.mic-button {
+  width: 82px; height: 82px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #E8A020, #c98810);
+  border: none;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 34px;
+  box-shadow: 0 0 0 0 rgba(232,160,32,0.3), 0 8px 24px rgba(232,160,32,0.2);
+  transition: transform 0.1s, box-shadow 0.2s;
+}
+.mic-button:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 14px rgba(232,160,32,0.12), 0 8px 24px rgba(232,160,32,0.3);
+}
+.mic-button:active { transform: scale(0.96); }
+.mic-hint { font-size: 12px; color: rgba(255,255,255,0.25); }
+
+/* ---- mic: recording state (red + pulse) ---- */
+.mic-button.mic-recording {
+  background: linear-gradient(145deg, #e03030, #b82020);
+  box-shadow: 0 0 0 0 rgba(224,48,48,0.55), 0 8px 24px rgba(224,48,48,0.3);
+  animation: mic-pulse 1.2s ease-in-out infinite;
+}
+@keyframes mic-pulse {
+  0%   { box-shadow: 0 0 0 0px  rgba(224,48,48,0.55), 0 8px 24px rgba(224,48,48,0.3); }
+  50%  { box-shadow: 0 0 0 20px rgba(224,48,48,0),    0 8px 24px rgba(224,48,48,0.3); }
+  100% { box-shadow: 0 0 0 0px  rgba(224,48,48,0.55), 0 8px 24px rgba(224,48,48,0.3); }
+}
+/* ---- mic: processing state (muted, no pointer) ---- */
+.mic-button.mic-processing {
+  background: linear-gradient(145deg, #3a5070, #263a55);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  cursor: default;
+  pointer-events: none;
+  animation: none;
+}
+/* ---- animated sound-wave bars (visible in recording) ---- */
+.mic-wave {
+  display: none;
+  align-items: flex-end;
+  gap: 4px;
+  height: 30px;
+}
+.wbar {
+  width: 4px;
+  border-radius: 3px;
+  background: #E8A020;
+  animation: wbar-anim 0.65s ease-in-out infinite;
+}
+.wbar:nth-child(1) { height:  8px; animation-delay: 0.00s; }
+.wbar:nth-child(2) { height: 20px; animation-delay: 0.09s; }
+.wbar:nth-child(3) { height: 26px; animation-delay: 0.18s; }
+.wbar:nth-child(4) { height: 14px; animation-delay: 0.27s; }
+.wbar:nth-child(5) { height: 24px; animation-delay: 0.36s; }
+.wbar:nth-child(6) { height: 10px; animation-delay: 0.45s; }
+.wbar:nth-child(7) { height: 18px; animation-delay: 0.54s; }
+@keyframes wbar-anim {
+  0%,100% { transform: scaleY(0.35); opacity: 0.55; }
+  50%      { transform: scaleY(1);   opacity: 1; }
+}
+/* ---- cancel row (visible in recording) ---- */
+.mic-cancel-row {
+  display: none;
+  justify-content: center;
+}
+.mic-cancel-link {
+  font-size: 12px;
+  color: rgba(255,255,255,0.38);
+  cursor: pointer;
+  letter-spacing: 0.3px;
+  transition: color 0.15s;
+  user-select: none;
+}
+.mic-cancel-link:hover { color: rgba(255,255,255,0.7); }
+
+/* ============ PAYWALL ============ */
+.paywall-screen {
+  background: #0A1628;
+  padding: 36px 28px 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+.paywall-lock { font-size: 56px; margin-bottom: 18px; }
+.paywall-title { font-size: 22px; font-weight: 800; color: #fff; text-align: center; margin-bottom: 8px; }
+.paywall-sub { font-size: 14px; color: rgba(255,255,255,0.4); text-align: center; line-height: 1.6; margin-bottom: 28px; }
+.plan-card {
+  width: 100%;
+  background: rgba(232,160,32,0.06);
+  border: 1.5px solid rgba(232,160,32,0.25);
+  border-radius: 18px;
+  padding: 22px 20px;
+  text-align: center;
+  margin-bottom: 18px;
+}
+.plan-price { font-size: 46px; font-weight: 900; color: #E8A020; }
+.plan-currency { font-size: 22px; font-weight: 700; vertical-align: super; }
+.plan-period { font-size: 14px; color: rgba(255,255,255,0.35); margin-top: 2px; }
+.plan-detail { font-size: 13px; color: rgba(255,255,255,0.55); margin-top: 10px; }
+.plan-features {
+  margin-top: 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.plan-feat { font-size: 13px; color: rgba(255,255,255,0.6); display: flex; gap: 8px; }
+.plan-feat::before { content: "✓"; color: #E8A020; font-weight: 700; }
+
+/* -------- NAV PILLS (demo only) -------- */
+.demo-nav {
+  position: absolute;
+  bottom: 10px;
+  left: 0; right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  z-index: 20;
+  padding: 0 12px;
+  flex-wrap: wrap;
+}
+.demo-pill {
+  padding: 5px 12px;
+  background: rgba(255,255,255,0.07);
+  border: none;
+  border-radius: 20px;
+  color: rgba(255,255,255,0.45);
+  font-size: 11px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.demo-pill:hover { background: rgba(255,255,255,0.14); color: rgba(255,255,255,0.75); }
+</style>
+</head>
+<body>
+
+<h1>Abogado Vial — Variante A: Escudo (oscuro · dorado)</h1>
+
+<div class="phone">
+  <div class="notch"></div>
+
+  <div class="status-bar">
+    <span>9:41</span>
+    <span style="font-size:11px">●●● ▲ 🔋</span>
+  </div>
+
+  <!-- ===== SIGN IN ===== -->
+  <div class="screen auth-screen active" id="s-signin">
+    <div class="logo-block">
+      <span class="logo-emoji">⚖️</span>
+      <div class="logo-name">Abogado Vial</div>
+      <div class="logo-tagline">Tu defensa en el camino</div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active">Entrar</div>
+      <div class="tab" onclick="go('s-signup')">Registrarme</div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Correo electrónico</div>
+      <input type="email" placeholder="correo@ejemplo.com">
+    </div>
+    <div class="field">
+      <div class="field-label">Contraseña</div>
+      <input type="password" placeholder="••••••••">
+    </div>
+
+    <button class="btn btn-gold" onclick="go('s-app')">Entrar →</button>
+
+    <div class="free-note">🎁 Al registrarte incluye <strong>5 consultas gratis</strong></div>
+
+    <div class="demo-nav">
+      <button class="demo-pill" onclick="go('s-signup')">Registro →</button>
+      <button class="demo-pill" onclick="go('s-app')">App →</button>
+      <button class="demo-pill" onclick="go('s-paywall')">Paywall →</button>
+    </div>
+  </div>
+
+  <!-- ===== SIGN UP ===== -->
+  <div class="screen auth-screen" id="s-signup">
+    <div class="logo-block">
+      <span class="logo-emoji">⚖️</span>
+      <div class="logo-name">Abogado Vial</div>
+      <div class="logo-tagline">Tu defensa en el camino</div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab" onclick="go('s-signin')">Entrar</div>
+      <div class="tab active">Registrarme</div>
+    </div>
+
+    <div class="field">
+      <div class="field-label">Correo electrónico</div>
+      <input type="email" placeholder="correo@ejemplo.com">
+    </div>
+    <div class="field">
+      <div class="field-label">Contraseña</div>
+      <input type="password" placeholder="Mínimo 8 caracteres">
+    </div>
+    <div class="field">
+      <div class="field-label">Confirmar contraseña</div>
+      <input type="password" placeholder="••••••••">
+    </div>
+
+    <button class="btn btn-gold" onclick="go('s-app')">Crear cuenta →</button>
+
+    <div class="free-note">🎁 Empieza con <strong>5 consultas gratis</strong> · Sin tarjeta</div>
+
+    <div class="demo-nav">
+      <button class="demo-pill" onclick="go('s-signin')">← Login</button>
+      <button class="demo-pill" onclick="go('s-app')">App →</button>
+    </div>
+  </div>
+
+  <!-- ===== MAIN APP ===== -->
+  <div class="screen app-screen" id="s-app">
+    <div class="app-nav">
+      <div class="nav-logo">
+        <span style="font-size:18px">⚖️</span>
+        <span class="nav-logo-text">Abogado Vial</span>
+      </div>
+      <div class="nav-avatar" onclick="go('s-signin')">👤</div>
+    </div>
+
+    <div class="city-row">
+      <select class="city-select">
+        <option>🏙️ Ciudad de México (CDMX)</option>
+        <option>🏙️ Guadalajara, Jalisco</option>
+        <option>🏙️ Monterrey, N.L.</option>
+        <option>🏙️ Puebla</option>
+        <option>🛣️ Caminos y Puentes Federales</option>
+      </select>
+      <div class="gps-pill">📍 GPS</div>
+    </div>
+
+    <div class="response-zone">
+      <div class="user-query-chip">"¿Me pueden quitar el carro por no traer licencia?"</div>
+
+      <div class="response-card">
+        <div class="response-card-header">
+          <div class="audio-indicator">
+            <div class="abar"></div><div class="abar"></div>
+            <div class="abar"></div><div class="abar"></div>
+            <div class="abar"></div>
+          </div>
+          <span class="audio-label">Reproduciendo respuesta</span>
+        </div>
+        <div class="response-text">
+          [ Respuesta del reglamento aparece aquí... ]
+        </div>
+      </div>
+    </div>
+
+    <div class="mic-dock" id="mic-dock">
+      <div class="query-counter">Consultas gratuitas: <b>3 de 5</b> usadas</div>
+      <div class="mic-wave" id="mic-wave">
+        <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+        <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+        <div class="wbar"></div>
+      </div>
+      <div class="mic-cancel-row" id="mic-cancel-row">
+        <span class="mic-cancel-link" onclick="micCancel()">✕ Cancelar</span>
+      </div>
+      <button class="mic-button" id="mic-btn" onclick="micTap()">🎙️</button>
+      <div class="mic-hint" id="mic-hint">Toca para consultar</div>
+    </div>
+
+    <div class="demo-nav" style="bottom:6px">
+      <button class="demo-pill" onclick="go('s-signin')">← Login</button>
+      <button class="demo-pill" onclick="go('s-paywall')">Paywall →</button>
+    </div>
+  </div>
+
+  <!-- ===== PAYWALL ===== -->
+  <div class="screen paywall-screen" id="s-paywall">
+    <div class="paywall-lock">🔒</div>
+    <div class="paywall-title">Agotaste tus consultas gratuitas</div>
+    <div class="paywall-sub">Activa Abogado Vial para seguir<br>protegiéndote en el camino.</div>
+
+    <div class="plan-card">
+      <div class="plan-price"><span class="plan-currency">$</span>120</div>
+      <div class="plan-period">MXN al mes</div>
+      <div class="plan-detail">60 consultas mensuales</div>
+      <div class="plan-features">
+        <div class="plan-feat">Consultas de voz ilimitadas (plan)</div>
+        <div class="plan-feat">Respuestas basadas en el reglamento oficial</div>
+        <div class="plan-feat">GPS + detección automática de ciudad</div>
+        <div class="plan-feat">Historial de consultas</div>
+      </div>
+    </div>
+
+    <button class="btn btn-gold" style="margin-top:4px">Activar con Stripe →</button>
+
+    <div class="demo-nav" style="bottom:6px">
+      <button class="demo-pill" onclick="go('s-signin')">← Login</button>
+      <button class="demo-pill" onclick="go('s-app')">← App</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function go(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  /* ---------- mic state machine ---------- */
+  var micState = 'idle';
+  var micTimer = null;
+
+  function micTap() {
+    if (micState === 'idle') {
+      setMicState('recording');
+    } else if (micState === 'recording') {
+      setMicState('processing');
+    }
+    /* processing: ignore taps until auto-reset */
+  }
+
+  function micCancel() {
+    if (micTimer) { clearTimeout(micTimer); micTimer = null; }
+    setMicState('idle');
+  }
+
+  function setMicState(state) {
+    micState = state;
+    var btn       = document.getElementById('mic-btn');
+    var hint      = document.getElementById('mic-hint');
+    var wave      = document.getElementById('mic-wave');
+    var cancelRow = document.getElementById('mic-cancel-row');
+
+    btn.classList.remove('mic-recording', 'mic-processing');
+
+    if (state === 'idle') {
+      btn.textContent         = '🎙️';
+      hint.textContent        = 'Toca para consultar';
+      wave.style.display      = 'none';
+      cancelRow.style.display = 'none';
+
+    } else if (state === 'recording') {
+      btn.classList.add('mic-recording');
+      btn.textContent         = '🎙️';
+      hint.textContent        = 'Grabando... toca para enviar';
+      wave.style.display      = 'flex';
+      cancelRow.style.display = 'flex';
+
+    } else if (state === 'processing') {
+      btn.classList.add('mic-processing');
+      btn.textContent         = '⏳';
+      hint.textContent        = 'Procesando...';
+      wave.style.display      = 'none';
+      cancelRow.style.display = 'none';
+      micTimer = setTimeout(function() {
+        micTimer = null;
+        setMicState('idle');
+      }, 1500);
+    }
+  }
+</script>
+</body>
+</html>

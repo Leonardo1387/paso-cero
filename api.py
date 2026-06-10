@@ -1,0 +1,356 @@
+"""
+api.py — FastAPI para Paso Cero
+================================
+Expone el cerebro RAG (search.py) como API REST.
+El cerebro no se toca: este archivo solo lo llama.
+
+Endpoints:
+  GET  /salud         healthcheck
+  POST /consulta      query texto -> respuesta + audio_url opcional
+  POST /consulta/voz  audio (multipart) -> STT -> query -> respuesta + audio_url
+
+Levantar:
+  source venv/bin/activate
+  uvicorn api:app --reload --port 8000
+
+Variables de entorno requeridas (mismo .env que Streamlit):
+  ANTHROPIC_API_KEY
+  OPENAI_API_KEY  (opcional; sin creditos el audio no se genera pero la app funciona)
+"""
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Cargar .env igual que app.py — antes de cualquier import que necesite keys
+_BASE = Path(__file__).parent
+load_dotenv(dotenv_path=_BASE / ".env", override=True)
+
+# Asegurar que los modulos del proyecto sean importables
+if str(_BASE) not in sys.path:
+    sys.path.insert(0, str(_BASE))
+
+os.environ.setdefault("TQDM_DISABLE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+
+from fastapi import FastAPI, HTTPException, UploadFile, File, Header
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from typing import Optional
+
+import search as search_mod
+import cache_db
+import auth
+from tts_client import generar_audio
+import telemetria_cobertura  # capa 4: telemetria de cobertura ($0, aditiva, no toca el cerebro)
+
+# ---------------------------------------------------------------------------
+# App
+# ---------------------------------------------------------------------------
+
+app = FastAPI(
+    title="Paso Cero API",
+    description="Abogado vial RAG para Mexico. Consulta reglamentos de transito.",
+    version="0.1.0",
+)
+
+# CORS abierto en dev; en prod restringir a los dominios de la app movil
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Servir los MP3 del cache como archivos estaticos
+_AUDIO_DIR = _BASE / "data" / "cache_audio"
+_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/audio", StaticFiles(directory=str(_AUDIO_DIR)), name="audio")
+
+
+@app.on_event("startup")
+def _startup():
+    """Carga el cache persistente de SQLite a RAM al arrancar."""
+    n = cache_db.inicializar()
+    print(f"[api] startup: {n} entradas de cache cargadas")
+
+# ---------------------------------------------------------------------------
+# Keys (se leen una sola vez al arrancar)
+# ---------------------------------------------------------------------------
+
+_ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+_OPENAI_KEY    = os.environ.get("OPENAI_API_KEY", "")
+_LLM_MODELO    = os.environ.get("LLM_MODELO", "claude-sonnet-4-6")
+_ESTRATEGIA    = os.environ.get("ESTRATEGIA_RAG", "router").strip().lower()
+
+# ---------------------------------------------------------------------------
+# Modelos Pydantic
+# ---------------------------------------------------------------------------
+
+class ConsultaRequest(BaseModel):
+    query:   str   = Field(..., min_length=3, max_length=600, description="Pregunta del usuario en lenguaje natural")
+    ciudad:  str   = Field(default="cdmx", description="Identificador del reglamento: 'cdmx' (unico por ahora)")
+    user_id: Optional[str] = Field(default=None, description="ID de usuario (para conteo futuro en Supabase)")
+
+class ConsultaResponse(BaseModel):
+    respuesta:   str
+    audio_url:   Optional[str]   = None   # URL relativa: /audio/<hash>.mp3
+    cache_hit:   bool            = False
+    cache_sim:   Optional[float] = None
+    confianza:   Optional[str]   = None   # "alta" | "media" | "baja" | None
+    guardrail:   bool            = False  # True si la respuesta fue interceptada
+    costo_usd:   Optional[float] = None
+    iteraciones: Optional[int]   = None
+
+# ---------------------------------------------------------------------------
+# Helpers internos
+# ---------------------------------------------------------------------------
+
+def _recuperar(query: str, ciudad: str):
+    """Despacha recuperacion igual que app.py._recuperar()."""
+    if _ESTRATEGIA == "router":
+        try:
+            from router import retriever_router
+            chunks, meta = retriever_router.buscar_con_router(query, api_key=_ANTHROPIC_KEY)
+            if chunks:
+                return chunks, meta
+        except Exception as e:
+            print(f"[api] router fallo ({type(e).__name__}: {e}); fallback a hibrido")
+    return search_mod.buscar_con_evaluacion(
+        query=query,
+        top_k=12,
+        filtro_ciudad=ciudad,
+        verbose=False,
+        api_key=_ANTHROPIC_KEY,
+    )
+
+
+def _audio_url(mp3_path: Optional[str]) -> Optional[str]:
+    """Convierte ruta absoluta a URL relativa servible."""
+    if not mp3_path:
+        return None
+    p = Path(mp3_path)
+    if p.exists():
+        return f"/audio/{p.name}"
+    return None
+
+
+def _confianza(meta: dict) -> Optional[str]:
+    """Extrae nivel de confianza del meta del pipeline."""
+    score = meta.get("confianza_score", meta.get("score_final", None))
+    if score is None:
+        return None
+    if score >= 0.75:
+        return "alta"
+    if score >= 0.45:
+        return "media"
+    return "baja"
+
+
+def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
+    """
+    Logica central compartida entre /consulta (texto) y /consulta/voz.
+    1. Check cache semantico ($0)
+    2. Si miss: pipeline RAG completo
+    3. Si respuesta valida: generar TTS y guardar en cache
+    """
+    # 1 — Cache hit?
+    hit = search_mod.cache_buscar(query)
+    if hit:
+        entrada  = hit["entrada"]
+        mp3_path = entrada.get("mp3_path")
+        # Si el HIT no tiene audio aun (entradas anteriores al TTS), generarlo ahora
+        if not mp3_path and _OPENAI_KEY:
+            mp3_path = generar_audio(entrada["respuesta"], _OPENAI_KEY)
+            if mp3_path:
+                entrada["mp3_path"] = mp3_path  # actualizar entrada en RAM
+        return ConsultaResponse(
+            respuesta  = entrada["respuesta"],
+            audio_url  = _audio_url(mp3_path),
+            cache_hit  = True,
+            cache_sim  = round(hit["similitud"], 4),
+            confianza  = _confianza(entrada.get("meta", {})),
+            guardrail  = entrada.get("uso", {}).get("guardrail_interceptado", False),
+            costo_usd  = 0.0,
+            iteraciones= entrada.get("meta", {}).get("iteraciones", 1),
+        )
+
+    # 2 — Miss: pipeline completo
+    resultados, meta_loop = _recuperar(query, ciudad)
+
+    if meta_loop.get("bloqueado"):
+        raise HTTPException(
+            status_code=422,
+            detail="Sin evidencia suficiente en el reglamento para responder esta consulta."
+        )
+
+    respuesta, uso = search_mod.generar_respuesta(
+        query      = query,
+        chunks     = resultados,
+        api_key    = _ANTHROPIC_KEY,
+        modelo_llm = _LLM_MODELO,
+        meta_loop  = meta_loop,
+    )
+
+    guardrail = uso.get("guardrail_interceptado", False)
+
+    # 3 — Guardar en cache solo si paso el blindaje
+    mp3_path = None
+    if not guardrail and not meta_loop.get("bloqueado"):
+        if _OPENAI_KEY:
+            mp3_path = generar_audio(respuesta, _OPENAI_KEY)
+        cache_db.guardar(
+            query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
+        )
+
+    return ConsultaResponse(
+        respuesta  = respuesta,
+        audio_url  = _audio_url(mp3_path),
+        cache_hit  = False,
+        confianza  = _confianza(meta_loop),
+        guardrail  = guardrail,
+        costo_usd  = uso.get("costo_usd"),
+        iteraciones= meta_loop.get("iteraciones", meta_loop.get("intento", 1)),
+    )
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+def _autorizar_identidad(authorization: Optional[str]) -> auth.Usuario:
+    """
+    Solo verifica QUIEN es el usuario (JWT valido + existe en DB).
+    NO checa el limite de queries — eso se hace despues de saber
+    si es cache hit (los hits son gratis aunque el limite este agotado).
+    """
+    token = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+
+    user_id, err = auth.verificar_token(token)
+    if err or not user_id:
+        raise HTTPException(status_code=401, detail=err or "Token invalido.")
+
+    usuario = auth.obtener_usuario(user_id)
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    return usuario
+
+
+def _verificar_cuota(usuario: auth.Usuario) -> None:
+    """
+    Lanza 402 si el usuario no tiene queries disponibles.
+    Solo se llama cuando sabemos que NO es un cache hit.
+    """
+    if not usuario.tiene_queries:
+        raise HTTPException(
+            status_code=402,
+            detail=(
+                f"Limite de queries alcanzado "
+                f"({usuario.queries_limite} en plan {usuario.plan}). "
+                f"Actualiza tu plan para continuar."
+            )
+        )
+
+
+@app.get("/salud", tags=["infra"])
+def salud():
+    """Healthcheck. Retorna 200 si el servidor esta vivo."""
+    return {
+        "estado":      "ok",
+        "modelo":      _LLM_MODELO,
+        "estrategia":  _ESTRATEGIA,
+        "auth_bypass": auth.MODO_BYPASS,
+        "cache_ram":   search_mod.cache_stats(),
+        "cache_disco": cache_db.stats(),
+    }
+
+
+@app.post("/consulta", response_model=ConsultaResponse, tags=["rag"])
+def consulta(
+    req: ConsultaRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """
+    Recibe query en texto, retorna respuesta legal + audio_url opcional.
+    Header: Authorization: Bearer <supabase_jwt>
+
+    Logica de cuota:
+      cache hit  -> gratis, no descuenta (aunque el limite este agotado)
+      cache miss -> verifica cuota, descuenta 1 si pasa
+    """
+    if not _ANTHROPIC_KEY:
+        raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY no configurada en el servidor.")
+
+    # 1 — Identificar usuario (JWT)
+    usuario = _autorizar_identidad(authorization)
+
+    # 2 — Intentar cache ANTES de verificar cuota
+    respuesta_obj = _procesar_query(req.query, req.ciudad)
+    telemetria_cobertura.registrar(req.query, respuesta_obj, req.ciudad)
+
+    # 3 — Solo si es MISS: verificar cuota y descontar
+    if not respuesta_obj.cache_hit:
+        _verificar_cuota(usuario)
+        auth.descontar_query(usuario.id)
+
+    return respuesta_obj
+
+
+@app.post("/consulta/voz", response_model=ConsultaResponse, tags=["rag"])
+async def consulta_voz(
+    audio: UploadFile = File(..., description="Archivo de audio WAV/MP3/M4A del usuario"),
+    ciudad: str = "cdmx",
+    authorization: Optional[str] = Header(default=None),
+):
+    """
+    Recibe audio (multipart/form-data), lo transcribe con Whisper local,
+    y retorna respuesta legal + audio_url opcional.
+    Header: Authorization: Bearer <supabase_jwt>
+    """
+    if not _ANTHROPIC_KEY:
+        raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY no configurada en el servidor.")
+
+    # 1 — Identificar usuario (JWT)
+    usuario = _autorizar_identidad(authorization)
+
+    # 2 — STT con Whisper local
+    audio_bytes = await audio.read()
+    try:
+        import whisper as _whisper
+    except ImportError:
+        raise HTTPException(status_code=500, detail="Whisper no instalado. Ejecuta: pip install openai-whisper")
+
+    suffix = Path(audio.filename or "audio.wav").suffix or ".wav"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(audio_bytes)
+        tmp_path = tmp.name
+
+    try:
+        modelo_whisper = _whisper.load_model("base")
+        resultado_stt  = modelo_whisper.transcribe(tmp_path, language="es")
+        query_texto    = resultado_stt.get("text", "").strip()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error en STT: {e}")
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
+
+    if not query_texto:
+        raise HTTPException(status_code=400, detail="No se pudo transcribir el audio.")
+
+    # 3 — Intentar cache ANTES de verificar cuota
+    respuesta_obj = _procesar_query(query_texto, ciudad)
+    telemetria_cobertura.registrar(query_texto, respuesta_obj, ciudad)
+
+    # 4 — Solo si es MISS: verificar cuota y descontar
+    if not respuesta_obj.cache_hit:
+        _verificar_cuota(usuario)
+        auth.descontar_query(usuario.id)
+
+    return respuesta_obj
+

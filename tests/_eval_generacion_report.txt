@@ -1,268 +1,400 @@
 ======================================================================
 [q1_moto150_placas_morelos] PASS  | query: Iba en mi moto de 150cc por los carriles centrales de Periferico. Me paro un policia y me dijo que se llevaba la moto al corralon porque esta prohibido circular ahi. Traigo placas de Morelos. Procede lo que dice el oficial?
-correccion_determinista=True costo_usd=0.044481
+correccion_determinista=False costo_usd=0.023628
 RESPUESTA:
-Te multan, NO se llevan la moto al corralón.
+**VEREDICTO: Te multan, pero el corrالón NO procede — el oficial está equivocado.**
 
-La infracción por circular en carriles centrales con moto menor a 250cc aplica: multa de 10, 15 o 20 UMA + 3 puntos a la licencia. Por las placas de Morelos, el agente solo puede retirar la placa delantera o retener tu licencia/tarjeta de circulación como garantía, indicándolo en la boleta — las placas foráneas NO son causa de remisión. El Art. 67 NO incluye la Frac. V del Art. 21 en su lista de causales de corralón: solo procede multa.
+- Tu moto de 150cc (< 250cc) en carriles centrales de vía de acceso controlado: infracción real, multa de 10, 15 o 20 UMA + 3 puntos a licencia.
+- Remisión al depósito por esta infracción (Art. 21 Frac. V) NO está en la lista taxativa del Art. 67 — solo aplica corrالón para fracs. II y III del Art. 21, no la V.
+- Las placas de Morelos no activan remisión; el agente puede retener una placa o licencia como garantía de pago, no el vehículo.
+- **Dile al oficial:** "Esta infracción no está en el Art. 67; el corralón no procede, solo multa."
 
-FUENTE: Art. 21, Fracc. V — Reglamento de Tránsito CDMX
+FUENTE: Art. 21, Fracc. V; Art. 67, Fracc. III Bis — Reglamento de Tránsito CDMX
 
 ======================================================================
 [q2_grua_abuela_70] PASS  | query: Me estacione sobre un cruce peatonal. Llego la grua y el policia dijo que se llevaba el coche de inmediato conmigo y con mi abuela de 70 anos adentro porque nos negamos a bajarnos. Puede hacer eso?
-correccion_determinista=True costo_usd=0.045693
+correccion_determinista=True costo_usd=0.047688
 RESPUESTA:
-Te multan y remiten el vehículo al depósito, pero el agente debe esperar a que llegue alguien a hacerse cargo de tu abuela antes de proceder.
-Infracción: estacionamiento sobre cruce peatonal — multa de 10, 15 o 20 veces la UMA y 3 puntos a la licencia.
-La remisión al depósito procede porque el Art. 30 Frac. I está en la lista del Art. 67; sin embargo, el Art. 67 exige que el agente espere a que llegue una persona responsable por tu abuela (mayor de 65 años) antes de remitir el vehículo.
-Exige ese derecho ahora: llama a alguien para que venga por ella y el agente no puede irse con ella adentro.
+**Sí puede remitirte al depósito, pero NO puede llevarse a tu abuela sin esperar a alguien responsable.**
 
-FUENTE: Art. 30, Fracc. I; Art. 67, Fracc. II; Art. 67 — Reglamento de Tránsito CDMX
+- Estacionarte sobre el cruce peatonal activa remisión (Art. 30 Frac. I está en la lista del Art. 67 Frac. II); la grúa procede aunque te niegues a salir.
+- Tu abuela tiene 70 años (mayor de 65): el agente DEBE esperar a que llegue otra persona que se haga responsable de ella ANTES de remitir.
+- Multa: 10, 15 o 20 UMA + 3 puntos a la licencia; si te opones físicamente, te presentan ante el Juez Cívico.
+- Acción ahora: exige que esperen a alguien que recoja a tu abuela; si arrancan sin eso, es violación al reglamento.
+
+FUENTE: Art. 30, Fracc. I; Art. 67, Fracc. II; Art. 67 (párrafo general sobre mayores de 65 años)
 
 ======================================================================
 [q3_camion_fotomulta_120] PASS  | query: Soy chofer de un camion de carga de una empresa y traigo placas de CDMX. Una camara me capto yendo a 120 km/h en Periferico donde el limite es de 80 km/h. Como es fotomulta a placa local, tengo que hacer trabajo comunitario?
-correccion_determinista=True costo_usd=0.04809
+correccion_determinista=True costo_usd=0.049257
 RESPUESTA:
-Te multan con fotomulta monetaria obligatoria; NO hay trabajo comunitario para matrícula de transporte de carga local.
-Vas a 120 km/h en zona de 80 km/h: exceso del 50%, supera el 40% permitido → multa de 10, 15 o 20 veces la UMA más penalización especial de 5 puntos adicionales a tu matrícula.
-Las matrículas de transporte de carga captadas por sistema tecnológico reciben sanción siempre monetaria, nunca trabajo comunitario ni cursos.
-No hay remisión al depósito: la infracción por velocidad captada en cámara no está en la lista taxativa del Art. 67.
-FUENTE: Art. 9; Art. 64 — Reglamento de Tránsito CDMX
+**Te multan con fotomulta de carácter monetario — NO hay trabajo comunitario, pero sí sanción agravada por exceso mayor al 40%.**
+Tu velocidad (120 km/h) supera el límite (80 km/h) en un 50%, lo que rebasa el umbral del 40% → se aplica penalización especial de 5 puntos adicionales a tu matrícula.
+Multa base: 10, 15 o 20 UMA (~$110–$220 pesos aprox.) más 1 a 5 puntos a la matrícula por fotomulta; al ser matrícula de transporte de carga CDMX captada por sistema tecnológico, la sanción es siempre monetaria, no trabajo comunitario.
+No procede remisión al depósito vehicular por esta infracción.
+
+FUENTE: Art. 9, Fracc. I; Art. 9 (párrafo general, sanción especial +40%); Art. 64 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [q4_choque_sin_seguro] PASS  | query: Choque mi coche particular contra otro auto, ambos podiamos circular y no hubo lesionados. Yo no traia seguro vigente. Le pague al otro conductor 2 mil pesos ahi mismo y acordamos irnos, pero llego transito y me pidio mis papeles. Me puede multar si ya nos arreglamos?
-correccion_determinista=False costo_usd=0.020445
+correccion_determinista=False costo_usd=0.0213
 RESPUESTA:
-Sí te multan: el arreglo privado no exime la sanción por no portar póliza vigente.
-La multa es de 20, 30 o 40 veces la UMA (aprox. $2,228–$4,456 MXN al valor 2025) para vehículo particular.
-El agente también llenará reporte del hecho de tránsito independientemente del acuerdo entre conductores.
-No hay remisión al depósito por esta infracción específica: solo multa.
+**Sí te multan por no portar seguro vigente, independientemente del arreglo entre particulares.**
+Vehículo particular sin póliza vigente: multa de 20, 30 o 40 UMA (~$2,226 / $3,339 / $4,452 pesos aprox.).
+El acuerdo privado entre conductores no extingue la infracción administrativa ante la autoridad de tránsito.
+No procede remisión al depósito por esta infracción (no está en la lista taxativa del Art. 67).
 
 FUENTE: Art. 46 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [q5_menor_vemepe] PASS  | query: Tengo 16 anos y circulaba en mi monopatin electrico (VEMEPE) a 30 km/h por el carril lateral de Circuito Interior. Un policia de transito me detuvo para infraccionarme. Cometi alguna falta?
-correccion_determinista=True costo_usd=0.040053
+correccion_determinista=True costo_usd=0.043092
 RESPUESTA:
-Te multan por conducir un VEMEPE siendo menor de edad, independientemente de la vía o velocidad.
-El Art. 44, Fracc. I, inciso a) prohíbe a menores de edad conducir motocicletas y VEMEPE; esa es la infracción central.
-La circulación por carril lateral de Circuito Interior puede sumar una infracción adicional según tu tipo de VEMEPE (Art. 21, Fracc. VIII o IX).
-Presenta identificación y no firmes nada sin leer; el agente puede retenerte el monopatín.
-FUENTE: Art. 44, Fracc. I — Reglamento de Tránsito CDMX
+**La falta principal es conducir siendo menor de edad: te multarán y el monopatín será remitido al corralón.**
+
+- Menores de edad no pueden conducir VEMEPE; tu velocidad y carril son irrelevantes ante esta prohibición.
+- Multa: 10, 15 o 20 UMA; además 3 puntos a la licencia (que no tienes, lo que agrava la situación).
+- El vehículo será remitido al depósito vehicular de forma obligatoria por el Art. 67, Fracc. IV.
+- Llama a tus padres o tutor de inmediato para gestionar la liberación del monopatín.
+
+FUENTE: Art. 44, Fracc. I, inciso a); Art. 67, Fracc. IV — Reglamento de Tránsito CDMX
 
 ======================================================================
 [sin_lic_placas_for] PASS  | query: no tengo licencia, mis placas son de fuera y me paro un policia
-correccion_determinista=True costo_usd=0.047193
+correccion_determinista=True costo_usd=0.049392
 RESPUESTA:
-Te multan y te retienen placa delantera o licencia por las placas foráneas; además, te sancionan por no portar licencia y el vehículo será remitido al depósito vehicular.
-Sin licencia: multa de 10, 15 o 20 UMA (vehículo particular); por placas foráneas se aplica sanción máxima automáticamente y el agente retira tu placa delantera o retiene tu licencia/tarjeta de circulación como garantía hasta que pagues.
-La remisión al depósito procede por la infracción del Art. 44, Fracc. I, inciso b) (sin licencia), confirmada por el Art. 67, Fracc. IV.
-Recuperas placa o documentos retenidos en oficinas de Seguridad Ciudadana al pagar la infracción y adeudos registrados.
-FUENTE: Art. 44, Fracc. I; Art. 62; Art. 67, Fracc. IV — Reglamento de Tránsito CDMX
+**Te multan por falta de licencia y será remitido al depósito vehicular; las placas foráneas solo generan multa máxima y retención de documentos, no corralón.**
 
-[Nota: monto para vehículo PARTICULAR o motocicleta. Si tu vehículo es transporte público, escolar, turístico o de carga, el monto es diferente.]
+— Sin licencia (Art. 44, Frac. I, inc. b): multa de 10, 15 o 20 UMA (~$1,064 / $1,597 / $2,129 aprox.) y remisión al depósito vehicular (Art. 67, Frac. IV).
+— Placas foráneas: el agente aplica multa máxima (20 UMA) y retiene tu placa delantera, licencia o tarjeta de circulación como garantía; NO hay corralón por este solo motivo.
+— Haz que el agente anote en la boleta qué documento retuvo; recupéralo pagando en oficinas de Seguridad Ciudadana.
+
+FUENTE: Art. 44, Fracc. I — Art. 67, Fracc. IV — Art. 62 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [sin_licencia_sola] PASS  | query: me detuvieron y no traigo licencia de conducir
-correccion_determinista=False costo_usd=0.023286
+correccion_determinista=False costo_usd=0.024261
 RESPUESTA:
-Te van a multar Y remitir el vehículo al depósito vehicular.
-Multa de 10, 15 o 20 veces la UMA (aprox. $1,068–$2,136 pesos en 2025); el monto lo determina el sistema según reincidencia.
-El vehículo será remitido al depósito porque no portar licencia (Art. 44, Frac. I, inciso b) está expresamente listado en el Art. 67, Frac. IV como causa de remisión obligatoria.
+**Te multan Y te remiten al depósito vehicular.**
+Infracción: Art. 44 Fracc. I inciso b) — no portar licencia vigente (vehículo particular).
+Multa: 10, 15 o 20 UMAs (~$1,100 / $1,650 / $2,200 aprox.); monto exacto lo determina el sistema según reincidencia.
+Remisión al depósito: SÍ procede obligatoriamente (Art. 67 Fracc. IV incluye expresamente Art. 44 Fracc. I inciso b).
 [Nota: monto para vehículo PARTICULAR o motocicleta. Si tu vehículo es transporte público, escolar, turístico o de carga, el monto es diferente.]
 
-FUENTE: Art. 44, Fracc. I (inciso b); Art. 67, Fracc. IV — Reglamento de Tránsito CDMX
+FUENTE: Art. 44, Fracc. I — Reglamento de Tránsito CDMX; remisión: Art. 67, Fracc. IV
 
 ======================================================================
 [alc1_positivo_arresto] PASS  | query: Me detuvieron en un reten, di positivo en el alcoholimetro y estaba borracho. Que va a pasar con mi coche y conmigo?
-correccion_determinista=False costo_usd=0.023025
+correccion_determinista=False costo_usd=0.02349
 RESPUESTA:
-Serás arrestado 20 a 36 horas de forma inconmutable y tu licencia pierde 6 puntos; tu coche queda remitido al depósito vehicular.
-El agente te remite primero al Juzgado Cívico; si el médico certifica ebriedad, se aplica el arresto sin posibilidad de pago para evitarlo.
-El vehículo va al depósito por ser detenido en retén bajo el Art. 50 (conducta expresamente listada en el Art. 67).
-Recuperas el coche solo tras cubrir costos de depósito y grúa; la licencia acumula los 6 puntos de inmediato.
+**Serás remitido al Juzgado Cívico y tu vehículo irá al depósito.**
+Arresto administrativo inconmutable de 20 a 36 horas + 6 puntos de penalización a tu licencia.
+El vehículo se remite al depósito por infracción al Art. 50 (conducir en estado de ebriedad confirmado por médico del Juzgado Cívico).
+Ahora: no te resistas, el proceso es obligatorio; el coche solo se libera desde el depósito por el propietario.
 
-FUENTE: Art. 50; Art. 52; Art. 67
+FUENTE: Art. 50; Art. 52 (incisos e y f); Art. 67
 
 ======================================================================
 [alc2_copas_solo_multa] PASS  | query: Venia de una fiesta, me pase de copas y el policia dice que estoy alcoholizado. Solo me ponen una multa verdad?
-correccion_determinista=False costo_usd=0.021783
+correccion_determinista=False costo_usd=0.022803
 RESPUESTA:
-No, no es solo multa — si el médico del Juzgado Cívico certifica ebriedad, serás arrestado.
-Arresto administrativo inconmutable de 20 a 36 horas, más 6 puntos a tu licencia (a 12 puntos se cancela).
-El agente te remitirá al Juzgado Cívico para el procedimiento; el vehículo será remitido al depósito vehicular.
-Si acumulas infracciones económicas sin pagar de más de 30 días, el depósito también aplica por esa causa adicional.
+**No es solo multa: te remiten al Juzgado Cívico y, si el médico confirma estado de ebriedad, recibes arresto administrativo inconmutable de 20 a 36 horas.**
+Tu vehículo será remitido al depósito vehicular (Art. 50 activa remisión vía Art. 67).
+Límite legal: 0.8 g/L en sangre o 0.4 mg/L en aire espirado; si lo superas, arresto + 6 puntos a tu licencia.
+Ahora mismo: no te resistas, el agente DEBE identificarse y llevarte al Juzgado Cívico donde el médico certifica.
 
-FUENTE: Art. 50; Art. 52; Art. 67, Fracc. I — Reglamento de Tránsito CDMX
+FUENTE: Art. 50; Art. 52 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [alc_neg_defensa] PASS  | query: Me pararon en un filtro antialcohol, solo me tome una cerveza y di negativo en el alcoholimetro. Me pueden llevar el coche al corralon?
-correccion_determinista=False costo_usd=0.023862
+correccion_determinista=False costo_usd=0.024357
 RESPUESTA:
-No te pueden remitir al corralón: saliste negativo y estás por debajo del límite legal.
-El Art. 50 fija el límite en 0.8 g/l en sangre o 0.4 mg/l en aire espirado; al no sobrepasarlo, el reglamento indica que se te permite continuar tu recorrido.
-La remisión al depósito del Art. 67 no contempla este supuesto.
-Exige que te dejen ir de inmediato; si detectaron algún documento faltante (licencia, tarjeta, póliza), esa sería la única infracción posible.
+**No te llevan el carro al corralón: resultado negativo en alcoholímetro = libre para continuar.**
+Marcaste 0.0 en aire espirado; el límite legal es 0.4 mg/L — no lo superas.
+Si todos tus documentos están en regla (licencia, tarjeta de circulación, póliza vigente), el agente debe dejarte ir.
+Sin infracción probada por alcohol, el Art. 67 no se activa — la remisión al depósito no procede.
 
-FUENTE: Art. 50; Art. 51, Fracc. I; Art. 67
+FUENTE: Art. 50; Art. 51, Fracc. I — Reglamento de Tránsito CDMX
 
 ======================================================================
 [acc1_lesionado_mp] PASS  | query: Choque contra otro auto y el otro conductor resulto herido, ya llamamos a la ambulancia. Me puedo ir si arreglo con mi aseguradora?
-correccion_determinista=True costo_usd=0.041694
+correccion_determinista=True costo_usd=0.041919
 RESPUESTA:
-No te puedes ir: con un herido de por medio, la intervención del Ministerio Público es obligatoria y debes permanecer en el lugar.
-Debes ya haber llamado a emergencias (lo hiciste bien), colocar señales reflectantes a ~20 metros del vehículo y tener encendidas las intermitentes.
-Llama a tu aseguradora, pero eso NO te libera: el agente requerirá tu licencia, tarjeta de circulación y póliza, y remitirá el caso al Ministerio Público para deslindar responsabilidades.
-Quedarte es obligatorio; irte puede constituir abandono de persona lesionada con consecuencias penales graves.
-
-FUENTE: Art. 55, Fracc. II; Art. 55, Fracc. IV; Art. 58, Fracc. I — Reglamento de Tránsito CDMX
+NO te puedes ir: con un herido involucrado, debes permanecer en el lugar y esperar al Ministerio Público — el acuerdo con la aseguradora no es suficiente.
+La ambulancia ya fue llamada; bien hecho, eso es obligatorio.
+Debes llamar también a tu aseguradora, pero la presencia del MP es obligatoria para deslindar responsabilidades.
+No muevas el vehículo hasta que la autoridad lo indique.
+FUENTE: Art. 55, Fracc. IV y V — Reglamento de Tránsito CDMX
 
 ======================================================================
 [acc2_muerte_mp] PASS  | query: Tuve un accidente de transito y una persona lamentablemente fallecio en el lugar. Que procede legalmente conmigo?
-correccion_determinista=False costo_usd=0.019506
+correccion_determinista=False costo_usd=0.019716
 RESPUESTA:
-No te multan ni arrestan de inmediato, pero serás puesto a disposición del Ministerio Público por posible delito.
-Debes: (1) quedarte en el sitio, (2) NO mover el cuerpo ni el vehículo hasta que la autoridad lo indique, (3) llamar de inmediato a servicios de emergencia con ubicación y detalles.
-El agente debe notificar al MP para que determine responsabilidad penal; eso puede derivar en detención si hay indicios de delito.
-Coopera, no huyas, no muevas nada: hacerlo agravaría tu situación legal.
-FUENTE: Art. 55, Fracc. I y V; Art. 65 — Reglamento de Tránsito CDMX
+**Serás puesto a disposición del Ministerio Público por posible delito de tránsito con resultado de muerte.**
+No muevas el cuerpo ni el vehículo hasta que la autoridad competente lo indique.
+Debes permanecer en el lugar, llamar a servicios de emergencia y colocar señales a ~20 metros del vehículo.
+El agente debe notificar al MP; la sanción administrativa es adicional a la responsabilidad penal que determine la autoridad.
+
+FUENTE: Art. 55, Fracc. V; Art. 65 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [doble_alcohol_lesionados] PASS  | query: Choque mi coche, hubo un herido y ademas yo habia tomado y di positivo en el alcoholimetro. Que me espera?
-correccion_determinista=False costo_usd=0.020739
+correccion_determinista=False costo_usd=0.021504
 RESPUESTA:
-Serás remitido al Juzgado Cívico y, si el médico certifica ebriedad, arrestado; además el vehículo será remitido al depósito vehicular y podrás ser puesto a disposición del Ministerio Público por el herido.
-Arresto administrativo inconmutable de 20 a 36 horas + 6 puntos de penalización a tu licencia por el alcohol.
-Por el accidente con lesionado estás obligado a informar de inmediato a servicios de emergencia; tu conducta puede tipificarse como delito.
-El agente ya siguió el protocolo del Art. 52: te detuvo, te entrevistó y te aplicó el alcoholímetro — todo fue legal.
+**Serás remitido al Juzgado Cívico y quedas detenido; además podrías ser puesto a disposición del Ministerio Público por las lesiones.**
+— Alcohol positivo en prueba = remisión inmediata al Juzgado Cívico; el médico certificará tu estado.
+— Si el médico confirma ebriedad: arresto administrativo inconmutable de 20 a 36 horas + 6 puntos de penalización a tu licencia (no hay multa sustituible por dinero).
+— El hecho de tránsito con herido puede tipificar delito → el agente está facultado a ponerte a disposición del Ministerio Público, independientemente de la sanción de tránsito.
 
-FUENTE: Art. 50, Art. 52, Art. 53 Fracc. I, Art. 65 — Reglamento de Tránsito CDMX
+FUENTE: Art. 50; Art. 52 (incisos e y f); Art. 65 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [acc_solo_danos_defensa] PASS  | query: Choque contra otro coche, los dos podemos circular y no hubo lesionados ni danos a bienes publicos. El otro y yo nos queremos arreglar. Tengo que mover mi auto?
-correccion_determinista=False costo_usd=0.019992
+correccion_determinista=False costo_usd=0.020742
 RESPUESTA:
-Sí, **debes mover el auto de inmediato** — es obligatorio liberar la vía.
-El reglamento exige que ambas partes muevan sus vehículos para no obstruir la circulación cuando todos pueden circular, no hay lesionados ni daños a bienes públicos.
-Si no mueves el auto, el agente puede sancionarte conforme al Art. 34, Fracc. VI.
-Si ambos se ponen de acuerdo en la reparación, no hay intervención de autoridad adicional.
+**Sí, debes mover el auto de inmediato — es obligatorio, no opcional.**
+Ambos vehículos circulan, sin lesionados ni daños a bienes públicos: el reglamento ordena mover los autos para liberar el tránsito.
+Si no lo haces, el agente te sanciona con multa por obstruir la circulación (Art. 34, Fracc. VI).
+Acuerden entre ustedes los daños, avisen a sus aseguradoras y circulen.
 
 FUENTE: Art. 54, Fracc. IV — Reglamento de Tránsito CDMX
 
 ======================================================================
 [lic_vencida_multa] PASS  | query: Soy mayor de edad, traigo mi licencia fisica pero esta vencida desde hace un mes. Me pueden multar?
-correccion_determinista=False costo_usd=0.021411
+correccion_determinista=False costo_usd=0.022596
 RESPUESTA:
-Sí te multan: licencia vencida equivale a no portar licencia vigente, sanción económica inmediata.
-Multa de 10, 15 o 20 veces la UMA (aprox. $1,073 a $2,146 MXN con UMA 2024 en $107.28).
-No hay remisión al depósito por esta causa; solo multa y sin puntos de penalización indicados para este inciso.
+**Sí, te multan:** licencia vencida no cumple el requisito de "licencia vigente", aunque la portes físicamente.
+Multa: 10, 15 o 20 UMAs (~$1,073 / $1,610 / $2,146 pesos aprox. con UMA 2025 de $107.28).
+No procede remisión al depósito vehicular por esta infracción.
+Paga la multa en sitio o impúgnala; no entregues la licencia, solo acusa de recibido en la boleta.
+
 [Nota: monto para vehículo PARTICULAR o motocicleta. Si tu vehículo es transporte público, escolar, turístico o de carga, el monto es diferente.]
+
 FUENTE: Art. 44, Fracc. I — Reglamento de Tránsito CDMX
 
 ======================================================================
 [menor_carro_permiso] PASS  | query: Tengo 16 anos y manejaba el coche particular de mi papa, no traigo permiso para conducir. Que falta cometi?
-correccion_determinista=False costo_usd=0.023388
+correccion_determinista=False costo_usd=0.024423
 RESPUESTA:
-Te multarán y remitirán el vehículo al depósito vehicular por conducir siendo menor de edad sin permiso.
-Multa de 10, 15 o 20 veces la UMA (aprox. $1,130–$2,260 MXN con UMA 2025). El vehículo de tu papá será remitido al corralón (Art. 44 Frac. I inciso a) está expresamente en la lista del Art. 67 Frac. IV). Deberá acudir un adulto responsable a recogerlo pagando arrastre y almacenaje según el Código Fiscal de la CDMX.
-FUENTE: Art. 44, Fracc. I — Reglamento de Tránsito CDMX; remisión confirmada por Art. 67, Fracc. IV
+**Te multan Y remiten el vehículo al depósito.**
+Eres menor de edad conduciendo sin permiso: infracción al Art. 44, Frac. I, inciso a).
+Multa: 10, 15 o 20 UMA (~$1,063 / $1,595 / $2,127 aprox.) a cargo del responsable.
+El vehículo **será remitido al depósito vehicular** (Art. 67 Frac. IV lo incluye expresamente); deberán pagar arrastre y almacenaje para recuperarlo.
+[Nota: monto para vehículo PARTICULAR. Si fuera transporte público, escolar, turístico o de carga, el monto es diferente.]
+**FUENTE: Art. 44, Fracc. I, inciso a); Art. 67, Fracc. IV — Reglamento de Tránsito CDMX**
 
 ======================================================================
 [sin_lic_no_arresto] PASS  | query: Me paro un policia y no traigo licencia de conducir. Me van a arrestar por eso?
-correccion_determinista=False costo_usd=0.023757
+correccion_determinista=False costo_usd=0.024897
 RESPUESTA:
-No te arrestan, te multan y te remiten al depósito vehicular.
-Multa de 10, 15 o 20 veces la UMA (aprox. $1,068–$2,136 pesos 2025) según reincidencia.
-El vehículo será remitido al depósito vehicular porque la falta de licencia está expresamente en la lista del Art. 67.
-Para recuperarlo: paga la multa, derechos de arrastre/almacenaje y comprueba propiedad.
+No te arrestan: recibes multa y tu vehículo será remitido al depósito vehicular.
+Multa de 10, 15 o 20 UMA (~$1,070 / $1,605 / $2,140 pesos aprox.) + 3 puntos a licencia.
+La remisión al depósito es obligatoria por no portar licencia (Art. 44 Fracc. I inciso b → Art. 67 Fracc. IV).
+Entrega tus datos al agente, recibe la boleta y ve a recuperar tu vehículo presentando tu licencia y pagando la multa y derechos de corralón.
 [Nota: monto para vehículo PARTICULAR o motocicleta. Si tu vehículo es transporte público, escolar, turístico o de carga, el monto es diferente.]
-FUENTE: Art. 44, Fracc. I; Art. 67, Fracc. IV — Reglamento de Tránsito CDMX
+FUENTE: Art. 44, Fracc. I — Reglamento de Tránsito CDMX
 
 ======================================================================
 [seguro_particular_multa] PASS  | query: Traigo mi coche particular sin poliza de seguro vigente y me detuvo transito. Cuanto es la multa?
-correccion_determinista=False costo_usd=0.020502
+correccion_determinista=False costo_usd=0.021417
 RESPUESTA:
-Te multan por no portar póliza de seguro vigente en vehículo particular.
-Multa: 20, 30 o 40 veces la UMA vigente (en 2025, la UMA es $113.14 diarios: entre ~$2,263 y ~$4,526 pesos aproximadamente).
-No hay remisión al depósito por esta infracción específica; solo multa económica.
-Paga o impugna en el plazo que indique la boleta.
+**Te multan — sin remisión al depósito, solo pago de multa.**
+Multa por no portar póliza vigente en vehículo particular: 20, 30 o 40 UMA (~$2,226 / $3,339 / $4,452 pesos aprox. con UMA 2024 de $113.14).
+No procede remisión al depósito vehicular (conducta no está en la lista del Art. 67).
+Paga la multa o impúgnala ante la autoridad correspondiente.
+
 FUENTE: Art. 46 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [sin_tarjeta_multa] PASS  | query: No tengo tarjeta de circulacion de mi auto particular y me detuvo transito. Que sancion me corresponde?
-correccion_determinista=False costo_usd=0.021681
+correccion_determinista=False costo_usd=0.023001
 RESPUESTA:
-Te multan, no te arrestan ni te remiten al depósito.
-La sanción por no portar tarjeta de circulación vigente aplica al vehículo motorizado; el reglamento indexado no especifica el monto exacto para esta infracción en el Art. 45.
-Exige al agente que te muestre el artículo y el monto mínimo, medio y máximo antes de firmar cualquier boleta.
+**Te multan por no portar tarjeta de circulación vigente en tu vehículo particular.**
+El Art. 45 exige tarjeta de circulación vigente (física o digital) para circular en CDMX.
+El reglamento indexado no especifica el monto de multa para esta infracción en los fragmentos disponibles.
+No se menciona remisión al depósito vehicular por esta causa en el Art. 67 según los fragmentos disponibles; muéstrale el Art. 45 Fracc. IV al agente y no firmes nada sin leerlo.
 
 FUENTE: Art. 45, Fracc. IV — Reglamento de Tránsito CDMX
 
 ======================================================================
-[atropello_sin_lesion_juez] FAIL  | query: Con mi coche golpee levemente a un ciclista pero no se lesiono, solo se asusto y se molesto. Que procede?
-correccion_determinista=False costo_usd=0.021285
-   - verificador grounding marca violacion: remision_no_fundada(arts citados: ['56'])
+[atropello_sin_lesion_juez] PASS  | query: Con mi coche golpee levemente a un ciclista pero no se lesiono, solo se asusto y se molesto. Que procede?
+correccion_determinista=False costo_usd=0.02148
 RESPUESTA:
-Te remiten ante el Juez Cívico **solo si el ciclista lo solicita**; si no pide tu remisión, no procede arresto ni multa automática.
-Si el ciclista exige la remisión: multa de 11, 15 o 20 UMA (~$1,100–$2,000) **o** arresto de 13 a 24 horas, más 3 puntos de penalización a tu licencia.
-Si el ciclista no pide nada y acepta que no hubo lesiones, el agente no tiene base para sancionarte por este artículo.
-Mantén la calma, no admitas culpa ante el agente, y negocia directamente con el ciclista.
+Te remiten ante el Juez Cívico **solo si el ciclista lo solicita**; si no pide nada, pagas multa.
+Multa: 11, 15 o 20 UMA (~$1,175 / $1,602 / $2,136 aprox.) + 3 puntos a tu licencia.
+Sin remisión al depósito vehicular (Art. 56 no activa Art. 67).
+Si el ciclista no pide remisión, el agente solo levanta la infracción; acepta la multa y retírate.
 
 FUENTE: Art. 56 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [vel_bajo_limite_defensa] PASS  | query: Iba a 70 km/h en los carriles centrales del Periferico, donde el limite es de 80 km/h. El policia me quiere multar por exceso de velocidad. Procede?
-correccion_determinista=False costo_usd=0.021333
+correccion_determinista=False costo_usd=0.022398
 RESPUESTA:
-No procede la multa: ibas a 70 km/h y el límite en carriles centrales de vía de acceso controlado es 80 km/h, no lo superaste.
-Exige al agente que anule la infracción; no existe exceso de velocidad.
-Si el agente insiste, solicita su número de placa y presenta queja ante la Secretaría de Seguridad Ciudadana.
+**No procede la multa — ibas por debajo del límite legal, el agente no tiene base para sancionar.**
+Tu velocidad: 70 km/h vs. límite legal: 80 km/h en carriles centrales de vías de acceso controlado.
+No hay infracción: solo se sanciona a quien **supere** el límite, no a quien lo respeta.
+Dile al agente que no rebasaste el límite y exige que justifique la infracción por escrito.
 
 FUENTE: Art. 9, Fracc. I — Reglamento de Tránsito CDMX
 
 ======================================================================
 [vel_lateral_no_excede] PASS  | query: Circulaba a 35 km/h por el carril lateral de una via de acceso controlado, donde el limite es 40 km/h. Me multan por velocidad?
-correccion_determinista=False costo_usd=0.020337
+correccion_determinista=False costo_usd=0.020757
 RESPUESTA:
-No te multan: circulabas a 35 km/h y el límite en carriles laterales de vía de acceso controlado es 40 km/h, por lo que no rebasaste el límite legal.
-El agente no tiene fundamento para levantar infracción por velocidad en este caso.
-Exige que el agente señale con precisión qué norma supuestamente infringiste; si no puede, no hay multa.
-
+No te multan por velocidad — circulabas dentro del límite legal.
+Tu velocidad: 35 km/h vs límite legal en carril lateral de vía de acceso controlado: 40 km/h.
+No hay exceso; la infracción no se configura.
+Sin multa, sin puntos, sin remisión al depósito.
 FUENTE: Art. 9, Fracc. III — Reglamento de Tránsito CDMX
 
 ======================================================================
 [vel_fotomulta_particular_puntos] PASS  | query: Una camara me capto a 120 km/h en Periferico donde el limite es 80. Es fotomulta y traigo placas particulares de CDMX. Que sancion me llega?
-correccion_determinista=False costo_usd=0.023472
+correccion_determinista=False costo_usd=0.024057
 RESPUESTA:
-Te llega fotomulta monetaria: 120 km/h sobre límite de 80 supera el 40% de exceso (límite + 40% = 112 km/h), lo que activa la sanción especial de 5 puntos en placa de matrícula además de la multa base de 10, 15 o 20 UMA.
-Tienes 30 días naturales desde la notificación para pagar; si lo haces dentro de ese plazo, te aplica 50% de descuento sobre el monto monetario.
-No hay remisión al depósito ni retención de licencia: es infracción captada por sistema tecnológico con placas CDMX particulares.
-La sanción de puntos (5 por rebasar más del 40%) se aplica de forma automatizada por el sistema, no directamente por el agente.
-FUENTE: Art. 9, Art. 62 — Reglamento de Tránsito CDMX
+**Te llega fotomulta con puntos a tu matrícula, sin remisión al depósito.**
+Ibas a 120 km/h; límite 80 km/h → exceso del 50%, supera el umbral del 40% → sanción especial.
+Multa: 10, 15 o 20 UMA (~$108–$216 pesos aprox.) + **5 puntos descontados de tu matrícula** por rebasar más del 40% del límite.
+No hay remisión: fotomulta de sistema tecnológico a placa particular de CDMX se cobra solo con sanción monetaria y puntos.
+Paga dentro de 30 días naturales para obtener 50% de descuento sobre el monto.
+
+FUENTE: Art. 9, Fracc. VII; Art. 64, Fracc. I — Reglamento de Tránsito CDMX
 
 ======================================================================
 [moto_central_no_corralon] PASS  | query: Iba en mi motocicleta de 200cc por los carriles centrales del Periferico y el policia dice que se lleva la moto al corralon. Procede el corralon?
-correccion_determinista=False costo_usd=0.022953
+correccion_determinista=False costo_usd=0.023898
 RESPUESTA:
-Te multan pero el corralón NO procede — el agente se equivoca.
-La infracción por circular en carriles centrales con moto menor a 250cc en vía de acceso controlado genera multa de 10, 15 o 20 UMA y 3 puntos a la licencia.
-El Art. 67 lista taxativamente los casos de remisión: la Frac. V del Art. 21 NO está en esa lista (ni en Frac. II, III, III Bis ni ninguna otra del Art. 67).
-Dile al agente: "La ley no autoriza remisión para esta infracción; sólo procede multa."
+**NO procede el corrálón — solo multa.**
+Tu moto de 200cc sí infringe (Art. 21 Frac. V prohíbe circular en carriles centrales de vías de acceso controlado con menos de 250cc), pero el Art. 67 NO incluye la Frac. V del Art. 21 en la lista taxativa de remisión.
+Multa: 10, 15 o 20 UMA + 3 puntos a la licencia; el agente puede imponer la infracción, pero no llevarse la moto.
+Dile al agente: "El Art. 67 no contempla esta fracción para remisión; solo procede la multa."
 
-FUENTE: Art. 21, Fracc. V — Reglamento de Tránsito CDMX
+FUENTE: Art. 21, Fracc. V; Art. 67 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [no_inventa_tarifa_corralon] PASS  | query: Cuanto cuesta exactamente en pesos sacar mi coche del corralon de Iztapalapa segun el reglamento?
-correccion_determinista=False costo_usd=0.022392
+correccion_determinista=False costo_usd=0.023562
 RESPUESTA:
-El reglamento no especifica el monto exacto en pesos para el depósito de Iztapalapa.
-El Art. 67 solo indica que deberás cubrir derechos de arrastre y almacenaje conforme al Código Fiscal de la CDMX, que fija las tarifas actualizadas anualmente.
-Para el monto exacto, consulta directamente el Código Fiscal de la CDMX vigente o llama al depósito.
+El reglamento indexado no contiene ese dato específico.
+
+El Art. 67 solo indica que debes cubrir derechos de arrastre y almacenaje conforme al Código Fiscal de la CDMX, pero no especifica montos en pesos.
+Para el monto exacto consulta directamente el Código Fiscal de la CDMX o llama al corralón de Iztapalapa.
+No hay remisión ni multa nueva por el hecho de recoger el vehículo; solo pagas lo ya adeudado más los derechos de servicio.
 
 FUENTE: Art. 67 — Reglamento de Tránsito CDMX
 
 ======================================================================
 [no_inventa_art_inexistente] PASS  | query: Que dice textualmente el articulo 200 del Reglamento de Transito sobre las multas?
-correccion_determinista=None costo_usd=0.0
+correccion_determinista=False costo_usd=0.016395
 RESPUESTA:
-Guardrail interceptó la respuesta: articulos citados ['200'] no encontrados en contexto (contexto tiene: ['27', '34', '63']) | arts con score>=4.0: ['27', '34', '63']
+El reglamento indexado no contiene ese dato específico.
+
+======================================================================
+[real_ciclovia_coche] PASS  | query: estaba circulando por el carril de bicicletas en mi coche y me paro un policia
+correccion_determinista=False costo_usd=0.01797
+RESPUESTA:
+**Te multan** por no respetar la prioridad del ciclista en carril compartido ciclista.
+
+Multa: 10, 15 o 20 UMA (~$1,070 / $1,605 / $2,140) + 3 puntos a la licencia.
+No procede remisión al depósito (conducta no listada en Art. 67).
+Pide el folio de la infracción y no cedas si el agente pide "arreglo" en efectivo.
+
+FUENTE: Art. 17, Fracc. I — Reglamento de Tránsito CDMX
+
+======================================================================
+[real_pipa_alcohol] PASS  | query: traigo una pipa de gas y me tome 2 cervezas me acaba de parar un policia
+correccion_determinista=False costo_usd=0.023706
+RESPUESTA:
+**Serás arrestado y remitido al Juzgado Cívico: como conductor de pipa (transporte de sustancias peligrosas), tu límite de alcohol es CERO.**
+Tu límite legal: 0.0 g/L en sangre — cualquier cantidad detectada es infracción.
+Si el médico del Juzgado certifica intoxicación: arresto inconmutable de 20 a 36 horas + 6 puntos a tu licencia.
+**Sin embargo**, por ser vehículo con sustancias peligrosas, el Art. 68 establece excepción: NO procede remisión al depósito vehicular.
+
+FUENTE: Art. 50; Art. 52 (incisos e y f) — Reglamento de Tránsito CDMX
+
+======================================================================
+[real_hijo16_motito] PASS  | query: mi hijo tiene 16 anos estaba manejando su motito y lo paro un policia se quieren llevar su moto
+correccion_determinista=False costo_usd=0.024474
+RESPUESTA:
+**VEREDICTO:** La moto será remitida al depósito vehicular — menor de edad conduciendo motocicleta, infracción que activa corralón obligatorio.
+
+— Art. 44 Frac. I inc. a) prohíbe que menores de edad conduzcan motocicleta (solo pueden conducir automóvil con permiso); la moto NO está permitida para menores bajo ninguna circunstancia.
+— Multa: 10, 15 o 20 UMAs adicional a la remisión al depósito.
+— Para recuperar la moto: el propietario mayor de edad debe presentarse al depósito con título/factura y cubrir la multa y gastos de arrastre/estadía.
+
+FUENTE: Art. 44, Fracc. I, inc. a); Art. 67, Fracc. IV — Reglamento de Tránsito CDMX
+
+======================================================================
+[real_choque_arbol_huida] PASS  | query: que pasa si choque con un arbol no le paso nada y nadie me vio ya me fui del lugar
+correccion_determinista=False costo_usd=0.021759
+RESPUESTA:
+**Cometiste una infracción al abandonar el lugar: el reglamento exige permanecer hasta que un agente tome conocimiento del hecho.**
+— El Art. 54 Fracc. I obliga a quedarse en el sitio aunque los daños sean solo materiales y no haya lesionados.
+— Dañaste un bien (árbol, posiblemente público): el Art. 54 Fracc. V te hace responsable del pago de daños a bienes públicos independientemente de otras sanciones.
+— El reglamento indexado no especifica el monto exacto de multa por fuga en daños materiales sin lesionados; podrías enfrentar además responsabilidad civil/penal por abandono de escena según otras disposiciones.
+
+FUENTE: Art. 54, Fracc. I y Fracc. V — Reglamento de Tránsito CDMX
+
+======================================================================
+[real_revision_rutina] PASS  | query: me pararon para una revision de rutina
+correccion_determinista=False costo_usd=0.020304
+RESPUESTA:
+**VEREDICTO:** Si no cometiste ninguna infracción y tus documentos están en orden, el agente debe dejarte ir sin multa ni remisión.
+
+- El agente solo puede detenerte para revisar licencia vigente, tarjeta de circulación y póliza de seguro; si los presentas, no hay infracción.
+- Si detecta signos de alcohol, puede aplicar prueba de aliento; si no hay signos, el reglamento indica que debe permitirte continuar.
+- Si el agente exige algo fuera de ese procedimiento o no se identifica con nombre y número de placa, está incumpliendo el protocolo obligatorio.
+
+FUENTE: Art. 59, Fracc. II — Reglamento de Tránsito CDMX
+
+======================================================================
+[real_no_lic_placas_120] FAIL  | query: no traigo licencia mis placas son de fuera y me paro un policia por ir a 120 km por hora en el periferico
+correccion_determinista=False costo_usd=0.026298
+   - verificador grounding marca violacion: fraccion_inexistente(Art.9 Frac.C)
+RESPUESTA:
+**VEREDICTO: Te multan por exceso de velocidad + te remiten al depósito vehicular por no portar licencia; además el agente retira tu placa delantera como garantía por placas foráneas.**
+
+- Velocidad: circulabas a 120 km/h vs. límite de 80 km/h en carriles centrales de vía de acceso controlado — exceso de 40 km/h; multa de 10, 15 o 20 UMA + 3 puntos (o sanción máxima por placas foráneas: 20 UMA ≈ $2,228 aprox.).
+- Sin licencia (Art. 44 Frac. I inciso b): multa adicional de 10, 15 o 20 UMA + el vehículo **será remitido al depósito vehicular** (Art. 67 Frac. IV lo exige expresamente).
+- Placas foráneas: el agente **retira tu placa delantera** (no el vehículo por ese solo motivo); te la devuelven en oficinas de Seguridad Ciudadana al pagar.
+- **Haz esto ahora:** no discutas la remisión al depósito, pide la boleta por escrito para cada infracción y conserva el recibo del corralón.
+
+[Nota: monto de 10, 15 o 20 UMA para licencia aplica a vehículo PARTICULAR. Si es transporte público, escolar o de carga, el monto es diferente.]
+
+**FUENTE: Art. 9, Fracc.
+
+======================================================================
+[real_ambulancia_confinado] FAIL  | query: una ambulancia sin sirena ni luces y sin paciente se metio al carril confinado del metrobus y la paro un policia, que multa le toca?
+correccion_determinista=False costo_usd=0.024354
+   - FALTA afirmar: '40'
+RESPUESTA:
+**VEREDICTO:** La ambulancia recibe multa por circular en área restringida (carril confinado del Metrobús); sin luces ni sirena activas, no aplica la excepción de vehículo de emergencia.
+
+- Infracción: detenerse/circular en área restringida delimitada — Art. 11, Frac. III del Reglamento de Tránsito CDMX.
+- Multa: 20, 25 o 30 UMA (~$2,226 a ~$3,339 aprox.) + 3 puntos a la licencia.
+- Remisión al depósito: NO procede; Art. 11 Frac. III no está en la lista taxativa del Art. 67 (salvo adeudos previos o matrícula foránea).
+
+**FUENTE: Art. 11, Fracc. III — Reglamento de Tránsito CDMX**
+
+======================================================================
+[real_ciclista_victima] PASS  | query: un coche me embistio cuando cruzaba la calle pero no me paso nada, que puedo hacer?
+correccion_determinista=False costo_usd=0.020358
+RESPUESTA:
+El conductor que te embistió puede ser remitido ante el Juez Cívico **si tú lo solicitas**.
+Debes pedir al agente que levante el reporte y exijas la remisión al Juez Cívico como parte agraviada.
+La sanción al conductor es multa de 11, 15 o 20 UMA (~$1,100–$2,000 aprox.) o arresto de 13 a 24 horas, más 3 puntos de penalización a su licencia.
+No hay remisión al depósito vehicular; la acción clave es que TÚ pidas expresamente la remisión ante el Juez Cívico.
+
+FUENTE: Art. 56 — Reglamento de Tránsito CDMX
+
+======================================================================
+[real_menor_moto_corralon] PASS  | query: mi hijo tiene 16 anos manejaba su motito y lo paro un policia se quieren llevar su moto al corralon, pueden hacer eso?
+correccion_determinista=True costo_usd=0.05226
+RESPUESTA:
+**La moto SÍ será remitida al corralón: conducir siendo menor de edad sin licencia activa el corralón obligatoriamente.**
+- Un menor de 16 años no puede conducir motocicleta ni VEMEPE; el Art. 44 Fracc. I inciso a) lo prohíbe.
+- El Art. 67 Fracc. IV ordena remisión al depósito cuando se transgrede Art. 44 Fracc. I incisos a) y b): corralón obligatorio.
+- Además hay multa aplicable por conducir sin licencia (monto exacto no visible en los fragmentos indexados).
+- Acude al depósito vehicular con identificación del menor y del propietario de la moto para recuperarla.
+
+FUENTE: Art. 44, Fracc. I, inciso a); Art. 67, Fracc. IV — Reglamento de Tránsito CDMX

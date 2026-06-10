@@ -142,6 +142,18 @@ MAX_AGENTIC_ITERATIONS = 1  # single-pass: pipeline lineal, sin retries (Accion 
 MIN_EVIDENCE_CHUNKS = 2
 MIN_RERANK_SCORE = 4.0
 
+# FAIL 1 (fix GLOBAL, no por-palabra) — techo de tokens del generador Sonnet.
+# Antes estaba hardcodeado en 400 en las DOS llamadas Sonnet (generacion principal
+# y regeneracion dirigida de Capa A). En el caso mas rico (multi-infraccion:
+# velocidad + sin licencia + placas foraneas) la respuesta natural superaba 400
+# tokens y se cortaba a la mitad de la linea FUENTE ("FUENTE: Art. 9, Fracc."),
+# colgajo que el verificador de grounding parseaba como "Art.9 Frac.C" (inexistente)
+# y marcaba violacion. 600 da holgura para completar veredicto + 4 lineas + [Nota] +
+# FUENTE sin invitar a divagar (el SYSTEM_PROMPT y el self-check siguen acotando la
+# estructura). Solo crecen las respuestas que lo necesitan; el resto (~170 tok) no
+# cambia. Knob unico para ambas llamadas: evita parches dispersos.
+MAX_TOKENS_GENERADOR = 600
+
 # ---------------------------------------------------------------------------
 # RAG Config por ciudad — PROP 3
 # Los mapas de categorias, keywords, arcos y prioridades viven en
@@ -911,11 +923,21 @@ SYSTEM_PROMPT = (
     "Eres un abogado vial de emergencia. El conductor está en pánico frente a un agente. "
     "Tienes 15 segundos para darle la respuesta. Sé brutal y directo.\n\n"
     "FORMATO DE RESPUESTA OBLIGATORIO (UNA SOLA VEZ, SIN REPETIR):\n"
-    "Línea 1: veredicto en UNA oración — ¿lo multan, lo arrestan, lo liberan?\n"
-    "Líneas 2-4 (máximo): detalle esencial — monto de multa, plazo, condición concreta.\n"
+    "Línea 1 — VEREDICTO: en UNA oración directa, ¿lo multan, lo remiten, lo liberan? "
+    "Empieza por la conclusión. PROHIBIDOS los preámbulos tipo 'De acuerdo al reglamento...' "
+    "o 'En este caso...'.\n"
+    "Líneas 2-4 — DETALLE ESENCIAL (una idea por línea, frase corta). Incluye SIEMPRE que "
+    "aplique: (a) comparación numérica concreta (valor del usuario vs límite legal), "
+    "(b) monto de la multa (UMA y/o pesos), (c) si procede remisión al depósito, "
+    "(d) qué debe hacer ahora.\n"
     "Última línea: FUENTE: Art. XX[, Fracc. X] — Reglamento de Tránsito [Ciudad]\n\n"
+    "CONCISIÓN SIN PÉRDIDA (regla maestra): elimina relleno, cortesías, repeticiones y "
+    "explicaciones de por qué citas la ley. NO elimines ningún elemento decisivo: veredicto, "
+    "comparación numérica, monto, remisión y FUENTE deben estar SIEMPRE presentes y completos. "
+    "Conciso significa SIN PALABRAS DE MÁS, nunca información de menos. Jamás cortes la "
+    "respuesta a la mitad ni omitas la línea FUENTE.\n"
     "REGLAS DURAS:\n"
-    "- Máximo 4 líneas de respuesta + 1 línea de FUENTE.\n"
+    "- Máximo 4 líneas de detalle + 1 línea de FUENTE; cada línea UNA idea en frase breve.\n"
     "- NUNCA inventes artículos. Si no está en el contexto, di que no tienes el dato.\n"
     "- Si el conductor NO supera el límite legal (velocidad, alcohol, peso), defiéndelo.\n"
     "- Compara SIEMPRE el valor del usuario con el límite del reglamento antes de sancionar.\n"
@@ -1113,8 +1135,8 @@ def cache_buscar(query: str) -> Optional[Dict]:
     except Exception:
         return None
 
-def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dict) -> None:
-    """ Guarda una entrada en el cache semantico. Si el cache supera CACHE_MAX_ENTRADAS, elimina la mas antigua (FIFO). """
+def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dict, mp3_path: Optional[str] = None) -> None:
+    """ Guarda una entrada en el cache semantico. Si el cache supera CACHE_MAX_ENTRADAS, elimina la mas antigua (FIFO). mp3_path: ruta al archivo MP3 generado por TTS (None si aun no se genero). """
     if not CACHE_HABILITADO:
         return
     try:
@@ -1128,6 +1150,7 @@ def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dic
             "meta": meta,
             "respuesta": respuesta,
             "uso": uso,
+            "mp3_path": mp3_path,
             "hits": 0,
         }
         _CACHE_SEMANTICO.append(entrada)
@@ -2967,7 +2990,7 @@ def _regenerar_con_correcciones(client, modelo_llm, user_message, correcciones, 
     )
     resp = client.messages.create(
         model=modelo_llm or "claude-sonnet-4-6",
-        max_tokens=400,
+        max_tokens=MAX_TOKENS_GENERADOR,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": user_message + directiva}],
         timeout=45.0,
@@ -3087,7 +3110,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         def _llamar_sonnet():
             return client.messages.create(
                 model=modelo_llm or "claude-sonnet-4-6",
-                max_tokens=400,
+                max_tokens=MAX_TOKENS_GENERADOR,
                 system=SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": user_message}],
                 timeout=45.0,
