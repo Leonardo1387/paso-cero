@@ -1049,6 +1049,7 @@ def _generar_documento_hyde(query: str, api_key: str) -> str:
         def _llamar_hyde():
             return client.messages.create(
                 model="claude-haiku-4-5",
+                temperature=0.0,
                 max_tokens=150,
                 system=HYDE_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": HYDE_USER_TEMPLATE.format(query=query)}],
@@ -1086,6 +1087,7 @@ def _traducir_query_a_juridico(query: str, api_key: str) -> str:
         def _llamar_traduccion():
             return client.messages.create(
                 model="claude-haiku-4-5",
+                temperature=0.0,
                 max_tokens=200,
                 system=TRADUCCION_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": query}],
@@ -1279,6 +1281,7 @@ def generar_queries_step_back(query: str, api_key: str) -> Tuple[str, str, str]:
         def _llamar_step_back():
             return client.messages.create(
                 model="claude-haiku-4-5",
+                temperature=0.0,
                 max_tokens=220,
                 system=SB_SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": SB_USER_TEMPLATE.format(query=query)}],
@@ -1537,6 +1540,7 @@ def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_t
         def _llamar_reranker():
             return client.messages.create(
                 model="claude-haiku-4-5",
+                temperature=0.0,
                 max_tokens=_max_tok,
                 system=RR_SYSTEM_PROMPT,
                 messages=[{
@@ -2990,6 +2994,7 @@ def _regenerar_con_correcciones(client, modelo_llm, user_message, correcciones, 
     )
     resp = client.messages.create(
         model=modelo_llm or "claude-sonnet-4-6",
+        temperature=0.0,
         max_tokens=MAX_TOKENS_GENERADOR,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": user_message + directiva}],
@@ -3110,6 +3115,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         def _llamar_sonnet():
             return client.messages.create(
                 model=modelo_llm or "claude-sonnet-4-6",
+                temperature=0.0,
                 max_tokens=MAX_TOKENS_GENERADOR,
                 system=SYSTEM_PROMPT,
                 messages=[{"role": "user", "content": user_message}],
@@ -3356,6 +3362,7 @@ def _self_check_haiku(
         def _llamar_check():
             return client.messages.create(
                 model="claude-haiku-4-5",
+                temperature=0.0,
                 max_tokens=150,
                 system=_SELFCHECK_SYSTEM,
                 messages=[{"role": "user", "content": _fmt(
@@ -3418,6 +3425,7 @@ def _self_check_haiku(
             def _llamar_complemento_directo():
                 return client.messages.create(
                     model="claude-haiku-4-5",
+                    temperature=0.0,
                     max_tokens=120,
                     system=_SELFCHECK_RETRY_SYSTEM,
                     messages=[{"role": "user", "content": _fmt(
@@ -3480,6 +3488,7 @@ def _self_check_haiku(
         def _llamar_retry():
             return client.messages.create(
                 model="claude-haiku-4-5",
+                temperature=0.0,
                 max_tokens=120,  # reducido: menos tokens = menos espacio para alucinar
                 system=_SELFCHECK_RETRY_SYSTEM,
                 messages=[{"role": "user", "content": _fmt(
@@ -3773,6 +3782,7 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
         def _llamar_guardrail():
             return _client_guard.messages.create(
                 model="claude-haiku-4-5",
+                temperature=0.0,
                 max_tokens=200,
                 system=GUARDRAIL_SYSTEM_PROMPT,
                 messages=[{
