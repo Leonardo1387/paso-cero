@@ -1,11 +1,22 @@
 #!/usr/bin/env python3
 """
 PROBE $0 — Contaminacion cruzada del verificador de grounding (multi-ciudad).
-Ref: HANDOFF_LIMPIEZA_Y_MULTICIUDAD.md, RIESGO #1 (lineas 134-143, 169-171).
+Ref: HANDOFF_MULTICIUDAD_PLAN.md, RIESGO #1 + Paso 2.
 
-NO toca core. Solo IMPORTA verificador_grounding y manipula su _MAPA_PATH para
-simular dos ciudades, demostrando que el cache de modulo (_MAPA_CACHE) se queda
-pegado al PRIMER mapa cargado e ignora el cambio de ciudad.
+HISTORIA
+  Version original (pre-refactor): demostraba el BUG. El cache global de modulo
+  (_MAPA_CACHE) se quedaba pegado al 1er mapa cargado; en Ciudad B seguia validando
+  contra Ciudad A. Salia con codigo 2 = BUG CONFIRMADO.
+
+  Version actual (post-refactor ciudad por-request): verifica que el FIX funciona.
+  Ahora `verificar_grounding(query, respuesta, ciudad=...)` valida SIEMPRE contra el
+  mapa de ESA ciudad, porque el estado es un registro POR CIUDAD (_MAPA_POR_CIUDAD)
+  y la ruta se resuelve via router.ciudades.paths_ciudad(ciudad). Este probe
+  monkeypatchea el resolver para dos ciudades sinteticas y exige CERO contaminacion,
+  INCLUSO intercalando consultas A/B/A/B (lo que un mundo concurrente haria).
+
+  Codigos de salida:  0 = SIN contaminacion (VERDE, fix correcto)
+                      2 = contaminacion detectada (REGRESION)
 
 Costo: $0 (sin red, sin LLM, sin API key). Determinista.
 """
@@ -35,71 +46,72 @@ CIUDAD_B = {
     "remision_excepciones_art68": [],
 }
 
-def _resetear_cache():
-    """Estado limpio de modulo (como un arranque fresco del proceso)."""
-    vg._MAPA_CACHE = None
 
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="probe_multiciudad_"))
     pa = tmp / "mapa_A.json"; pa.write_text(json.dumps(CIUDAD_A), encoding="utf-8")
     pb = tmp / "mapa_B.json"; pb.write_text(json.dumps(CIUDAD_B), encoding="utf-8")
 
+    # --- Monkeypatch del resolver de ciudades: A -> mapa_A, B -> mapa_B ---
+    _RUTAS = {"CIUDAD_A": pa, "CIUDAD_B": pb}
+
+    def _fake_normalizar(ciudad):
+        return (ciudad or "").strip().upper()
+
+    def _fake_paths(ciudad):
+        ck = _fake_normalizar(ciudad)
+        return {"ciudad": ck, "mapa": _RUTAS.get(ck, pa)}
+
+    vg._ciudades.normalizar = _fake_normalizar
+    vg._ciudades.paths_ciudad = _fake_paths
+    # Estado fresco (como un arranque limpio del proceso).
+    vg._MAPA_POR_CIUDAD = {}
+
     print("=" * 78)
-    print("PROBE $0 — Contaminacion cruzada multi-ciudad del verificador de grounding")
+    print("PROBE $0 — Multi-ciudad: el verificador valida contra la ciudad CORRECTA")
     print("=" * 78)
-    print("Modelo mental del bug: el usuario ELIGE Ciudad A (1a consulta), luego ELIGE")
-    print("Ciudad B. El verificador deberia validar contra el reglamento de B, pero el")
-    print("cache global de modulo se queda pegado al mapa de A.\n")
+    print("Modelo: requests intercaladas A, B, A, B (mundo concurrente). Cada cita se")
+    print("evalua contra el reglamento de SU ciudad. Cero estado 'ciudad activa'.\n")
 
-    # ----- Arranque fresco: el usuario elige CIUDAD A -----
-    _resetear_cache()
-    vg._MAPA_PATH = pa                      # la app 'abre' el indice de Ciudad A
-    vg.cargar_mapa(forzar=True)             # 1a carga (como la 1a consulta del proceso)
-    r_a = vg.verificar_grounding("multa en Ciudad A", "Procede conforme al Art. 500, Frac. I.")
-    art500_ok_en_A = r_a["ok"]
-    print(f"[Ciudad A activa] cita 'Art.500' -> ok={r_a['ok']}  "
-          f"(esperado True: el 500 existe en A)")
+    # ----- Consulta en Ciudad A: el Art.500 SI existe en A -----
+    r_a1 = vg.verificar_grounding("multa", "Procede conforme al Art. 500, Frac. I.", ciudad="CIUDAD_A")
+    art500_ok_en_A = r_a1["ok"]
+    print(f"[A] cita 'Art.500' -> ok={r_a1['ok']}  (esperado True)")
 
-    # ----- El usuario CAMBIA a CIUDAD B (sin reiniciar el proceso) -----
-    vg._MAPA_PATH = pb                      # la app 'abre' el indice de Ciudad B
-    vg.cargar_mapa()                        # <-- SIN forzar: como lo llama verificar_grounding()
-    mapa_visible = set(vg._MAPA_CACHE.get("articulos_existentes", []))
-
-    # Caso 1: una cita VALIDA de Ciudad B (Art.999). Deberia pasar; el bug la rechaza.
-    r_b_valida = vg.verificar_grounding("multa en Ciudad B", "Procede conforme al Art. 999, Frac. I.")
+    # ----- Consulta en Ciudad B (sin reiniciar proceso) -----
+    r_b_valida = vg.verificar_grounding("multa", "Procede conforme al Art. 999, Frac. I.", ciudad="CIUDAD_B")
     art999_visto = r_b_valida["ok"]
-
-    # Caso 2: una cita de Ciudad A (Art.500) que NO existe en B. Deberia rechazarse;
-    # el bug la sigue aceptando porque ve el mapa de A.
-    r_b_fuga = vg.verificar_grounding("multa en Ciudad B", "Procede conforme al Art. 500, Frac. I.")
+    r_b_fuga = vg.verificar_grounding("multa", "Procede conforme al Art. 500, Frac. I.", ciudad="CIUDAD_B")
     art500_aceptado_en_B = r_b_fuga["ok"]
+    print(f"[B] cita 'Art.999' (valida en B) -> ok={art999_visto}  (esperado True)")
+    print(f"[B] cita 'Art.500' (NO existe en B) -> ok={art500_aceptado_en_B}  (esperado False)")
 
-    print(f"[Ciudad B activa] _MAPA_PATH apunta a: {vg._MAPA_PATH.name}")
-    print(f"[Ciudad B activa] articulos que el verificador CREE vigentes: {sorted(mapa_visible)}")
-    print(f"[Ciudad B activa] cita 'Art.999' (valida en B) -> ok={art999_visto}  "
-          f"(deberia ser True)")
-    print(f"[Ciudad B activa] cita 'Art.500' (NO existe en B) -> ok={art500_aceptado_en_B}  "
-          f"(deberia ser False)")
+    # ----- Volver a A: debe seguir viendo SU mapa, no quedar pegado al de B -----
+    r_a2 = vg.verificar_grounding("multa", "Procede conforme al Art. 999, Frac. I.", ciudad="CIUDAD_A")
+    art999_aceptado_en_A = r_a2["ok"]
+    print(f"[A] cita 'Art.999' (NO existe en A) -> ok={art999_aceptado_en_A}  (esperado False)")
 
     # ----- Veredicto -----
     print("\n" + "-" * 78)
-    contaminado = (mapa_visible == {"500"})         # ve el mapa de A estando en B
-    falso_inexistente = (art999_visto is False)     # rechaza cita valida de B
-    fuga_de_A = (art500_aceptado_en_B is True)      # acepta cita invalida (de A) en B
-
-    if contaminado and falso_inexistente and fuga_de_A:
-        print("RESULTADO: BUG CONFIRMADO  [CONTAMINACION CRUZADA]")
-        print("  * Estando en Ciudad B, el verificador sigue viendo el mapa de Ciudad A.")
-        print("  * Falso 'articulo inexistente' para el Art.999 (que SI existe en B).")
-        print("  * Fuga: acepta el Art.500 (de A) como valido en B.")
-        print("  -> Evidencia objetiva del RIESGO #1 del handoff. Se requiere refactor")
-        print("     a cache POR CIUDAD (cargar_mapa(ciudad)). NO tocar core sin aprobacion.")
-        codigo = 2  # 2 = bug confirmado
-    else:
-        print("RESULTADO: NO se reprodujo la contaminacion (revisar el probe).")
+    sin_contaminacion = (
+        art500_ok_en_A is True and
+        art999_visto is True and
+        art500_aceptado_en_B is False and
+        art999_aceptado_en_A is False
+    )
+    if sin_contaminacion:
+        print("RESULTADO: SIN CONTAMINACION  [FIX CORRECTO]")
+        print("  * Cada ciudad valida contra su propio mapa, incluso intercalando A/B/A.")
+        print("  * Sin estado 'ciudad activa': seguro para requests concurrentes.")
         codigo = 0
+    else:
+        print("RESULTADO: CONTAMINACION DETECTADA  [REGRESION]")
+        print(f"  art500_ok_en_A={art500_ok_en_A} art999_en_B={art999_visto} "
+              f"art500_en_B={art500_aceptado_en_B} art999_en_A={art999_aceptado_en_A}")
+        codigo = 2
     print("-" * 78)
     sys.exit(codigo)
+
 
 if __name__ == "__main__":
     main()

@@ -31,10 +31,26 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-_MAPA_PATH = Path(__file__).parent / "mapa_reglamento.json"
+try:                       # importado como paquete: router.verificador_grounding
+    from . import ciudades as _ciudades
+except ImportError:        # importado con router/ directamente en sys.path
+    import ciudades as _ciudades  # type: ignore
+
+# MULTI-CIUDAD (fix BUG #1 de contaminacion cruzada):
+# El estado ya NO es un unico cache global pegado al primer mapa cargado. Ahora es
+# un REGISTRO por ciudad. `verificar_grounding(query, resp, ciudad=...)` valida
+# SIEMPRE contra el mapa de ESA ciudad. Sin ciudad -> ciudad por defecto (CDMX),
+# por lo que TODO caller viejo sigue funcionando sin cambios.
+_MAPA_POR_CIUDAD: Dict[str, Dict] = {}
+_MAPA_LOCK = threading.Lock()   # protege la PRIMERA carga de cada ciudad (file I/O)
+
+# Compat: algunos call-sites/tests historicos leian estos nombres. Se mantienen
+# como alias del estado de la ciudad por defecto para no romper imports viejos.
+_MAPA_PATH = Path(str(_ciudades.paths_ciudad("")["mapa"]))
 _MAPA_CACHE: Optional[Dict] = None
 
 # Romano <-> entero (para normalizar fracciones citadas como "4" o "IV").
@@ -46,22 +62,42 @@ _ROMANO_A_INT = {
 _INT_A_ROMANO = {v: k for k, v in _ROMANO_A_INT.items()}
 
 
-def cargar_mapa(forzar: bool = False) -> Dict:
-    """Carga (y cachea) mapa_reglamento.json. Si falta, retorna estructura vacia segura."""
-    global _MAPA_CACHE
-    if _MAPA_CACHE is not None and not forzar:
-        return _MAPA_CACHE
-    try:
-        with open(_MAPA_PATH, encoding="utf-8") as f:
-            datos = json.load(f)
-    except Exception:
-        datos = {
-            "articulos_existentes": [], "articulos_derogados": [],
-            "fracciones_por_articulo": {}, "fracciones_derogadas": {},
-            "remision_enumeracion": {}, "remision_excepciones_art68": [],
-        }
-    _MAPA_CACHE = datos
-    return datos
+def cargar_mapa(ciudad: str = "", forzar: bool = False) -> Dict:
+    """Carga (y cachea POR CIUDAD) el mapa_reglamento.json de `ciudad`.
+
+    Sin `ciudad` -> ciudad por defecto (CDMX): retrocompatible al 100% con los
+    callers viejos `cargar_mapa()` / `cargar_mapa(forzar=True)`.
+
+    Fix BUG #1: cada ciudad tiene su PROPIA entrada en `_MAPA_POR_CIUDAD`, asi que
+    consultar la Ciudad B nunca devuelve el mapa de la Ciudad A. La carga inicial
+    de cada ciudad se serializa con `_MAPA_LOCK` (solo file I/O, sin red ni LLM:
+    cero riesgo de deadlock con los pools de search.py). Si falta el archivo,
+    retorna una estructura vacia SEGURA (no rompe el pipeline).
+    """
+    ckey = _ciudades.normalizar(ciudad)
+    cached = _MAPA_POR_CIUDAD.get(ckey)
+    if cached is not None and not forzar:
+        return cached
+    with _MAPA_LOCK:
+        cached = _MAPA_POR_CIUDAD.get(ckey)
+        if cached is not None and not forzar:
+            return cached
+        ruta = Path(str(_ciudades.paths_ciudad(ckey)["mapa"]))
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                datos = json.load(f)
+        except Exception:
+            datos = {
+                "articulos_existentes": [], "articulos_derogados": [],
+                "fracciones_por_articulo": {}, "fracciones_derogadas": {},
+                "remision_enumeracion": {}, "remision_excepciones_art68": [],
+            }
+        _MAPA_POR_CIUDAD[ckey] = datos
+        # Compat: mantener los alias del modulo apuntando a la ciudad por defecto.
+        global _MAPA_CACHE
+        if ckey == _ciudades.CIUDAD_DEFECTO:
+            _MAPA_CACHE = datos
+        return datos
 
 
 def _norm(texto: str) -> str:
@@ -223,9 +259,10 @@ def _remision_valida_para(art: str, frac: str, enum: Dict) -> bool:
     return _frac_canon(frac) in [_frac_canon(f) for f in entry.get("fracciones", [])]
 
 
-def verificar_grounding(query: str, respuesta: str) -> Dict:
+def verificar_grounding(query: str, respuesta: str, ciudad: str = "") -> Dict:
     """
-    Verifica la respuesta contra el mapa estructural.
+    Verifica la respuesta contra el mapa estructural de `ciudad`.
+    Sin `ciudad` -> ciudad por defecto (CDMX); 100% retrocompatible.
 
     Retorna:
       {
@@ -234,7 +271,7 @@ def verificar_grounding(query: str, respuesta: str) -> Dict:
         "correcciones": [str, ..],     # hechos estructurales a inyectar en regeneracion
       }
     """
-    mapa = cargar_mapa()
+    mapa = cargar_mapa(ciudad)
     existentes: Set[str] = set(str(a) for a in mapa.get("articulos_existentes", []))
     derogados: Set[str] = set(str(a) for a in mapa.get("articulos_derogados", []))
     fpa: Dict = mapa.get("fracciones_por_articulo", {})
