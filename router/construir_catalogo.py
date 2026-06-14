@@ -18,22 +18,40 @@ DISENO (Opcion A — Enrutador de Articulos):
   (corralon=deposito=grua), por lo que el catalogo NO necesita pre-traducir.
 
 Uso:
-  python router/construir_catalogo.py
+  python router/construir_catalogo.py                       # CDMX (layout legacy)
+  python router/construir_catalogo.py --ciudad GUADALAJARA  # 07-index/GUADALAJARA/
 Salida:
-  router/catalogo_articulos.json
+  CDMX  -> router/catalogo_articulos.json   (layout legacy, byte-identico a antes)
+  Otra  -> 07-index/<CIUDAD>/catalogo_articulos.json
+
+Las RUTAS se resuelven SIEMPRE via router.ciudades.paths_ciudad(ciudad): la misma
+fuente de verdad que usan search.py / retriever_router / los verificadores. Asi el
+builder escribe exactamente donde el resto del sistema espera leer, sin rutas
+hard-codeadas. Con --ciudad CDMX (o sin args) el comportamiento es IDENTICO al previo.
 """
+import argparse
 import json
 import re
 import math
+import sys
 from pathlib import Path
 from collections import defaultdict, Counter
 
-BASE_DIR = Path(__file__).parent.parent
-META_JSON = BASE_DIR / "07-index" / "embeddings" / "metadata.json"
-OUT_JSON = Path(__file__).parent / "catalogo_articulos.json"
+try:                       # importado como paquete: router.construir_catalogo
+    from . import ciudades as _ciudades
+except ImportError:        # ejecutado como script: python router/construir_catalogo.py
+    import ciudades as _ciudades  # type: ignore
 
-# Articulos basurero conocidos del chunker (absorben transitorios/anexos/tablas)
-CAJON_SASTRE = {"70"}
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Articulos basurero conocidos del chunker CDMX (absorben transitorios/anexos/tablas).
+# Para otra ciudad el numero puede diferir: override con --cajon-sastre "70" o "" (ninguno).
+CAJON_SASTRE_DEFECTO = {"70"}
+
+# Compat: nombres historicos a nivel modulo, alias de la ciudad por defecto (CDMX).
+# Se conservan para no romper imports viejos; main() resuelve las rutas por-ciudad.
+META_JSON = Path(str(_ciudades.paths_ciudad("")["metadata"]))
+OUT_JSON = Path(str(_ciudades.paths_ciudad("")["catalogo"]))
 
 # Stopwords espanol + ruido legal/OCR para el minado de terminos distintivos
 STOP = set("""
@@ -78,8 +96,18 @@ def primera_frase(texto: str, max_chars: int = 260) -> str:
             return t[:corte].strip()
     return t[:max_chars].strip()
 
-def main():
-    meta = json.loads(META_JSON.read_text(encoding="utf-8"))
+def main(ciudad: str = "", cajon_sastre: set | None = None):
+    ciudad_norm = _ciudades.normalizar(ciudad)
+    rutas = _ciudades.paths_ciudad(ciudad_norm)
+    meta_json = Path(str(rutas["metadata"]))
+    out_json = Path(str(rutas["catalogo"]))
+    cajon = CAJON_SASTRE_DEFECTO if cajon_sastre is None else cajon_sastre
+
+    if not meta_json.exists():
+        sys.exit(f"FUENTE no encontrada: {meta_json}  (corre antes pipeline.py --fase 7 --ciudad {ciudad_norm})")
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+
+    meta = json.loads(meta_json.read_text(encoding="utf-8"))
     by_art = defaultdict(list)
     for r in meta:
         by_art[str(r.get("articulo","")).strip()].append(r)
@@ -103,7 +131,7 @@ def main():
         regs = sorted(by_art[a], key=lambda r:(r.get("num_chunk",0), r.get("offset_inicio",0)))
         full = " ".join(str(r.get("texto","")) for r in regs)
         total_chars = sum(len(str(r.get("texto",""))) for r in regs)
-        es_cajon = a in CAJON_SASTRE
+        es_cajon = a in cajon
 
         # Terminos distintivos = ANCLAS SEMANTICAS (objetos/conceptos regulados).
         # Señal: idf (rareza) ELEVADA por log de la frecuencia, para que un concepto
@@ -140,10 +168,13 @@ def main():
                              "NO volcar completo; usar fetch con tope + filtro lexico.")
         catalogo.append(entry)
 
+    # Etiqueta informativa de ciudad en _meta (ningun consumidor la lee; se mantiene
+    # "CIUDAD DE MEXICO" para CDMX para que la salida sea BYTE-IDENTICA a la previa).
+    ciudad_label = "CIUDAD DE MEXICO" if ciudad_norm == _ciudades.CIUDAD_DEFECTO else ciudad_norm
     out = {
         "_meta": {
-            "fuente": "07-index/embeddings/metadata.json",
-            "ciudad": "CIUDAD DE MEXICO",
+            "fuente": str(meta_json.relative_to(BASE_DIR)),
+            "ciudad": ciudad_label,
             "total_articulos": len(catalogo),
             "total_chunks": sum(e["n_chunks"] for e in catalogo),
             "metodo": "deterministico_verbatim_tfidf",
@@ -154,10 +185,18 @@ def main():
         },
         "articulos": catalogo,
     }
-    OUT_JSON.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"OK: {OUT_JSON}")
-    print(f"  articulos: {len(catalogo)} | chunks: {out['_meta']['total_chunks']}")
+    out_json.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"OK: {out_json}")
+    print(f"  ciudad: {ciudad_norm} | articulos: {len(catalogo)} | chunks: {out['_meta']['total_chunks']}")
     print(f"  cajon_sastre: {[e['articulo'] for e in catalogo if e['es_cajon_sastre']]}")
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser(description="Construye catalogo_articulos.json por ciudad ($0, deterministico).")
+    ap.add_argument("--ciudad", default="", help="Ciudad (default: CDMX / layout legacy). Ej: GUADALAJARA")
+    ap.add_argument("--cajon-sastre", default=None,
+                    help="Articulos basurero separados por coma (default CDMX='70'; '' = ninguno).")
+    args = ap.parse_args()
+    cajon = None
+    if args.cajon_sastre is not None:
+        cajon = {x.strip() for x in args.cajon_sastre.split(",") if x.strip()}
+    main(ciudad=args.ciudad, cajon_sastre=cajon)

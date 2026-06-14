@@ -26,15 +26,38 @@ BLUEPRINT
 """
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
 from pathlib import Path
 
+try:                       # importado como paquete: router.construir_mapa_reglamento
+    from . import ciudades as _ciudades
+except ImportError:        # ejecutado como script
+    import ciudades as _ciudades  # type: ignore
+
 # --- rutas ---------------------------------------------------------------
 _BASE = Path(__file__).resolve().parent.parent
+# Fuente .txt por defecto = CDMX (layout legacy). Para otra ciudad: pasar --fuente
+# o colocar el .txt normalizado en 07-index/<CIUDAD>/fuente_norm.txt.
 FUENTE_TXT = _BASE / "03-clean-normalize" / "output" / "normalized" / "txt" / "reglamento-de-transito-cdmx_norm.txt"
-SALIDA_JSON = Path(__file__).resolve().parent / "mapa_reglamento.json"
+# Salida por defecto = la que resuelve ciudades para CDMX (router/mapa_reglamento.json).
+SALIDA_JSON = Path(str(_ciudades.paths_ciudad("")["mapa"]))
+
+
+def _resolver_fuente_txt(ciudad_norm: str, fuente_cli: str | None) -> Path:
+    """Resuelve el .txt normalizado fuente de una ciudad.
+
+    Prioridad: --fuente explicito > default CDMX (si CDMX) > convencion
+    07-index/<CIUDAD>/fuente_norm.txt. La fuente NO la da paths_ciudad (ese resuelve
+    los JSON del indice), por eso se resuelve aqui con una convencion clara.
+    """
+    if fuente_cli:
+        return Path(fuente_cli).expanduser().resolve()
+    if ciudad_norm == _ciudades.CIUDAD_DEFECTO:
+        return FUENTE_TXT
+    return _ciudades.INDEX_ROOT / ciudad_norm / "fuente_norm.txt"
 
 _ROMANOS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
             "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX",
@@ -93,10 +116,10 @@ _ANCLAS_PROHIBIDAS_ART67 = [
 ]
 
 
-def cargar_texto() -> str:
-    if not FUENTE_TXT.exists():
-        sys.exit(f"FUENTE no encontrada: {FUENTE_TXT}")
-    return FUENTE_TXT.read_text(encoding="utf-8")
+def cargar_texto(fuente: Path) -> str:
+    if not fuente.exists():
+        sys.exit(f"FUENTE no encontrada: {fuente}")
+    return fuente.read_text(encoding="utf-8")
 
 
 def segmentar_articulos(texto: str) -> dict:
@@ -156,8 +179,14 @@ def validar_anclas_art67(bloque67: str) -> list:
     return errores
 
 
-def main():
-    texto = cargar_texto()
+def main(ciudad: str = "", fuente_cli: str | None = None):
+    ciudad_norm = _ciudades.normalizar(ciudad)
+    is_cdmx = (ciudad_norm == _ciudades.CIUDAD_DEFECTO)
+    fuente = _resolver_fuente_txt(ciudad_norm, fuente_cli)
+    salida = Path(str(_ciudades.paths_ciudad(ciudad_norm)["mapa"]))
+    salida.parent.mkdir(parents=True, exist_ok=True)
+
+    texto = cargar_texto(fuente)
     bloques = segmentar_articulos(texto)
 
     articulos_existentes = sorted(bloques.keys(), key=lambda s: int(s))
@@ -173,40 +202,76 @@ def main():
         if derog:
             fracciones_derogadas[num] = derog
 
-    # Art.67 — validar anclas de la tabla curada contra la fuente.
-    bloque67 = bloques.get("67", "")
-    errores67 = validar_anclas_art67(bloque67)
-    if errores67:
-        print("FALLO DE VALIDACION DEL MAPA (anclas Art.67):", file=sys.stderr)
-        for e in errores67:
-            print("  -", e, file=sys.stderr)
-        sys.exit(2)
+    # --- Tabla CURADA de remision (Art.67) + validacion de anclas: SOLO CDMX. ---
+    # La enumeracion taxativa del corralon es conocimiento LEGAL ESPECIFICO de cada
+    # reglamento. Para una ciudad nueva el experto legal local la cura a mano DESPUES
+    # (editando este builder o el JSON). Por eso, para una ciudad != CDMX:
+    #   - NO se valida contra las anclas de CDMX (fallaria con razon: otra ley).
+    #   - remision_enumeracion sale VACIA con un aviso explicito en _doc.
+    # Asi el AUTO-derivado (articulos/fracciones) queda listo sin bloquear el build.
+    if is_cdmx:
+        bloque67 = bloques.get("67", "")
+        errores67 = validar_anclas_art67(bloque67)
+        if errores67:
+            print("FALLO DE VALIDACION DEL MAPA (anclas Art.67):", file=sys.stderr)
+            for e in errores67:
+                print("  -", e, file=sys.stderr)
+            sys.exit(2)
+        remision = _REMISION_CURADA
+        vertical = "abogado_vial_cdmx"
+        doc = ("Mapa estructural del reglamento. AUTO-derivado (articulos/fracciones) + "
+               "tabla CURADA anclada a la fuente (remision Art.67). NO editar a mano; "
+               "re-correr router/construir_mapa_reglamento.py. Usado por el verificador "
+               "de grounding ($0/query).")
+    else:
+        remision = {}
+        vertical = f"abogado_vial_{ciudad_norm.lower().replace(' ', '_')}"
+        doc = ("Mapa estructural del reglamento. AUTO-derivado (articulos/fracciones). "
+               "PENDIENTE: 'remision_enumeracion' VACIA -> el experto legal local debe "
+               "curar la enumeracion taxativa de remision al corralon de ESTA ciudad y "
+               "anclarla a su fuente (ver _REMISION_CURADA/_ANCLAS_ART67 de CDMX como "
+               "plantilla). Hasta entonces el verificador de grounding no veta remisiones "
+               "inventadas en esta ciudad.")
 
     excepciones68 = parsear_excepciones_art68(bloques.get("68", ""))
 
+    try:
+        fuente_rel = str(fuente.relative_to(_BASE))
+    except ValueError:
+        fuente_rel = str(fuente)
+
     mapa = {
-        "_doc": "Mapa estructural del reglamento. AUTO-derivado (articulos/fracciones) + tabla CURADA anclada a la fuente (remision Art.67). NO editar a mano; re-correr router/construir_mapa_reglamento.py. Usado por el verificador de grounding ($0/query).",
-        "vertical": "abogado_vial_cdmx",
-        "fuente": str(FUENTE_TXT.relative_to(_BASE)),
+        "_doc": doc,
+        "vertical": vertical,
+        "fuente": fuente_rel,
         "articulos_existentes": articulos_existentes,
         "articulos_derogados": sorted(articulos_derogados, key=lambda s: int(s)),
         "fracciones_por_articulo": fracciones_por_articulo,
         "fracciones_derogadas": fracciones_derogadas,
-        "remision_enumeracion": _REMISION_CURADA,
+        "remision_enumeracion": remision,
         "remision_excepciones_art68": excepciones68,
     }
-    SALIDA_JSON.write_text(json.dumps(mapa, ensure_ascii=False, indent=2), encoding="utf-8")
+    salida.write_text(json.dumps(mapa, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"OK -> {SALIDA_JSON}")
+    print(f"OK -> {salida}")
+    print(f"  ciudad                    : {ciudad_norm}{'  (curada)' if is_cdmx else '  (remision PENDIENTE de curar)'}")
     print(f"  articulos existentes      : {len(articulos_existentes)} (1..{articulos_existentes[-1]})")
     print(f"  articulos derogados       : {mapa['articulos_derogados']}")
     print(f"  articulos con fracciones  : {len(fracciones_por_articulo)}")
     print(f"  articulos con fracs derog.: {fracciones_derogadas}")
-    print(f"  remision (Art.67) arts    : {sorted(_REMISION_CURADA.keys(), key=lambda s:int(s))}")
-    print(f"  remision Art.21 fracs     : {_REMISION_CURADA['21']['fracciones']}  (NO incluye V = correcto)")
+    if is_cdmx:
+        print(f"  remision (Art.67) arts    : {sorted(_REMISION_CURADA.keys(), key=lambda s:int(s))}")
+        print(f"  remision Art.21 fracs     : {_REMISION_CURADA['21']['fracciones']}  (NO incluye V = correcto)")
+        print(f"  anclas Art.67 verificadas : {len(_ANCLAS_ART67)} OK")
+    else:
+        print(f"  remision_enumeracion      : {{}} (curar a mano para esta ciudad)")
     print(f"  excepciones Art.68        : {excepciones68}")
-    print(f"  anclas Art.67 verificadas : {len(_ANCLAS_ART67)} OK")
 
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser(description="Deriva mapa_reglamento.json por ciudad ($0, deterministico).")
+    ap.add_argument("--ciudad", default="", help="Ciudad (default: CDMX). Ej: GUADALAJARA")
+    ap.add_argument("--fuente", default=None,
+                    help="Ruta al .txt normalizado fuente (default: CDMX legacy o 07-index/<CIUDAD>/fuente_norm.txt).")
+    args = ap.parse_args()
+    main(ciudad=args.ciudad, fuente_cli=args.fuente)

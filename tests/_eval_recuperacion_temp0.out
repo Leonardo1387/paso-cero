@@ -1,0 +1,39 @@
+Motor (ESTRATEGIA_RAG) : router
+Casos a probar         : 32
+Archivo de casos       : /home/leoncio13_/code/paso-cero/tests/eval_gold.jsonl
+   1. lic_foraneas           PASS
+   2. sin_licencia           PASS
+   3. placas_foraneas        PASS
+   4. corralon_generico      PASS
+   5. celular_manejando      PASS
+   6. exceso_velocidad       PASS
+   7. alcoholimetro          PASS
+   8. estacionado_corralon   PASS
+   9. sin_tarjeta            PASS
+  10. sin_poliza             PASS
+  11. sin_placas             PASS
+  12. menor_manejando        PASS
+  13. moto_carga             PASS
+  14. taxista_licencia       PASS
+  15. camion_carga_horario   PASS
+  16. carga_estacionado      PASS
+  17. doble_fila             PASS
+  18. cajon_discapacidad     PASS
+  19. rampa_cochera          PASS
+  20. vehiculo_abandonado    PASS
+  21. grua_pago              PASS
+  22. torreta_falsa          PASS
+  23. placas_no_coinciden    PASS
+  24. licencia_cancelada     PASS
+  25. pago_multa             PASS
+  26. descuento_multa        PASS
+  27. semaforo_rojo          PASS
+  28. no_cedi_peaton         PASS
+  29. ciclista_preferencia   PASS
+  30. vuelta_prohibida       PASS
+  31. carril_confinado       PASS
+  32. contramano             PASS
+
+RESULTADO: 32/32 PASS  |  0 FAIL
+
+Reporte completo -> /home/leoncio13_/code/paso-cero/tests/_eval_report.txt

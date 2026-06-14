@@ -1,0 +1,41 @@
+Casos de GENERACION a probar: 35 (path real router -> Sonnet -> capa A)
+
+   1. q1_moto150_placas_morelos PASS  correc_det=False
+   2. q2_grua_abuela_70        PASS  correc_det=False
+   3. q3_camion_fotomulta_120  PASS  correc_det=True
+   4. q4_choque_sin_seguro     PASS  correc_det=False
+   5. q5_menor_vemepe          PASS  correc_det=True
+   6. sin_lic_placas_for       PASS  correc_det=True
+   7. sin_licencia_sola        PASS  correc_det=False
+   8. alc1_positivo_arresto    PASS  correc_det=False
+   9. alc2_copas_solo_multa    PASS  correc_det=False
+  10. alc_neg_defensa          PASS  correc_det=False
+  11. acc1_lesionado_mp        PASS  correc_det=True
+  12. acc2_muerte_mp           PASS  correc_det=False
+  13. doble_alcohol_lesionados PASS  correc_det=False
+  14. acc_solo_danos_defensa   PASS  correc_det=False
+  15. lic_vencida_multa        PASS  correc_det=False
+  16. menor_carro_permiso      PASS  correc_det=False
+  17. sin_lic_no_arresto       PASS  correc_det=False
+  18. seguro_particular_multa  PASS  correc_det=False
+  19. sin_tarjeta_multa        FAIL
+  20. atropello_sin_lesion_juez PASS  correc_det=False
+  21. vel_bajo_limite_defensa  PASS  correc_det=False
+  22. vel_lateral_no_excede    PASS  correc_det=False
+  23. vel_fotomulta_particular_puntos PASS  correc_det=False
+  24. moto_central_no_corralon PASS  correc_det=False
+  25. no_inventa_tarifa_corralon PASS  correc_det=False
+  26. no_inventa_art_inexistente PASS  correc_det=False
+  27. real_ciclovia_coche      PASS  correc_det=True
+  28. real_pipa_alcohol        PASS  correc_det=True
+  29. real_hijo16_motito       PASS  correc_det=False
+  30. real_choque_arbol_huida  PASS  correc_det=False
+  31. real_revision_rutina     PASS  correc_det=False
+  32. real_no_lic_placas_120   PASS  correc_det=True
+  33. real_ambulancia_confinado PASS  correc_det=True
+  34. real_ciclista_victima    PASS  correc_det=False
+  35. real_menor_moto_corralon PASS  correc_det=True
+
+RESULTADO GENERACION: 34/35 PASS  |  1 FAIL
+FALLIDOS: sin_tarjeta_multa
+Reporte -> /home/leoncio13_/code/paso-cero/tests/_eval_generacion_report.txt

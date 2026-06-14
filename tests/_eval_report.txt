@@ -87,7 +87,7 @@ Los conf=media/baja: confirma TU (eres el experto) que el 'must' sea correcto.
     query   : soy taxista y no traigo la licencia correspondiente
     must    : ['44']   faltan: []
     should  : [] faltan: []
-    arts recuperados (7): ['22', '44', '45', '46', '51', '52', '67']
+    arts recuperados (8): ['3', '22', '44', '51', '52', '59', '60', '67']
 
 [camion_carga_horario] PASS (alta)
     query   : iba en mi camion de carga en un horario no permitido
@@ -147,7 +147,7 @@ Los conf=media/baja: confirma TU (eres el experto) que el 'must' sea correcto.
     query   : maneje con mi licencia cancelada y me pararon
     must    : ['66']   faltan: []
     should  : ['67'] faltan: ['67']
-    arts recuperados (6): ['4', '11', '30', '44', '59', '66']
+    arts recuperados (5): ['4', '11', '30', '44', '66']
 
 [pago_multa] PASS (alta)
     query   : donde y como puedo pagar mi multa de transito

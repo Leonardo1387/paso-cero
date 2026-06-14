@@ -1488,8 +1488,15 @@ def _patch_registros_en_memoria(registros: list) -> list:
     return resultado
 
 
-def cargar_indice():
-    """Carga el indice FAISS y metadatos desde disco."""
+def cargar_indice(ciudad: str = ""):
+    """Carga el indice FAISS y metadatos desde disco para una ciudad.
+
+    ciudad="" / "cdmx" / "CDMX" -> layout legacy 07-index/embeddings/ (identico a antes,
+    100% retrocompatible). Otra ciudad -> 07-index/<CIUDAD>/ con su PROPIO faiss_index.bin,
+    metadata.json e index_info.json. Asi cada reglamento vive en un FAISS fisicamente
+    separado: imposible que se crucen aunque hubiera un bug en el filtro en memoria.
+    Fuente de verdad de la ruta: router.ciudades.paths_ciudad(ciudad)["index_dir"].
+    """
     try:
         import faiss
         from sentence_transformers import SentenceTransformer
@@ -1497,16 +1504,25 @@ def cargar_indice():
         print("[ERROR] Faltan dependencias. Ejecuta:")
         print(" pip install sentence-transformers faiss-cpu")
         sys.exit(1)
-    for ruta in [FAISS_BIN, META_JSON, INFO_JSON]:
+    # Resolver el directorio del indice por ciudad (CDMX -> legacy embeddings/)
+    try:
+        from router import ciudades as _ci
+        _idx_dir = Path(str(_ci.paths_ciudad(ciudad)["index_dir"]))
+    except Exception:
+        _idx_dir = INDEX_DIR  # fallback al layout legacy si el resolver fallara
+    _faiss = _idx_dir / "faiss_index.bin"
+    _meta  = _idx_dir / "metadata.json"
+    _info  = _idx_dir / "index_info.json"
+    for ruta in [_faiss, _meta, _info]:
         if not ruta.exists():
             print(f"[ERROR] Archivo no encontrado: {ruta}")
             print(" Ejecuta primero: python pipeline.py --fase 7 --ciudad TU_CIUDAD")
             sys.exit(1)
-    with open(INFO_JSON, "r", encoding="utf-8") as f:
+    with open(_info, "r", encoding="utf-8") as f:
         info = json.load(f)
-    with open(META_JSON, "r", encoding="utf-8") as f:
+    with open(_meta, "r", encoding="utf-8") as f:
         registros = json.load(f)
-    index = faiss.read_index(str(FAISS_BIN))
+    index = faiss.read_index(str(_faiss))
     registros = _patch_registros_en_memoria(registros)
     return index, registros, info
 
@@ -1877,7 +1893,7 @@ def buscar(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", text
     if _registros_precargados is not None:
         index, registros, info = _registros_precargados
     else:
-        index, registros, info = cargar_indice()
+        index, registros, info = cargar_indice(filtro_ciudad)
         
     modelo_nombre = info.get("modelo_embedding", EMBEDDING_MODEL)
 
@@ -2608,7 +2624,7 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     if verbose and query_juridica_loop != query:
         print(f"  [LOOP] Query juridica para reranker: \"{query_juridica_loop[:80]}\"")
 
-    _index, registros, _info = cargar_indice()
+    _index, registros, _info = cargar_indice(filtro_ciudad)
     _indice_precargado = (_index, registros, _info)
 
     # OPCION 1 — Sub-queries paralelas por categoria (solo primera iteracion).
@@ -3414,7 +3430,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         _registros_meta = meta_loop.get("_registros") if meta_loop else None  # None ok
         # Necesitamos los registros — los recuperamos del indice cargado en cache
         try:
-            _, _regs_sc, _ = cargar_indice()
+            _, _regs_sc, _ = cargar_indice(_ciudad)
         except Exception:
             _regs_sc = []
         _fut_sc = _API_POOL.submit(

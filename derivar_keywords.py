@@ -31,6 +31,13 @@ from pathlib import Path
 BASE_DIR = Path(__file__).parent
 INDEX_DIR = BASE_DIR / "07-index" / "embeddings"
 
+# Fuente de verdad de rutas por-ciudad (la MISMA que usan search.py, retriever_router
+# y los verificadores). Evita la convencion divergente 07-index/<ciudad>/embeddings/.
+try:                       # ejecutado desde la raiz: python derivar_keywords.py
+    from router import ciudades as _ciudades
+except ImportError:        # fallback defensivo si cambia el sys.path
+    _ciudades = None  # type: ignore
+
 # Parametros de derivacion (ajustables, conservadores para minimizar ruido)
 MIN_LEN = 5          # longitud minima del termino
 MIN_TF = 2           # frecuencia minima dentro del articulo (descarta OCR garbage de 1 sola aparicion)
@@ -64,10 +71,18 @@ def _norm(s: str) -> str:
 
 
 def _resolver_index_dir(ciudad: str) -> Path:
-    """Replica la convencion multi-ciudad: CDMX usa 07-index/embeddings/."""
+    """Resuelve el directorio de indice via router.ciudades.paths_ciudad — la UNICA
+    fuente de verdad de rutas del sistema. Para CDMX devuelve 07-index/embeddings/
+    (identico al comportamiento previo); para otra ciudad devuelve 07-index/<CIUDAD>/
+    PLANO (donde el resto del sistema lee/escribe), NO el 07-index/<ciudad>/embeddings/
+    anidado que usaba la convencion divergente anterior.
+    """
+    if _ciudades is not None:
+        return Path(str(_ciudades.paths_ciudad(ciudad)["index_dir"]))
+    # Fallback solo si el import fallo: conserva el comportamiento legacy CDMX.
     if not ciudad or ciudad.upper() in ("CDMX", "CIUDAD DE MEXICO", "DEFAULT"):
         return INDEX_DIR
-    cand = BASE_DIR / "07-index" / ciudad / "embeddings"
+    cand = BASE_DIR / "07-index" / ciudad
     return cand if cand.exists() else INDEX_DIR
 
 

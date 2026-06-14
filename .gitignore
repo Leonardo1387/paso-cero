@@ -38,3 +38,6 @@ Thumbs.db
 _diag_*.py
 _diag_*.json
 router/_ultimo_run_*.txt
+
+# === Cuarentena de limpieza (reversible; borrar manualmente cuando se confirme) ===
+_cuarentena_limpieza/

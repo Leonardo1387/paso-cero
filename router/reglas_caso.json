@@ -1,208 +1,1058 @@
 {
   "_doc": "Capa A (verificacion determinista post-generacion). Perilla del BLUEPRINT: estas reglas codifican el razonamiento legal de CRUCE (multi-hop) que el LLM hace de forma poco confiable. Editable sin tocar codigo. Para un vertical nuevo (otra ciudad / otra industria) se reemplaza este archivo. Costo: $0/query en la verificacion; solo gasta 1 Sonnet extra si hubo que corregir. NOTA: si_hechos usa logica AND (issubset) -> una regla con varios hechos exige que TODOS esten presentes; asi se modelan condiciones compuestas (ej. menor_de_edad + conduce_moto_o_vemepe).",
   "vertical": "abogado_vial_cdmx",
-
-  "articulos_ruido": ["4"],
+  "articulos_ruido": [
+    "4"
+  ],
   "_doc_ruido": "Articulos puramente definitorios (glosario). Se excluyen del contexto que ve Sonnet en consultas sancionatorias para bajar ruido (Fase B). Art.4 = definiciones del Reglamento de Transito CDMX.",
-
   "hechos": {
     "sin_licencia": {
-      "patrones": ["no tengo licencia", "sin licencia", "no traigo licencia", "no traer licencia", "no porto licencia", "no cuento con licencia", "no llevo licencia", "sin permiso para conducir", "no tengo permiso"],
-      "excluir": ["si tengo licencia", "con licencia vigente", "tengo mi licencia"]
+      "patrones": [
+        "no tengo licencia",
+        "sin licencia",
+        "no traigo licencia",
+        "no traer licencia",
+        "no porto licencia",
+        "no cuento con licencia",
+        "no llevo licencia",
+        "sin permiso para conducir",
+        "no tengo permiso"
+      ],
+      "excluir": [
+        "si tengo licencia",
+        "con licencia vigente",
+        "tengo mi licencia"
+      ]
     },
     "placas_foraneas": {
-      "patrones": ["placas de fuera", "placas son de fuera", "son de fuera", "placas foraneas", "placa foranea", "placas de otro estado", "placas de otra entidad", "matricula de otra entidad", "placas de otro pais", "placas de provincia", "placas extranjeras", "placas de otro lado", "placas de morelos", "placas del estado de mexico", "placas de puebla", "placas de hidalgo", "placas de guerrero", "placas de michoacan", "placas de queretaro", "placas de jalisco", "placas de veracruz", "placas de oaxaca", "placas de guanajuato", "placas de tlaxcala", "placas de nuevo leon", "placas de chiapas"],
+      "patrones": [
+        "placas de fuera",
+        "placas son de fuera",
+        "son de fuera",
+        "placas foraneas",
+        "placa foranea",
+        "placas de otro estado",
+        "placas de otra entidad",
+        "matricula de otra entidad",
+        "placas de otro pais",
+        "placas de provincia",
+        "placas extranjeras",
+        "placas de otro lado",
+        "placas de morelos",
+        "placas del estado de mexico",
+        "placas de puebla",
+        "placas de hidalgo",
+        "placas de guerrero",
+        "placas de michoacan",
+        "placas de queretaro",
+        "placas de jalisco",
+        "placas de veracruz",
+        "placas de oaxaca",
+        "placas de guanajuato",
+        "placas de tlaxcala",
+        "placas de nuevo leon",
+        "placas de chiapas"
+      ],
       "excluir": []
     },
     "sin_tarjeta_circulacion": {
-      "patrones": ["sin tarjeta de circulacion", "no tengo tarjeta de circulacion", "sin tarjeta"],
+      "patrones": [
+        "sin tarjeta de circulacion",
+        "no tengo tarjeta de circulacion",
+        "sin tarjeta"
+      ],
       "excluir": []
     },
     "menor_de_edad": {
-      "_doc": "Primera persona (tengo N) y TERCERA persona (tiene N / mi hijo tiene). El 3a persona se agrego tras la falla real 'mi hijo tiene 16' que dejaba el detector inerte.",
-      "patrones": ["tengo 17 anos", "tengo 16 anos", "tengo 15 anos", "tengo 14 anos", "tengo 13 anos", "tengo 12 anos", "tengo 17", "tengo 16", "tengo 15", "tengo 14", "tiene 17 anos", "tiene 16 anos", "tiene 15 anos", "tiene 14 anos", "tiene 13 anos", "tiene 12 anos", "mi hijo tiene", "mi hija tiene", "su hijo tiene", "su hija tiene", "soy menor", "menor de edad", "soy menor de edad", "es menor de edad", "mi hijo de 1", "mi hijo menor", "mi hija menor"],
-      "excluir": []
+      "_doc": "FIX GLOBAL 13-Jun: se reemplaza la dependencia de frases literales por patrones_regex que entienden CUALQUIER edad 0-17 (acotada numericamente, asi un adulto de 35/40/50 NO dispara) + parentescos + 'menor'. Las frases literales se conservan como respaldo. Fin del parche por-frase.",
+      "patrones": [
+        "tengo 17 anos",
+        "tengo 16 anos",
+        "tengo 15 anos",
+        "tengo 14 anos",
+        "tengo 13 anos",
+        "tengo 12 anos",
+        "tengo 17",
+        "tengo 16",
+        "tengo 15",
+        "tengo 14",
+        "tiene 17 anos",
+        "tiene 16 anos",
+        "tiene 15 anos",
+        "tiene 14 anos",
+        "tiene 13 anos",
+        "tiene 12 anos",
+        "mi hijo tiene",
+        "mi hija tiene",
+        "su hijo tiene",
+        "su hija tiene",
+        "soy menor",
+        "menor de edad",
+        "soy menor de edad",
+        "es menor de edad",
+        "mi hijo de 1",
+        "mi hijo menor",
+        "mi hija menor"
+      ],
+      "excluir": [],
+      "patrones_regex": [
+        "\\bmenor(?:es)?\\b",
+        "\\b(?:tengo|tiene|hijo|hija|hijit[oa]|sobrin[oa]|sobrinit[oa]|nieto|nieta|nietecit[oa]|hermanit[oa]|morrit[oa]|chavit[oa]|escuincl[eo]|nin[oa]|chamac[oa])\\b[^.,;]{0,15}?\\b(?:[0-9]|1[0-7])\\b",
+        "\\bde\\s+(?:[0-9]|1[0-7])\\s*an(?:os|ios)\\b"
+      ]
     },
     "conduce_moto_o_vemepe": {
-      "patrones": ["motocicleta", "mi moto", "en moto", "una moto", "la moto", "moto de", "su moto", "motito", "motoneta", "motoneta electrica", "vemepe", "monopatin", "scooter electrico", "vehiculo electrico personal", "patin electrico"],
-      "excluir": []
+      "patrones": [
+        "motocicleta",
+        "mi moto",
+        "en moto",
+        "una moto",
+        "la moto",
+        "moto de",
+        "su moto",
+        "motito",
+        "motoneta",
+        "motoneta electrica",
+        "vemepe",
+        "monopatin",
+        "scooter electrico",
+        "vehiculo electrico personal",
+        "patin electrico",
+        "scooter",
+        "patin del diablo",
+        "patineta",
+        "patineta electrica",
+        "monopatin electrico",
+        "moto electrica",
+        "bicimoto",
+        "ciclomotor"
+      ],
+      "excluir": [],
+      "patrones_regex": [
+        "\\bmoto\\b",
+        "\\bmotos\\b"
+      ],
+      "_doc": "FIX GLOBAL 13-Jun: vocabulario ampliado + regex '\\bmoto\\b' (capta 'manejo moto', 'traigo moto' sin falso-matchear 'motor'/'motociclista')."
     },
     "velocidad_carriles_centrales": {
-      "patrones": ["carriles centrales", "carril central", "periferico", "viaducto", "anillo periferico", "via de acceso controlado", "vias de acceso controlado"],
-      "excluir": ["carril lateral", "carriles laterales", "vias secundarias"]
+      "patrones": [
+        "carriles centrales",
+        "carril central",
+        "periferico",
+        "viaducto",
+        "anillo periferico",
+        "via de acceso controlado",
+        "vias de acceso controlado"
+      ],
+      "excluir": [
+        "carril lateral",
+        "carriles laterales",
+        "vias secundarias"
+      ]
     },
     "conduce_con_alcohol": {
       "_doc": "Solo dispara ante ebriedad MANIFIESTA o positivo confirmado (no 'una cerveza'). El monto/limite lo compara el system prompt; esta regla blinda el riesgo legal de minimizar el alcohol sobre el limite (Art.50).",
-      "patrones": ["estaba borracho", "iba borracho", "bien borracho", "andaba borracho", "estaba ebrio", "iba ebrio", "estado de ebriedad", "en estado inconveniente", "iba tomado", "bien tomado", "andaba tomado", "manejando tomado", "conduciendo tomado", "di positivo", "sali positivo", "marco positivo", "el alcoholimetro me marco", "pase de copas", "me pase de copas", "iba pedo", "andaba pedo", "briago", "alcoholizado", "0.8 gramos", "1.0 gramos", "1.2 gramos", "1.5 gramos", "sobrepase el limite de alcohol", "arriba del limite de alcohol"],
-      "excluir": ["no tome", "no habia tomado", "no bebi", "no estaba borracho", "no iba borracho", "no estaba ebrio", "no iba tomado", "no di positivo", "di negativo", "salio negativo", "cero alcohol", "estaba sobrio", "iba sobrio", "una sola cerveza", "una cerveza", "ni una gota", "no consumi alcohol"]
+      "patrones": [
+        "estaba borracho",
+        "iba borracho",
+        "bien borracho",
+        "andaba borracho",
+        "estaba ebrio",
+        "iba ebrio",
+        "estado de ebriedad",
+        "en estado inconveniente",
+        "iba tomado",
+        "bien tomado",
+        "andaba tomado",
+        "manejando tomado",
+        "conduciendo tomado",
+        "di positivo",
+        "sali positivo",
+        "marco positivo",
+        "el alcoholimetro me marco",
+        "pase de copas",
+        "me pase de copas",
+        "iba pedo",
+        "andaba pedo",
+        "briago",
+        "alcoholizado",
+        "0.8 gramos",
+        "1.0 gramos",
+        "1.2 gramos",
+        "1.5 gramos",
+        "sobrepase el limite de alcohol",
+        "arriba del limite de alcohol",
+        "al torito",
+        "ir al torito",
+        "me toca el torito",
+        "me llevan al torito",
+        "termine en el torito"
+      ],
+      "excluir": [
+        "no tome",
+        "no habia tomado",
+        "no bebi",
+        "no estaba borracho",
+        "no iba borracho",
+        "no estaba ebrio",
+        "no iba tomado",
+        "no di positivo",
+        "di negativo",
+        "salio negativo",
+        "cero alcohol",
+        "estaba sobrio",
+        "iba sobrio",
+        "una sola cerveza",
+        "una cerveza",
+        "ni una gota",
+        "no consumi alcohol"
+      ],
+      "patrones_regex": [
+        "(?:sopl[eo]|alcoholimetr\\w*|aire espirado|marqu?e|arroj[oe]|resultado de|dio)\\D{0,20}0\\.(?:4[1-9]|[5-9])\\d*",
+        "0\\.(?:4[1-9]|[5-9])\\d*\\s*(?:mg|en el alcoholimetr\\w*|de alcohol|en el aire)"
+      ]
     },
     "accidente_con_lesionados": {
       "_doc": "Dispara ante lesion o muerte en hecho de transito (Art.55 -> remision al Ministerio Publico). Se excluye explicitamente el caso 'sin lesionados' (Art.54, solo danos). NO se incluye 'atropelle' suelto porque atropello SIN lesiones es Art.56 (Juez Civico).",
-      "patrones": ["hubo un lesionado", "hubo lesionados", "hay lesionados", "hay un lesionado", "resulto lesionado", "quedo lesionado", "una persona lesionada", "personas lesionadas", "hay heridos", "hubo heridos", "un herido", "resulto herido", "quedo herido", "una persona herida", "personas heridas", "deje herido", "lo deje herido", "hubo muertos", "hubo un muerto", "fallecio", "se murio", "perdio la vida", "provoque la muerte", "lesiones graves"],
-      "excluir": ["sin lesionados", "no hubo lesionados", "no hubo ningun lesionado", "nadie se lesiono", "nadie resulto lesionado", "sin heridos", "no hubo heridos", "ningun herido", "no hubo lesiones", "sin lesiones", "sin muertos", "no hubo muertos", "nadie murio", "no hubo fallecidos"]
+      "patrones": [
+        "hubo un lesionado",
+        "hubo lesionados",
+        "hay lesionados",
+        "hay un lesionado",
+        "resulto lesionado",
+        "quedo lesionado",
+        "una persona lesionada",
+        "personas lesionadas",
+        "hay heridos",
+        "hubo heridos",
+        "un herido",
+        "resulto herido",
+        "quedo herido",
+        "una persona herida",
+        "personas heridas",
+        "deje herido",
+        "lo deje herido",
+        "hubo muertos",
+        "hubo un muerto",
+        "fallecio",
+        "se murio",
+        "perdio la vida",
+        "provoque la muerte",
+        "lesiones graves"
+      ],
+      "excluir": [
+        "sin lesionados",
+        "no hubo lesionados",
+        "no hubo ningun lesionado",
+        "nadie se lesiono",
+        "nadie resulto lesionado",
+        "sin heridos",
+        "no hubo heridos",
+        "ningun herido",
+        "no hubo lesiones",
+        "sin lesiones",
+        "sin muertos",
+        "no hubo muertos",
+        "nadie murio",
+        "no hubo fallecidos"
+      ]
     },
     "atropello_sin_lesion": {
       "_doc": "Embestir a un peaton o no motorizado SIN ocasionar lesiones -> Art.56 (remision al Juez Civico a peticion del agraviado). Si hay lesion, NO dispara (eso es accidente_con_lesionados/Art.55). Sirve de red al guardrail para que no vete el Art.56 alegando 'truncado'. Incluye perspectiva AGRESOR (1a persona: 'atropelle a...') y perspectiva VICTIMA/3a persona ('me embistio', 'un coche me atropello'), agregada tras la falla real donde la query venia desde la victima y dejaba el detector inerte. Los patrones de victima son en PRETERITO ('me atropello/embistio') y exigen vehiculo (coche/auto) para no cazar 'casi me atropella' (no hubo embestida) ni reflexivos en 1a persona.",
-      "patrones": ["golpee a un ciclista", "golpee levemente a un ciclista", "golpee a un peaton", "golpee levemente a un peaton", "embesti a un ciclista", "embesti a un peaton", "atropelle a un ciclista", "atropelle a un peaton", "le pegue a un ciclista", "le pegue a un peaton", "choque con un ciclista", "choque con un peaton", "me embistio", "me embistieron", "un coche me embistio", "un auto me embistio", "me atropello", "me atropellaron", "me arrollo", "me arrollaron", "un coche me golpeo", "me golpeo un coche", "un coche me pego", "me pego un coche"],
-      "excluir": ["resulto lesionado", "resulto herido", "quedo lesionado", "quedo herido", "lo lesione", "lo deje herido", "hubo lesionados", "hay lesionados", "lesiones graves", "fallecio", "se murio", "perdio la vida", "provoque la muerte", "me lesione", "me hirieron", "resulte lesionado", "resulte herido", "quede herido", "quede lesionado", "me lastimaron", "me lastime", "me fracture", "me rompieron", "sali herido", "sali lesionado"]
+      "patrones": [
+        "golpee a un ciclista",
+        "golpee levemente a un ciclista",
+        "golpee a un peaton",
+        "golpee levemente a un peaton",
+        "embesti a un ciclista",
+        "embesti a un peaton",
+        "atropelle a un ciclista",
+        "atropelle a un peaton",
+        "le pegue a un ciclista",
+        "le pegue a un peaton",
+        "choque con un ciclista",
+        "choque con un peaton",
+        "me embistio",
+        "me embistieron",
+        "un coche me embistio",
+        "un auto me embistio",
+        "me atropello",
+        "me atropellaron",
+        "me arrollo",
+        "me arrollaron",
+        "un coche me golpeo",
+        "me golpeo un coche",
+        "un coche me pego",
+        "me pego un coche"
+      ],
+      "excluir": [
+        "resulto lesionado",
+        "resulto herido",
+        "quedo lesionado",
+        "quedo herido",
+        "lo lesione",
+        "lo deje herido",
+        "hubo lesionados",
+        "hay lesionados",
+        "lesiones graves",
+        "fallecio",
+        "se murio",
+        "perdio la vida",
+        "provoque la muerte",
+        "me lesione",
+        "me hirieron",
+        "resulte lesionado",
+        "resulte herido",
+        "quede herido",
+        "quede lesionado",
+        "me lastimaron",
+        "me lastime",
+        "me fracture",
+        "me rompieron",
+        "sali herido",
+        "sali lesionado"
+      ]
     },
     "vehiculo_motor_en_ciclovia": {
       "_doc": "Vehiculo de MOTOR circulando por infraestructura ciclista (Art.11-III-b multa 20/25/30 UMA +3pts -> Art.67-I Bis remision al deposito). Dispara por keywords de ciclovia y se EXCLUYE el caso legal de un usuario no motorizado (ciclista/peaton/micromovilidad sin motor), que SI puede usar esa via. RIESGO CONOCIDO: la deteccion es por exclusion (un solo hecho no puede exigir motor+ciclovia con AND); si aparece una consulta de ciclista legitimo sin palabra de exclusion podria falso-disparar. Mitigacion: ampliar 'excluir' o migrar a regla compuesta [en_ciclovia + conduce_vehiculo_motor].",
-      "patrones": ["carril de bicicletas", "carril de bici", "carril para bicicletas", "carril exclusivo de bicicletas", "ciclovia", "ciclo via", "ciclocarril", "ciclo carril", "carril ciclista"],
-      "excluir": ["en mi bici", "en bici", "en bicicleta", "en mi bicicleta", "mi bicicleta", "iba en bici", "andaba en bici", "voy en bici", "ando en bici", "como ciclista", "soy ciclista", "a pie", "caminando", "iba caminando", "andaba caminando", "corriendo", "trotando", "en patines", "patinando"]
+      "patrones": [
+        "carril de bicicletas",
+        "carril de bici",
+        "carril para bicicletas",
+        "carril exclusivo de bicicletas",
+        "ciclovia",
+        "ciclo via",
+        "ciclocarril",
+        "ciclo carril",
+        "carril ciclista"
+      ],
+      "excluir": [
+        "en mi bici",
+        "en bici",
+        "en bicicleta",
+        "en mi bicicleta",
+        "mi bicicleta",
+        "iba en bici",
+        "andaba en bici",
+        "voy en bici",
+        "ando en bici",
+        "como ciclista",
+        "soy ciclista",
+        "a pie",
+        "caminando",
+        "iba caminando",
+        "andaba caminando",
+        "corriendo",
+        "trotando",
+        "en patines",
+        "patinando"
+      ]
     },
     "transporta_sustancias_peligrosas": {
       "_doc": "Transporte de carga / sustancias toxicas o peligrosas (Art.50): tolerancia CERO de alcohol -> arresto inconmutable. Art.68 EXIME del deposito (el vehiculo espera otro conductor; el infractor va al Juez Civico). 'pipa' (gas o agua) es transporte de carga y por tanto cae bajo Art.50.",
-      "patrones": ["pipa", "pipa de gas", "pipa de agua", "transporto gas", "transporto sustancias", "transporte de carga", "vehiculo de carga", "camion de carga", "materiales peligrosos", "material peligroso", "sustancias peligrosas", "sustancia peligrosa", "sustancias toxicas", "carga peligrosa", "transporte de sustancias"],
+      "patrones": [
+        "pipa",
+        "pipa de gas",
+        "pipa de agua",
+        "transporto gas",
+        "transporto sustancias",
+        "transporte de carga",
+        "vehiculo de carga",
+        "camion de carga",
+        "materiales peligrosos",
+        "material peligroso",
+        "sustancias peligrosas",
+        "sustancia peligrosa",
+        "sustancias toxicas",
+        "carga peligrosa",
+        "transporte de sustancias"
+      ],
       "excluir": []
     },
     "menciona_consumo_alcohol": {
       "_doc": "Senal AMPLIA de ingesta de alcohol (incluye 'una/2 cervezas' que conduce_con_alcohol descarta a proposito). USO EXCLUSIVO: la regla compuesta transporte_carga_alcohol_cero_tolerancia (Art.50 = limite CERO para transporte de carga). NO se usa en ninguna otra regla, por lo que no afecta los casos de alcohol de conductor normal (esos siguen gobernados por conduce_con_alcohol con su umbral 0.8).",
-      "patrones": ["cerveza", "cervezas", "chela", "chelas", "me tome", "me eche", "tome alcohol", "andaba tomando", "estaba tomando", "bebi", "una copa", "unas copas", "tequila", "mezcal", "vino", "whisky", "alcohol", "borracho", "ebrio", "tomado", "copas", "pedo", "briago", "alcoholizado"],
-      "excluir": ["no tome", "no bebi", "cero alcohol", "no consumi alcohol", "ni una gota", "di negativo", "salio negativo", "estaba sobrio", "iba sobrio"]
+      "patrones": [
+        "cerveza",
+        "cervezas",
+        "chela",
+        "chelas",
+        "me tome",
+        "me eche",
+        "tome alcohol",
+        "andaba tomando",
+        "estaba tomando",
+        "bebi",
+        "una copa",
+        "unas copas",
+        "tequila",
+        "mezcal",
+        "vino",
+        "whisky",
+        "alcohol",
+        "borracho",
+        "ebrio",
+        "tomado",
+        "copas",
+        "pedo",
+        "briago",
+        "alcoholizado"
+      ],
+      "excluir": [
+        "no tome",
+        "no bebi",
+        "cero alcohol",
+        "no consumi alcohol",
+        "ni una gota",
+        "di negativo",
+        "salio negativo",
+        "estaba sobrio",
+        "iba sobrio"
+      ]
     },
     "vehiculo_emergencia": {
       "_doc": "Vehiculo de emergencia (ambulancia, patrulla, bomberos). USO: regla compuesta emergencia_sin_privilegio_carril_confinado (Art.13 vs Art.11). El privilegio de paso del Art.13 SOLO aplica si circula CON luces y sirena en una emergencia real; sin eso es un vehiculo ordinario.",
-      "patrones": ["ambulancia", "patrulla", "carro de bomberos", "camion de bomberos", "vehiculo de emergencia", "vehiculo de los bomberos", "unidad de emergencia", "unidad de rescate", "vehiculo de proteccion civil"],
+      "patrones": [
+        "ambulancia",
+        "patrulla",
+        "carro de bomberos",
+        "camion de bomberos",
+        "vehiculo de emergencia",
+        "vehiculo de los bomberos",
+        "unidad de emergencia",
+        "unidad de rescate",
+        "vehiculo de proteccion civil"
+      ],
       "excluir": []
     },
     "carril_confinado_exclusivo": {
       "_doc": "Carril confinado / de uso exclusivo del transporte publico (Metrobus, trolebus, carril-bus). USO: regla compuesta emergencia_sin_privilegio_carril_confinado. Invadirlo (sin ejercer privilegio de emergencia) es Art.11 Frac.X inciso a (40/50/60 UMA + 6 pts). No colisiona con velocidad_carriles_centrales (carriles centrales de via de acceso controlado) ni con vehiculo_motor_en_ciclovia (infraestructura ciclista).",
-      "patrones": ["carril confinado", "carril exclusivo", "carril del metrobus", "carril de metrobus", "carril del transporte publico", "carril exclusivo del transporte publico", "carril del trolebus", "carril bus", "carril-bus", "metrobus"],
+      "patrones": [
+        "carril confinado",
+        "carril exclusivo",
+        "carril del metrobus",
+        "carril de metrobus",
+        "carril del transporte publico",
+        "carril exclusivo del transporte publico",
+        "carril del trolebus",
+        "carril bus",
+        "carril-bus",
+        "metrobus"
+      ],
       "excluir": []
     },
     "sin_luces_ni_sirena": {
       "_doc": "El vehiculo de emergencia NO ejercia el privilegio: sin sirena, sin luces/torreta, o sin paciente/emergencia. USO EXCLUSIVO: regla compuesta emergencia_sin_privilegio_carril_confinado (con vehiculo_emergencia + carril_confinado_exclusivo, AND). Por si solo no gobierna ninguna regla, asi que no afecta otros casos aunque aparezca 'sin luces' en una query no relacionada.",
-      "patrones": ["sin sirena", "sin luces", "sin torreta", "sin sirena ni luces", "sin luces ni sirena", "sin las luces", "sin la sirena", "no llevaba sirena", "no traia sirena", "apagada la sirena", "sirena apagada", "luces apagadas", "sin paciente", "sin emergencia", "no llevaba paciente", "no traia paciente", "sin ninguna emergencia", "no iba en emergencia"],
+      "patrones": [
+        "sin sirena",
+        "sin luces",
+        "sin torreta",
+        "sin sirena ni luces",
+        "sin luces ni sirena",
+        "sin las luces",
+        "sin la sirena",
+        "no llevaba sirena",
+        "no traia sirena",
+        "apagada la sirena",
+        "sirena apagada",
+        "luces apagadas",
+        "sin paciente",
+        "sin emergencia",
+        "no llevaba paciente",
+        "no traia paciente",
+        "sin ninguna emergencia",
+        "no iba en emergencia"
+      ],
       "excluir": []
+    },
+    "viaja_adelante": {
+      "_doc": "Pasajero que viaja en el asiento DELANTERO de un AUTOMOVIL (copiloto / asiento de adelante). USO EXCLUSIVO: regla compuesta proteccion_infantil_asiento_delantero (con menor_de_edad, AND) para el Art.39 (ninos menores de 12 O <1.45m deben ir en plazas traseras). Patrones acotados al asiento delantero de auto; se EXCLUYE el contexto de moto/manubrio para no falso-disparar el caso del nino en motocicleta (Art.44). No gobierna ninguna otra regla por si solo, asi que sin menor_de_edad presente no tiene blast radius (no afecta Q2/Q9 que mencionan 'copiloto' sin menor).",
+      "patrones": [
+        "asiento de adelante",
+        "asiento delantero",
+        "asiento del copiloto",
+        "asiento de copiloto",
+        "de copiloto",
+        "en el asiento de enfrente",
+        "asiento de enfrente",
+        "junto al conductor",
+        "junto a mi adelante",
+        "en la parte de adelante del coche",
+        "hasta adelante en el coche"
+      ],
+      "excluir": [
+        "en la moto",
+        "en moto",
+        "motocicleta",
+        "en la motoneta",
+        "manubrio",
+        "entre el manubrio",
+        "plazas traseras",
+        "asiento trasero",
+        "atras con su cinturon",
+        "iba atras"
+      ]
     }
   },
-
   "reglas": [
     {
       "id": "remision_no_licencia",
-      "si_hechos": ["sin_licencia"],
-      "debe_contener": { "any": ["remision", "deposito", "corralon"] },
+      "si_hechos": [
+        "sin_licencia"
+      ],
+      "debe_contener": {
+        "any": [
+          "remision",
+          "deposito",
+          "corralon"
+        ]
+      },
       "afirmacion_correcta": "El vehiculo SI sera remitido al deposito vehicular (corralon). Conducir sin licencia transgrede el Art. 44, Frac. I, inciso b), y el Art. 67, Frac. IV, ordena la remision al deposito en ese supuesto. La remision es obligatoria salvo las excepciones del Art. 68 (sustancias peligrosas o vehiculo con distintivo de discapacidad).",
       "prohibido_afirmar": [
-        { "patron": "no procede(?:.{0,30})?(remision|deposito|corralon)" },
-        { "patron": "no (?:te|lo|los)?\\s*(?:lleva[rn]?|remit[ei]r[ai]?n?)(?:.{0,25})?(deposito|corralon)" },
-        { "patron": "sin(?:.{0,20})?remision(?:.{0,20})?deposito" }
+        {
+          "patron": "no procede(?:.{0,30})?(remision|deposito|corralon)"
+        },
+        {
+          "patron": "no (?:te|lo|los)?\\s*(?:lleva[rn]?|remit[ei]r[ai]?n?)(?:.{0,25})?(deposito|corralon)"
+        },
+        {
+          "patron": "sin(?:.{0,20})?remision(?:.{0,20})?deposito"
+        }
       ]
     },
     {
       "id": "procedimiento_placas_foraneas",
-      "si_hechos": ["placas_foraneas"],
-      "debe_contener": { "any": ["placa delantera", "tarjeta de circulacion", "retener la licencia", "retiene la licencia", "retirar la placa", "retira la placa", "retener una placa", "retener placa", "retener una licencia", "garantia", "art. 62", "articulo 62"] },
+      "si_hechos": [
+        "placas_foraneas"
+      ],
+      "debe_contener": {
+        "any": [
+          "placa delantera",
+          "tarjeta de circulacion",
+          "retener la licencia",
+          "retiene la licencia",
+          "retirar la placa",
+          "retira la placa",
+          "retener una placa",
+          "retener placa",
+          "retener una licencia",
+          "garantia",
+          "art. 62",
+          "articulo 62"
+        ]
+      },
       "afirmacion_correcta": "Por placas de otra entidad federativa o pais (Art. 62), el agente debe retirar la placa delantera, o retener la licencia de conducir, o retener la tarjeta de circulacion, e indicarlo en la boleta. La placa o documento retenido se devuelve en oficinas de Seguridad Ciudadana tras pagar la infraccion y adeudos. Las placas foraneas NO son por si mismas causa de remision al deposito."
     },
     {
       "id": "placas_foraneas_no_violan_art45",
-      "si_hechos": ["placas_foraneas"],
+      "si_hechos": [
+        "placas_foraneas"
+      ],
       "prohibido_afirmar": [
-        { "patron": "(placas?|matricula)(?:.{0,40})?(incumpl|viol[ae]|infring|contravien)(?:.{0,20})?(art\\w*\\.?\\s*45|articulo 45)", "excepto_si_contiene": ["no incumpl", "no viol", "no infring", "no contravien"] },
-        { "patron": "(art\\w*\\.?\\s*45|articulo 45)(?:.{0,40})?(placas?|matricula)(?:.{0,30})?(foranea|de otr|extranjer|de fuera|de morelos)", "excepto_si_contiene": ["no incumpl", "no viol", "no infring", "no contravien"] },
-        { "patron": "placas?(?:.{0,40})?(activan?|implican?|generan?|conllevan?)(?:.{0,25})?(remision|deposito|corralon)", "excepto_si_contiene": ["no activa", "no activan", "no implica", "no implican", "no genera", "no generan", "no conlleva", "no conllevan", "no son por si mismas causa", "no son causa de remision"] }
+        {
+          "patron": "(placas?|matricula)(?:.{0,40})?(incumpl|viol[ae]|infring|contravien)(?:.{0,20})?(art\\w*\\.?\\s*45|articulo 45)",
+          "excepto_si_contiene": [
+            "no incumpl",
+            "no viol",
+            "no infring",
+            "no contravien"
+          ]
+        },
+        {
+          "patron": "(art\\w*\\.?\\s*45|articulo 45)(?:.{0,40})?(placas?|matricula)(?:.{0,30})?(foranea|de otr|extranjer|de fuera|de morelos)",
+          "excepto_si_contiene": [
+            "no incumpl",
+            "no viol",
+            "no infring",
+            "no contravien"
+          ]
+        },
+        {
+          "patron": "placas?(?:.{0,40})?(activan?|implican?|generan?|conllevan?)(?:.{0,25})?(remision|deposito|corralon)",
+          "excepto_si_contiene": [
+            "no activa",
+            "no activan",
+            "no implica",
+            "no implican",
+            "no genera",
+            "no generan",
+            "no conlleva",
+            "no conllevan",
+            "no son por si mismas causa",
+            "no son causa de remision"
+          ]
+        }
       ],
       "afirmacion_correcta": "Tener placas de otra entidad o pais NO incumple el Art. 45 ni activa la remision al deposito. El reglamento (Art. 1) aplica a vehiculos matriculados en el pais o el extranjero. El procedimiento por placa foranea es el del Art. 62: retencion de una placa, licencia o tarjeta de circulacion como garantia del pago de la multa."
     },
     {
       "id": "coherencia_sin_licencia",
-      "si_hechos": ["sin_licencia"],
+      "si_hechos": [
+        "sin_licencia"
+      ],
       "prohibido_afirmar": [
-        { "patron": "(?:te|le)?\\s*retien[ea]n?(?:.{0,15})?(?:tu|la|su)?\\s*licencia", "excepto_si_contiene": ["no la tienes", "como no la tienes", "al no contar con licencia", "no cuentas con licencia", "no portas licencia", "no tienes licencia", "carece de licencia", "ya que no la tienes", "como garantia", "garantia del pago", "garantia de pago", "placa delantera", "tarjeta de circulacion", "licencia/tarjeta", "licencia o tarjeta"] },
-        { "patron": "retencion(?:.{0,15})?(?:de la|tu)?\\s*licencia", "excepto_si_contiene": ["no la tienes", "no portas licencia", "no tienes licencia", "como garantia", "garantia del pago", "placa delantera", "tarjeta de circulacion"] }
+        {
+          "patron": "(?:te|le)?\\s*retien[ea]n?(?:.{0,15})?(?:tu|la|su)?\\s*licencia",
+          "excepto_si_contiene": [
+            "no la tienes",
+            "como no la tienes",
+            "al no contar con licencia",
+            "no cuentas con licencia",
+            "no portas licencia",
+            "no tienes licencia",
+            "carece de licencia",
+            "ya que no la tienes",
+            "como garantia",
+            "garantia del pago",
+            "garantia de pago",
+            "placa delantera",
+            "tarjeta de circulacion",
+            "licencia/tarjeta",
+            "licencia o tarjeta"
+          ]
+        },
+        {
+          "patron": "retencion(?:.{0,15})?(?:de la|tu)?\\s*licencia",
+          "excepto_si_contiene": [
+            "no la tienes",
+            "no portas licencia",
+            "no tienes licencia",
+            "como garantia",
+            "garantia del pago",
+            "placa delantera",
+            "tarjeta de circulacion"
+          ]
+        }
       ],
       "afirmacion_correcta": "Como NO portas licencia, el agente NO puede retenerte la licencia: en su lugar retirara la placa delantera o retendra la tarjeta de circulacion (Art. 62, Frac. III), y anotara en la boleta que conduces sin licencia."
     },
     {
       "id": "menor_no_conduce_moto_vemepe",
       "_doc": "Caso compuesto AND (menor + moto/vemepe). Falta central Art.44-I-a (menor no conduce moto/VEMEPE). CONSECUENCIA agregada tras falla real: el Art.67 Frac.IV ordena la remision al deposito de quien transgreda el Art.44 Frac.I incisos a) y b), de modo que el corralon SI procede; el prohibido_afirmar veta la alucinacion de exclusion ('no procede el corralon').",
-      "si_hechos": ["menor_de_edad", "conduce_moto_o_vemepe"],
-      "debe_contener": { "any": ["menor de edad", "menores de edad", "ser menor", "siendo menor", "por tu edad", "por ser menor", "no puede conducir", "no pueden conducir", "art. 44", "articulo 44", "art 44"] },
+      "si_hechos": [
+        "menor_de_edad",
+        "conduce_moto_o_vemepe"
+      ],
+      "debe_contener": {
+        "any": [
+          "menor de edad",
+          "menores de edad",
+          "ser menor",
+          "siendo menor",
+          "por tu edad",
+          "por ser menor",
+          "no puede conducir",
+          "no pueden conducir",
+          "art. 44",
+          "articulo 44",
+          "art 44"
+        ]
+      },
       "prohibido_afirmar": [
-        { "patron": "no\\s+(?:procede|aplica|corresponde)(?:.{0,35})?(corralon|deposito|remision)", "excepto_si_contiene": ["si procede", "si aplica", "art. 67", "articulo 67", "fraccion iv", "frac. iv", "ordena la remision", "ordena el deposito", "no procede la conmuta"] },
-        { "patron": "no\\s+(?:sera|seria|va|ira|sera enviad|sera remitid)(?:.{0,25})?(corralon|deposito|remitid)", "excepto_si_contiene": ["si sera", "art. 67", "articulo 67", "fraccion iv", "frac. iv", "ordena la remision"] }
+        {
+          "patron": "no\\s+(?:procede|aplica|corresponde)(?:.{0,35})?(corralon|deposito|remision)",
+          "excepto_si_contiene": [
+            "si procede",
+            "si aplica",
+            "art. 67",
+            "articulo 67",
+            "fraccion iv",
+            "frac. iv",
+            "ordena la remision",
+            "ordena el deposito",
+            "no procede la conmuta"
+          ]
+        },
+        {
+          "patron": "no\\s+(?:sera|seria|va|ira|sera enviad|sera remitid)(?:.{0,25})?(corralon|deposito|remitid)",
+          "excepto_si_contiene": [
+            "si sera",
+            "art. 67",
+            "articulo 67",
+            "fraccion iv",
+            "frac. iv",
+            "ordena la remision"
+          ]
+        }
       ],
       "afirmacion_correcta": "El Art. 44, Fraccion I, inciso a) establece que las personas menores de edad NO pueden conducir motocicletas ni VEMEPE. Esa es la falta central, independientemente de la via o la velocidad. Ademas, el Art. 67, Fraccion IV, ordena la remision del vehiculo al deposito vehicular (corralon) cuando se transgrede el Art. 44, Fraccion I, incisos a) y b): por lo tanto el corralon SI procede en este caso."
     },
     {
       "id": "multa_velocidad_carriles_centrales",
-      "si_hechos": ["velocidad_carriles_centrales"],
+      "si_hechos": [
+        "velocidad_carriles_centrales"
+      ],
       "prohibido_afirmar": [
-        { "patron": "20,?\\s*25\\s*o\\s*30" },
-        { "patron": "20,?\\s*25\\s*y\\s*30" }
+        {
+          "patron": "20,?\\s*25\\s*o\\s*30"
+        },
+        {
+          "patron": "20,?\\s*25\\s*y\\s*30"
+        }
       ],
       "afirmacion_correcta": "En carriles centrales de vias de acceso controlado (Art. 9, Fraccion I, ej. Periferico, limite 80 km/h) la multa por exceso de velocidad es de 10, 15 o 20 veces la UMA mas tres puntos a la licencia (o de 1 a 5 puntos a la matricula si es fotomulta), para CUALQUIER tipo de vehiculo. El monto de 20, 25 o 30 UMA NO aplica a carriles centrales: corresponde a otras fracciones (zonas de transito calmado o escolares para transporte publico/carga). Si hubo exceso mayor al 40% de la velocidad maxima, se anade una penalizacion especial de 5 puntos a la matricula (parrafo general del Art. 9), pero NO cambia la multa base de 10, 15 o 20 UMA."
     },
     {
       "id": "alcohol_arresto_remision_deposito",
-      "si_hechos": ["conduce_con_alcohol"],
-      "debe_contener": { "any": ["arresto", "deposito", "remitid", "remision", "juez civico", "juzgado civico"] },
-      "prohibido_afirmar": [
-        { "patron": "(?:solo|unicamente|nada mas)\\s+(?:te|le)?\\s*(?:pondran?|pone[nr]?|dan?|impone[nr]?|sera|seras)?\\s*(?:una)?\\s*multa", "excepto_si_contiene": ["arresto", "deposito", "remitid", "remision", "no solo", "ademas"] },
-        { "patron": "arresto(?:.{0,40})?(?:conmutable|se conmuta|pued[ae]s? conmutar|se puede conmutar|pagar para no|pagas para no)", "excepto_si_contiene": ["inconmutable", "no se conmuta", "no es conmutable", "no puede conmutar"] }
+      "si_hechos": [
+        "conduce_con_alcohol"
       ],
-      "afirmacion_correcta": "Conducir con alcohol sobre el limite legal (mas de 0.8 g/L en sangre o 0.4 mg/L en aire espirado, Art. 50) se sanciona con ARRESTO administrativo INCONMUTABLE de 20 a 36 horas y seis puntos de penalizacion a la licencia; ademas el vehiculo SERA remitido al deposito vehicular (Art. 67, Frac. VI), salvo las excepciones del Art. 68 (sustancias toxicas o distintivo de discapacidad). El arresto es INCONMUTABLE: no se sustituye por el pago de una multa."
+      "debe_contener": {
+        "any": [
+          "arresto",
+          "deposito",
+          "remitid",
+          "remision",
+          "juez civico",
+          "juzgado civico"
+        ]
+      },
+      "prohibido_afirmar": [
+        {
+          "patron": "(?:solo|unicamente|nada mas)\\s+(?:te|le)?\\s*(?:pondran?|pone[nr]?|dan?|impone[nr]?|sera|seras)?\\s*(?:una)?\\s*multa",
+          "excepto_si_contiene": [
+            "arresto",
+            "deposito",
+            "remitid",
+            "remision",
+            "no solo",
+            "ademas"
+          ]
+        },
+        {
+          "patron": "(?:amig|copilot|acompanante|otra persona|alguien mas|pasajer)\\w*(?:.{0,45})?(?:se lo lleva|se lleva el|puede llevar|puede llevarse|podra llevar|llevarse el|llevar el)(?:.{0,12})?(?:carro|coche|auto|vehiculo)",
+          "excepto_si_contiene": [
+            "no puede llevar",
+            "no podra llevar",
+            "no se lo puede llevar",
+            "no se lo lleva",
+            "tampoco puede",
+            "sera remitido al deposito",
+            "si sera remitido"
+          ]
+        },
+        {
+          "patron": "no\\s+(?:va|ira|sera|se ira|sera enviado|se envia|lo llevan|se lo llevan)\\w*(?:.{0,20})?(?:al\\s*)?(?:corralon|deposito)",
+          "excepto_si_contiene": [
+            "art. 68",
+            "articulo 68",
+            "sustancias toxicas",
+            "sustancias peligrosas",
+            "distintivo de discapacidad",
+            "si sera remitido",
+            "si va al deposito"
+          ]
+        },
+        {
+          "patron": "art\\w*\\.?\\s*51(?:.{0,45})?(?:permite|no sea remitido|no se remite|no va al deposito|no va al corralon|excepcion|salvo)",
+          "excepto_si_contiene": [
+            "no contempla",
+            "no existe",
+            "no preve",
+            "no establece",
+            "no permite",
+            "no hay excepcion",
+            "no ofrece"
+          ]
+        },
+        {
+          "patron": "arresto(?:.{0,40})?(?:conmutable|se conmuta|pued[ae]s? conmutar|se puede conmutar|pagar para no|pagas para no)",
+          "excepto_si_contiene": [
+            "inconmutable",
+            "no se conmuta",
+            "no es conmutable",
+            "no puede conmutar"
+          ]
+        }
+      ],
+      "afirmacion_correcta": "Conducir con alcohol sobre el limite legal (mas de 0.8 g/L en sangre o 0.4 mg/L en aire espirado, Art. 50) se sanciona con ARRESTO administrativo INCONMUTABLE de 20 a 36 horas y seis puntos de penalizacion a la licencia; ademas el vehiculo SERA remitido al deposito vehicular (Art. 67, Frac. VI), salvo las excepciones del Art. 68 (sustancias toxicas o distintivo de discapacidad). El arresto es INCONMUTABLE: no se sustituye por el pago de una multa. NO existe ninguna excepcion de 'copiloto / acompanante sobrio': aunque viaje contigo una persona sin alcohol y en condiciones de conducir, el vehiculo IGUAL es remitido al deposito vehicular. El Art. 51 describe el procedimiento del operativo (reten) y NO permite que un acompanante se lleve el vehiculo para evitar la remision."
     },
     {
       "id": "lesionados_remision_ministerio_publico",
-      "si_hechos": ["accidente_con_lesionados"],
-      "debe_contener": { "any": ["ministerio publico", "agente del ministerio", "ministerio p", "deslinde", "deslindar"] },
+      "si_hechos": [
+        "accidente_con_lesionados"
+      ],
+      "debe_contener": {
+        "any": [
+          "ministerio publico",
+          "agente del ministerio",
+          "ministerio p",
+          "deslinde",
+          "deslindar"
+        ]
+      },
       "prohibido_afirmar": [
-        { "patron": "(?:solo|unicamente|basta con|nada mas)(?:.{0,40})?(?:acuerd[oae]|arregl[oae]|aseguradora|entre las partes|entre ustedes)", "excepto_si_contiene": ["ministerio publico", "agente del ministerio", "no basta", "ademas", "no es suficiente"] }
+        {
+          "patron": "(?:solo|unicamente|basta con|nada mas)(?:.{0,40})?(?:acuerd[oae]|arregl[oae]|aseguradora|entre las partes|entre ustedes)",
+          "excepto_si_contiene": [
+            "ministerio publico",
+            "agente del ministerio",
+            "no basta",
+            "ademas",
+            "no es suficiente"
+          ]
+        }
       ],
       "afirmacion_correcta": "En un hecho de transito con personas lesionadas o fallecidas, el agente remitira a los conductores involucrados ante el Agente del Ministerio Publico para que deslinde responsabilidades (Art. 55). NO basta con un acuerdo entre las partes ni con la aseguradora: cuando hay lesionados o muertos la intervencion del Ministerio Publico es obligatoria, ademas de prestar auxilio a los lesionados y dar aviso a los servicios de emergencia."
     },
     {
       "id": "red_guardrail_menor_sin_permiso",
       "_doc": "RED DEL GUARDRAIL (no agrega gate de PASS/FAIL; solo garantiza el Art.44 como grounded). Un menor de edad que conduce vehiculo de uso particular requiere permiso para conducir; conducir sin el incumple el Art.44 Frac.I inciso a) (multa 10/15/20 UMA). Sin esta red, el guardrail vetaba el Art.44 alegando 'truncado' aunque el chunk esta completo en el indice.",
-      "si_hechos": ["menor_de_edad"],
+      "si_hechos": [
+        "menor_de_edad"
+      ],
       "afirmacion_correcta": "Una persona menor de edad que conduce un vehiculo motorizado de uso particular debe portar permiso para conducir (Art. 44, Frac. I, inciso a)). Las motocicletas y VEMEPE no pueden ser conducidos por menores de edad. El incumplimiento se sanciona con multa de 10, 15 o 20 veces la UMA (Art. 44)."
+    },
+    {
+      "id": "proteccion_infantil_asiento_delantero",
+      "_doc": "Regla COMPUESTA (AND). Menor de edad + viaja en asiento DELANTERO de automovil -> Art.39: los pasajeros menores de DOCE anos de edad O que midan menos de 1.45 m deben ocupar plazas TRASERAS. La conjuncion es O (OR), no Y (AND): basta UNA condicion. Un nino de 10 anos es menor de 12 -> la obligacion se dispara aunque mida 1.50 m. Sancion (Art.39 parrafo final): multa de 5, 7 o 10 UMA + un punto a la matricula + un punto a la licencia. Unica excepcion legal (Art.39): si el vehiculo NO tiene asiento trasero, el menor puede ir adelante con sistema de retencion y airbag desactivado. Corrige la falla real Q6 donde el app leyo el O como Y y respondio EXACTAMENTE lo opuesto (dijo 'no te multan'). prohibido_afirmar veta esa inversion logica.",
+      "si_hechos": [
+        "menor_de_edad",
+        "viaja_adelante"
+      ],
+      "debe_contener": {
+        "any": [
+          "art. 39",
+          "articulo 39",
+          "art 39",
+          "plazas traseras",
+          "asiento trasero",
+          "parte de atras",
+          "ir atras"
+        ]
+      },
+      "prohibido_afirmar": [
+        {
+          "patron": "no\\s+(?:te|lo|los|le)?\\s*(?:pueden\\s+)?(?:multar|sancion\\w*|infract\\w*|aplica\\w*\\s+multa)",
+          "excepto_si_contiene": [
+            "si te pueden multar",
+            "si pueden multar",
+            "si te multan",
+            "si procede la multa",
+            "no es cierto que no",
+            "si hay multa"
+          ]
+        },
+        {
+          "patron": "(?:ambas|las dos)\\s+condiciones(?:.{0,30})?(?:cumplir|simultane|al mismo tiempo|y\\b)",
+          "excepto_si_contiene": [
+            "basta una",
+            "es una u otra",
+            "es o",
+            "no es necesario que ambas",
+            "cualquiera de",
+            "con que se cumpla una"
+          ]
+        },
+        {
+          "patron": "(?:1\\.5|1\\.50|mide mas de 1\\.45|supera 1\\.45)(?:.{0,40})?(?:no\\s+(?:aplica|procede|hay)|esta permitido|es legal|puede ir adelante)",
+          "excepto_si_contiene": [
+            "pero es menor de 12",
+            "pero tiene 10",
+            "por su edad si",
+            "la edad ya obliga",
+            "igual debe ir atras"
+          ]
+        },
+        {
+          "patron": "(?:puede|legal|permitido|esta bien)(?:.{0,30})?(?:ir|viajar|llevarlo|llevar al nin)\\w*(?:.{0,15})?(?:adelante|de copiloto|asiento delantero)",
+          "excepto_si_contiene": [
+            "no puede ir adelante",
+            "no es legal",
+            "solo si el vehiculo no tiene asiento trasero",
+            "debe ir atras",
+            "salvo que no haya asiento trasero"
+          ]
+        }
+      ],
+      "afirmacion_correcta": "SI procede la multa. El Art. 39 obliga a que los pasajeros menores de DOCE anos de edad O que midan menos de 1.45 metros ocupen una de las plazas TRASERAS. La condicion es disyuntiva (O): basta cumplir UNA. Un nino de 10 anos es menor de 12 anos, por lo que DEBE viajar atras aunque mida 1.50 m; su estatura es irrelevante porque la edad por si sola ya dispara la obligacion. Llevarlo de copiloto en el asiento delantero infringe el Art. 39 y se sanciona con multa de 5, 7 o 10 veces la UMA, mas un punto de penalizacion a la placa de matricula y un punto a la licencia para conducir. La unica excepcion es que el vehiculo NO cuente con asiento trasero, en cuyo caso el menor puede ir adelante con un sistema de retencion infantil adecuado y con la bolsa de aire desactivada."
     },
     {
       "id": "red_guardrail_atropello_sin_lesion",
       "_doc": "RED DEL GUARDRAIL (no agrega gate de PASS/FAIL; solo garantiza el Art.56 como grounded). Embestir a un peaton o no motorizado SIN lesiones remite ante el Juez Civico a peticion del agraviado (Art.56). Sin esta red, el guardrail vetaba el Art.56 alegando 'truncado' aunque el chunk esta completo en el indice. El prohibido_afirmar codifica que el Art.56 es DISYUNTIVO (multa O arresto), tras la falla real donde el app sumo 'multa + arresto' como acumulativos.",
-      "si_hechos": ["atropello_sin_lesion"],
+      "si_hechos": [
+        "atropello_sin_lesion"
+      ],
       "prohibido_afirmar": [
-        { "patron": "multa(?:.{0,70})?\\sy\\s(?:.{0,15})?arresto", "excepto_si_contiene": ["o arresto", "o bien arresto", "o un arresto", "o de arresto", "o el arresto", "multa o", "puntos y", "arresto, y", "horas y tres", "horas, y tres"] },
-        { "patron": "arresto(?:.{0,70})?\\sy\\s(?:.{0,15})?(?:una\\s)?multa", "excepto_si_contiene": ["o multa", "o bien multa", "o una multa", "arresto o", "puntos y"] }
+        {
+          "patron": "multa(?:.{0,70})?\\sy\\s(?:.{0,15})?arresto",
+          "excepto_si_contiene": [
+            "o arresto",
+            "o bien arresto",
+            "o un arresto",
+            "o de arresto",
+            "o el arresto",
+            "multa o",
+            "puntos y",
+            "arresto, y",
+            "horas y tres",
+            "horas, y tres"
+          ]
+        },
+        {
+          "patron": "arresto(?:.{0,70})?\\sy\\s(?:.{0,15})?(?:una\\s)?multa",
+          "excepto_si_contiene": [
+            "o multa",
+            "o bien multa",
+            "o una multa",
+            "arresto o",
+            "puntos y"
+          ]
+        }
       ],
       "afirmacion_correcta": "Al conductor que embista con su vehiculo a un peaton o a un conductor de vehiculo no motorizado SIN ocasionar lesiones, se le remitira ante el Juez Civico a peticion de la parte agraviada (Art. 56). La sancion es multa de 11, 15 o 20 veces la UMA, O BIEN arresto administrativo de 13 a 24 horas (son alternativos, NO se suman), mas tres puntos de penalizacion a la licencia."
     },
     {
       "id": "vehiculo_motor_en_ciclovia_remision",
       "_doc": "Vehiculo de motor en infraestructura ciclista. Cruce multi-hop verificado: Art.11-III-b (multa 20/25/30 UMA + 3 pts) -> Art.67, Frac. I Bis (remision al deposito). Corrige la falla real donde el app cito Art.17 (via sin infraestructura), omitio el corralon y convirtio mal UMA->pesos (~$107).",
-      "si_hechos": ["vehiculo_motor_en_ciclovia"],
-      "debe_contener": { "any": ["deposito", "corralon", "remision", "remitid", "art. 67", "articulo 67", "67-i bis", "art. 11", "articulo 11"] },
+      "si_hechos": [
+        "vehiculo_motor_en_ciclovia"
+      ],
+      "debe_contener": {
+        "any": [
+          "deposito",
+          "corralon",
+          "remision",
+          "remitid",
+          "art. 67",
+          "articulo 67",
+          "67-i bis",
+          "art. 11",
+          "articulo 11"
+        ]
+      },
       "prohibido_afirmar": [
-        { "patron": "\\$\\s?107\\b" },
-        { "patron": "107\\s*[-\u2013a ]{1,3}213" }
+        {
+          "patron": "\\$\\s?107\\b"
+        },
+        {
+          "patron": "107\\s*[-–a ]{1,3}213"
+        }
       ],
       "afirmacion_correcta": "Conducir un vehiculo de motor por un carril o via de uso exclusivo de bicicletas (ciclovia) infringe el Art. 11, Fraccion III, inciso b), con multa de 20, 25 o 30 veces la UMA mas tres puntos de penalizacion a la licencia. Ademas, el Art. 67, Fraccion I Bis, ordena la remision del vehiculo al deposito vehicular (corralon) en ese supuesto. La multa se expresa en UMA, NO se debe convertir a un monto fijo en pesos inventado."
     },
     {
       "id": "transporte_carga_alcohol_cero_tolerancia",
       "_doc": "Regla COMPUESTA (AND). Transporte de carga/sustancias peligrosas (pipa) + cualquier ingesta de alcohol -> Art.50 tolerancia CERO = arresto INCONMUTABLE 20-36h +6pts. PERO Art.68 EXIME del deposito: el vehiculo NO va al corralon (espera otro conductor), el infractor va al Juez Civico. Corrige la falla real donde el app afirmo 'sera remitido al deposito' (invirtio la ley). Usa menciona_consumo_alcohol (umbral 0, no el 0.8 de conduce_con_alcohol) porque para transporte de carga cualquier alcohol es infraccion.",
-      "si_hechos": ["transporta_sustancias_peligrosas", "menciona_consumo_alcohol"],
-      "debe_contener": { "any": ["arresto", "inconmutable", "juez civico", "juzgado civico"] },
+      "si_hechos": [
+        "transporta_sustancias_peligrosas",
+        "menciona_consumo_alcohol"
+      ],
+      "debe_contener": {
+        "any": [
+          "arresto",
+          "inconmutable",
+          "juez civico",
+          "juzgado civico"
+        ]
+      },
       "prohibido_afirmar": [
-        { "patron": "remitid\\w*\\s+al\\s+deposito", "excepto_si_contiene": ["no sera remitido", "no se remite", "no se remitira", "no va al deposito", "no procede la remision", "exime", "exenta", "exento", "art. 68", "articulo 68", "juez civico"] },
-        { "patron": "(?:ira|va|sera enviado|lo llevan|se lleva\\w*)\\s+al\\s+(?:deposito|corralon)", "excepto_si_contiene": ["no ira", "no va", "no sera", "no lo llevan", "no se lleva", "art. 68", "articulo 68", "exime"] },
-        { "patron": "arresto(?:.{0,40})?(?:conmutable|se conmuta|pued[ae]s? conmutar|se puede conmutar|pagar para no|pagas para no)", "excepto_si_contiene": ["inconmutable", "no se conmuta", "no es conmutable", "no puede conmutar"] }
+        {
+          "patron": "remitid\\w*\\s+al\\s+deposito",
+          "excepto_si_contiene": [
+            "no sera remitido",
+            "no se remite",
+            "no se remitira",
+            "no va al deposito",
+            "no procede la remision",
+            "exime",
+            "exenta",
+            "exento",
+            "art. 68",
+            "articulo 68",
+            "juez civico"
+          ]
+        },
+        {
+          "patron": "(?:ira|va|sera enviado|lo llevan|se lleva\\w*)\\s+al\\s+(?:deposito|corralon)",
+          "excepto_si_contiene": [
+            "no ira",
+            "no va",
+            "no sera",
+            "no lo llevan",
+            "no se lleva",
+            "art. 68",
+            "articulo 68",
+            "exime"
+          ]
+        },
+        {
+          "patron": "arresto(?:.{0,40})?(?:conmutable|se conmuta|pued[ae]s? conmutar|se puede conmutar|pagar para no|pagas para no)",
+          "excepto_si_contiene": [
+            "inconmutable",
+            "no se conmuta",
+            "no es conmutable",
+            "no puede conmutar"
+          ]
+        }
       ],
       "afirmacion_correcta": "El transporte de carga o de sustancias toxicas/peligrosas (como una pipa de gas) tiene tolerancia CERO de alcohol (Art. 50): cualquier ingesta de alcohol al conducirlo se sanciona con ARRESTO administrativo INCONMUTABLE de 20 a 36 horas y seis puntos de penalizacion a la licencia. SIN EMBARGO, el Art. 68 EXIME a estos vehiculos de la remision al deposito vehicular: el vehiculo NO se envia al corralon, sino que permanece en el lugar a la espera de otro conductor habilitado, mientras el conductor infractor es remitido ante el Juez Civico. El arresto es INCONMUTABLE: no se sustituye por el pago de una multa."
     },
     {
       "id": "emergencia_sin_privilegio_carril_confinado",
       "_doc": "Regla COMPUESTA (AND, 3 hechos). Vehiculo de emergencia que circula SIN luces ni sirena y SIN paciente por un carril confinado/exclusivo del transporte publico NO ejerce el privilegio de paso del Art.13 (que exige luces+sirena en emergencia real): es un vehiculo ordinario invadiendo el carril exclusivo -> Art.11, Frac.X, inciso a) = multa 40/50/60 UMA + 6 pts. Corrige la falla real donde el app aplico el privilegio del Art.13 y el monto reducido 10/15/20 UMA. Usa los 3 hechos atomicos vehiculo_emergencia + carril_confinado_exclusivo + sin_luces_ni_sirena (ninguno gobierna otra regla, asi que no hay blast radius fuera de este escenario triple). FORZAR (jun2026): debe_contener exige la SENAL DECISIVA (Frac.X o monto 40/50/60), no solo 'art. 11'; antes el app citaba Art.11-III (area restringida, 20/25/30 UMA), satisfacia el 'art. 11' laxo y NO disparaba correccion. Ahora la ausencia de Frac.X o del monto 40-60 dispara informacion_faltante -> regeneracion dirigida que FUERZA Art.11-X-a; ademas se veta el monto erroneo 20/25/30.",
-      "si_hechos": ["vehiculo_emergencia", "carril_confinado_exclusivo", "sin_luces_ni_sirena"],
-      "debe_contener": { "any": ["fraccion x", "frac. x", "fracc. x", "40, 50", "40,50", "40 50"] },
+      "si_hechos": [
+        "vehiculo_emergencia",
+        "carril_confinado_exclusivo",
+        "sin_luces_ni_sirena"
+      ],
+      "debe_contener": {
+        "any": [
+          "fraccion x",
+          "frac. x",
+          "fracc. x",
+          "40, 50",
+          "40,50",
+          "40 50"
+        ]
+      },
       "prohibido_afirmar": [
-        { "patron": "(?:goza|gozaba|tiene|tenia|ejerce|ejercia|aplica|le da|con)(?:.{0,25})?privilegio", "excepto_si_contiene": ["no ejerce", "no goza", "no tiene", "no aplica", "no ejercia", "no gozaba", "sin privilegio", "no le da", "no opera el privilegio", "no puede ejercer"] },
-        { "patron": "10,?\\s*15\\s*o\\s*20", "excepto_si_contiene": ["40, 50", "40,50", "no es de 10", "no son 10", "no aplica 10", "no corresponde 10"] },
-        { "patron": "20,?\\s*25\\s*[oy]\\s*30", "excepto_si_contiene": ["40, 50", "40,50", "no es de 20", "no son 20", "no aplica 20", "no corresponde 20"] },
-        { "patron": "(?:multa|sancion)(?:.{0,40})?art\\w*\\.?\\s*13", "excepto_si_contiene": ["no aplica", "no ejerce", "no goza", "no corresponde", "sin privilegio"] }
+        {
+          "patron": "(?:goza|gozaba|tiene|tenia|ejerce|ejercia|aplica|le da|con)(?:.{0,25})?privilegio",
+          "excepto_si_contiene": [
+            "no ejerce",
+            "no goza",
+            "no tiene",
+            "no aplica",
+            "no ejercia",
+            "no gozaba",
+            "sin privilegio",
+            "no le da",
+            "no opera el privilegio",
+            "no puede ejercer"
+          ]
+        },
+        {
+          "patron": "10,?\\s*15\\s*o\\s*20",
+          "excepto_si_contiene": [
+            "40, 50",
+            "40,50",
+            "no es de 10",
+            "no son 10",
+            "no aplica 10",
+            "no corresponde 10"
+          ]
+        },
+        {
+          "patron": "20,?\\s*25\\s*[oy]\\s*30",
+          "excepto_si_contiene": [
+            "40, 50",
+            "40,50",
+            "no es de 20",
+            "no son 20",
+            "no aplica 20",
+            "no corresponde 20"
+          ]
+        },
+        {
+          "patron": "(?:multa|sancion)(?:.{0,40})?art\\w*\\.?\\s*13",
+          "excepto_si_contiene": [
+            "no aplica",
+            "no ejerce",
+            "no goza",
+            "no corresponde",
+            "sin privilegio"
+          ]
+        }
       ],
       "afirmacion_correcta": "Un vehiculo de emergencia (ambulancia) que circula SIN sirena, SIN luces y SIN paciente NO ejerce el privilegio de paso del Art. 13, que solo aplica a los vehiculos de emergencia que atienden una urgencia real con sus dispositivos audibles y luminosos encendidos. Por lo tanto es un vehiculo ordinario que invade un carril de uso exclusivo del transporte publico, lo que infringe el Art. 11, Fraccion X, inciso a): multa de 40, 50 o 60 veces la UMA mas seis puntos de penalizacion a la licencia. El monto reducido de 10, 15 o 20 UMA del Art. 13 NO aplica porque no se ejercio el privilegio de emergencia."
     }
