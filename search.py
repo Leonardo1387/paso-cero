@@ -214,8 +214,17 @@ def _cargar_rag_config(index_dir: "Path") -> dict:
 _RAG_CONFIG: dict = _cargar_rag_config(INDEX_DIR)
 
 def recargar_rag_config(nuevo_index_dir: "Path") -> None:
-    """Recarga los mapas desde rag_config.json cuando cambia la ciudad.
-    Llama a esta funcion ANTES de cambiar INDEX_DIR en el codigo.
+    """[DEPRECADO — Q3] Shim de compatibilidad. NO usar en codigo nuevo.
+
+    El enfoque viejo era "recargar globales del modulo al cambiar de ciudad". En
+    produccion (FastAPI, requests concurrentes) eso es una CONDICION DE CARRERA:
+    una request de Ciudad B pisaria el estado de una request de Ciudad A en vuelo.
+    La arquitectura multi-ciudad lo SUPERSEDE: `ciudad` viaja como parametro
+    por-request y cada modulo guarda un registro POR CIUDAD (ver router/ciudades.py
+    + retriever_router._CIUDADES + verificador_*._*_POR_CIUDAD). Nadie llamaba a
+    esta funcion (era codigo muerto/aspiracional); se conserva como no-op tolerante
+    para no romper imports historicos. Recarga rag_config de la ciudad por defecto
+    por cortesia, sin tocar estado compartido critico.
     """
     global _RAG_CONFIG, _CATEGORIA_ARTICULOS, _CATEGORIA_KEYWORDS, _ARTS_PRIORITARIOS
     cfg = _cargar_rag_config(nuevo_index_dir)
@@ -2957,10 +2966,10 @@ _PAT_SANCION_UMA = re.compile(
 #      legal multi-hop), que el corte por posicion perdia.
 # Funciona para AMBOS paths (router e hibrido): solo usa articulo + texto.
 # ---------------------------------------------------------------------------
-def _seleccionar_chunks_para_generador(chunks: list) -> list:
+def _seleccionar_chunks_para_generador(chunks: list, ciudad: str = "") -> list:
     try:
         from router import verificador_caso as _vc
-        noise = set(_vc.articulos_ruido())
+        noise = set(_vc.articulos_ruido(ciudad))
     except Exception:
         noise = set()
 
@@ -3207,7 +3216,10 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
     # Fase B — seleccion de contexto: breadth por articulo + fracciones decisivas
     # (cross-ref de remision/deposito). Reemplaza el corte ciego chunks[:8] que
     # decapitaba la fraccion que ordena la remision (Art.67 Frac.IV en pos 36).
-    chunks_seguros = _seleccionar_chunks_para_generador(chunks)
+    # MULTI-CIUDAD: la ciudad viaja en meta_loop["ciudad"] (la pone el router).
+    # Sin ella -> ciudad por defecto (CDMX); 100% retrocompatible.
+    _ciudad = (meta_loop or {}).get("ciudad", "") if meta_loop else ""
+    chunks_seguros = _seleccionar_chunks_para_generador(chunks, _ciudad)
     if not chunks_seguros:
         chunks_seguros = chunks[:MAX_CHUNKS_LLM]
 
@@ -3291,12 +3303,12 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         _vg = None
         try:
             from router import verificador_caso as _vc
-            _ver = _vc.verificar_respuesta(query, respuesta_texto)
+            _ver = _vc.verificar_respuesta(query, respuesta_texto, _ciudad)
         except Exception:
             _ver = {"ok": True, "correcciones": [], "violaciones": []}
         try:
             from router import verificador_grounding as _vg
-            _verg = _vg.verificar_grounding(query, respuesta_texto)
+            _verg = _vg.verificar_grounding(query, respuesta_texto, _ciudad)
         except Exception:
             _verg = {"ok": True, "correcciones": [], "violaciones": []}
 
@@ -3318,9 +3330,9 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
                 _ok_a = True
                 _ok_g = True
                 if _vc is not None:
-                    _ok_a = _vc.verificar_respuesta(query, _texto2).get("ok", True)
+                    _ok_a = _vc.verificar_respuesta(query, _texto2, _ciudad).get("ok", True)
                 if _vg is not None:
-                    _ok_g = _vg.verificar_grounding(query, _texto2).get("ok", True)
+                    _ok_g = _vg.verificar_grounding(query, _texto2, _ciudad).get("ok", True)
                 if _ok_a and _ok_g:
                     respuesta_texto = _texto2
                     _correccion_aplicada = True
@@ -3339,7 +3351,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         #     el articulo del cruce multi-hop (ej. Art.44 'menor conduce VEMEPE').
         if _vc is not None:
             try:
-                _arts_garantizados |= _vc.articulos_garantizados_por_hechos(query)
+                _arts_garantizados |= _vc.articulos_garantizados_por_hechos(query, _ciudad)
             except Exception:
                 pass
         # (2) Articulos de las correcciones efectivamente aplicadas.
