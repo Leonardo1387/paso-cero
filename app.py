@@ -83,7 +83,8 @@ def _recuperar(search_mod, query, top_k, ciudad, api_key):
             if str(BASE_DIR) not in sys.path:
                 sys.path.insert(0, str(BASE_DIR))
             from router import retriever_router
-            chunks, meta = retriever_router.buscar_con_router(query, api_key=api_key)
+            chunks, meta = retriever_router.buscar_con_router(
+                query, api_key=api_key, ciudad=ciudad)
             if chunks:
                 return chunks, meta
             # router sin resultados -> caer a hibrido como red de seguridad
@@ -277,29 +278,42 @@ def _limpiar_intermedios():
 
 
 def listar_ciudades() -> list:
-    """Lee las ciudades disponibles del metadata.json del indice activo.
-    Prioridad: faiss_v3 > faiss_v2 > embeddings/ (legado).
+    """Lista las ciudades con corpus en disco (Modelo B: carpeta dedicada por
+    ciudad + CDMX en layout legacy).
+
+    Delega en la MISMA fuente de verdad que LEE el router/search
+    (router.ciudades.ciudades_disponibles), que escanea 07-index/<CIUDAD>/metadata.json
+    y agrega CDMX (07-index/embeddings/) si su corpus existe. Asi el selector de la UI
+    refleja exactamente lo que el cerebro puede consultar. Fallback defensivo al
+    escaneo legacy de embeddings/ si el modulo no estuviera disponible.
     """
-    for ruta_candidata in [
-        BASE_DIR / "07-index" / "faiss_v3" / "metadata.json",
-        BASE_DIR / "07-index" / "faiss_v2" / "metadata.json",
-        BASE_DIR / "07-index" / "embeddings" / "metadata.json",
-    ]:
-        if not ruta_candidata.exists():
-            continue
-        try:
-            with open(ruta_candidata, "r", encoding="utf-8") as f:
-                registros = json.load(f)
-            ciudades = sorted(set(
-                r.get("ciudad", "").strip().upper()
-                for r in registros
-                if r.get("ciudad", "").strip()
-            ))
-            if ciudades:
-                return ciudades
-        except Exception:
-            continue
-    return []
+    try:
+        if str(BASE_DIR) not in sys.path:
+            sys.path.insert(0, str(BASE_DIR))
+        from router import ciudades as _ciudades
+        return _ciudades.ciudades_disponibles()
+    except Exception:
+        # Fallback legacy: leer ciudades del campo 'ciudad' en embeddings/metadata.json
+        for ruta_candidata in [
+            BASE_DIR / "07-index" / "faiss_v3" / "metadata.json",
+            BASE_DIR / "07-index" / "faiss_v2" / "metadata.json",
+            BASE_DIR / "07-index" / "embeddings" / "metadata.json",
+        ]:
+            if not ruta_candidata.exists():
+                continue
+            try:
+                with open(ruta_candidata, "r", encoding="utf-8") as f:
+                    registros = json.load(f)
+                ciudades = sorted(set(
+                    r.get("ciudad", "").strip().upper()
+                    for r in registros
+                    if r.get("ciudad", "").strip()
+                ))
+                if ciudades:
+                    return ciudades
+            except Exception:
+                continue
+        return []
 
 
 # ---------------------------------------------------------------------------
@@ -584,14 +598,24 @@ with st.sidebar:
             key="selectbox_borrar",
         )
 
-        # Mostrar cuantos chunks tiene esa ciudad
-        meta_path = BASE_DIR / "07-index" / "embeddings" / "metadata.json"
-        if meta_path.exists():
-            with open(meta_path, "r", encoding="utf-8") as _f:
-                _registros = json.load(_f)
-            _n = sum(1 for r in _registros
-                     if r.get("ciudad","").strip().upper() == ciudad_a_borrar.upper())
-            st.caption(f"{_n} fragmentos vectorizados")
+        # Mostrar cuantos chunks tiene esa ciudad (Modelo B: su carpeta dedicada;
+        # CDMX legacy: filtrar por campo ciudad en embeddings/metadata.json)
+        try:
+            from router import ciudades as _ciudades
+            _meta_path = Path(str(_ciudades.paths_ciudad(ciudad_a_borrar)["metadata"]))
+            _es_dedicada = _meta_path.parent.resolve() != (
+                BASE_DIR / "07-index" / "embeddings").resolve()
+            if _meta_path.exists():
+                with open(_meta_path, "r", encoding="utf-8") as _f:
+                    _registros = json.load(_f)
+                if _es_dedicada:
+                    _n = len(_registros)
+                else:
+                    _n = sum(1 for r in _registros
+                             if r.get("ciudad", "").strip().upper() == ciudad_a_borrar.upper())
+                st.caption(f"{_n} fragmentos vectorizados")
+        except Exception:
+            pass
 
         # Confirmacion con checkbox para evitar borrados accidentales
         confirmar = st.checkbox(

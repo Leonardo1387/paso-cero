@@ -1648,8 +1648,16 @@ def fase_7_indexar(ciudad: str = "") -> Dict[str, Any]:
     ciudad_normalizada = ciudad.strip().upper() if ciudad else ""
     chunks_meta = indice_maestro["chunks"]
 
-    # Cargar metadatos existentes (otras ciudades ya indexadas)
-    meta_path = DIRS["index_out"] / "metadata.json"
+    # Modelo B (multi-ciudad): cada ciudad escribe en SU carpeta dedicada
+    # (07-index/<CIUDAD>/), resuelta por la MISMA fuente de verdad que LEE search.py
+    # y el router (router.ciudades.paths_ciudad). CDMX sin carpeta dedicada resuelve
+    # a 07-index/embeddings/ -> escritura byte-identica al comportamiento previo.
+    from router import ciudades as _ciudades
+    index_out = Path(str(_ciudades.paths_ciudad(ciudad)["index_dir"]))
+
+    # Cargar metadatos existentes (en Modelo B la carpeta es de UNA sola ciudad;
+    # el filtro por ciudad de abajo deja un rebuild limpio de esa misma ciudad)
+    meta_path = index_out / "metadata.json"
     registros_existentes = []
     if meta_path.exists():
         with open(meta_path, "r", encoding="utf-8") as f:
@@ -1756,9 +1764,9 @@ def fase_7_indexar(ciudad: str = "") -> Dict[str, Any]:
     log.info("Indice FAISS: %d vectores | IndexFlatIP | dim=%d", index.ntotal, EMBEDDING_DIM)
 
     # Persistir
-    DIRS["index_out"].mkdir(parents=True, exist_ok=True)
+    index_out.mkdir(parents=True, exist_ok=True)
 
-    faiss_path = DIRS["index_out"] / "faiss_index.bin"
+    faiss_path = index_out / "faiss_index.bin"
     faiss.write_index(index, str(faiss_path))
     log.info("Indice FAISS guardado: %s (%.1f KB)", faiss_path, faiss_path.stat().st_size / 1024)
 
@@ -1785,7 +1793,7 @@ def fase_7_indexar(ciudad: str = "") -> Dict[str, Any]:
         "metadata_json":     str(meta_path),
         "fecha_indexacion":  ts(),
     }
-    info_path = DIRS["index_out"] / "index_info.json"
+    info_path = index_out / "index_info.json"
     with open(info_path, "w", encoding="utf-8") as f:
         json.dump(info, f, ensure_ascii=False, indent=2)
 

@@ -4103,14 +4103,47 @@ def listar_ciudades() -> List[str]:
         return []
 
 def borrar_ciudad(ciudad: str) -> Dict:
-    """Elimina todos los chunks de una ciudad del indice y reconstruye."""
-    meta_path = BASE_DIR / "07-index" / "embeddings" / "metadata.json"
-    faiss_path = BASE_DIR / "07-index" / "embeddings" / "faiss_index.bin"
-    info_path = BASE_DIR / "07-index" / "embeddings" / "index_info.json"
+    """Elimina los chunks de una ciudad del indice.
+
+    Modelo B (carpeta dedicada 07-index/<CIUDAD>/): la carpeta pertenece a UNA
+    sola ciudad -> se elimina la carpeta entera (faiss+metadata+info+los JSON del
+    router de esa ciudad). CDMX (layout legacy embeddings/ compartido): se filtra
+    por campo 'ciudad' y se reconstruye el FAISS con los restantes (comportamiento
+    previo intacto, byte-identico).
+    """
+    from router import ciudades as _ciudades
+    ciudad_norm = _ciudades.normalizar(ciudad)
+    rutas = _ciudades.paths_ciudad(ciudad_norm)
+    index_dir = Path(str(rutas["index_dir"]))
+    meta_path = Path(str(rutas["metadata"]))
+    faiss_path = index_dir / "faiss_index.bin"
+    info_path = index_dir / "index_info.json"
+
+    legacy_embeddings = BASE_DIR / "07-index" / "embeddings"
+    es_dedicada = index_dir.resolve() != legacy_embeddings.resolve()
 
     if not meta_path.exists():
         return {"ok": False, "chunks_eliminados": 0, "mensaje": "No existe el indice."}
 
+    # Modelo B: carpeta dedicada -> toda la carpeta es de esta ciudad, se borra entera.
+    if es_dedicada:
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                n = len(json.load(f))
+        except Exception:
+            n = 0
+        import shutil
+        shutil.rmtree(index_dir, ignore_errors=True)
+        return {
+            "ok": True,
+            "chunks_eliminados": n,
+            "mensaje": (
+                f"Reglamento '{ciudad_norm}' eliminado ({n} chunks). "
+                f"Carpeta 07-index/{ciudad_norm}/ borrada."
+            ),
+        }
+
+    # CDMX (layout legacy compartido): filtrar por campo ciudad + reconstruir.
     try:
         with open(meta_path, "r", encoding="utf-8") as f:
             registros = json.load(f)
