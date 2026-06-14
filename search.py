@@ -1155,17 +1155,40 @@ def _vector_query(query: str):
     except Exception:
         return None
 
-def cache_buscar(query: str) -> Optional[Dict]:
-    """ Busca en el cache semantico. Retorna la entrada cacheada si la similitud coseno con alguna query previa supera CACHE_THRESHOLD, o None si miss. Costo: CERO — comparacion vectorial local, sin LLM. """
+def _norm_ciudad(ciudad: str) -> str:
+    """Clave canonica de ciudad para el cache. Delega en router.ciudades.normalizar
+    (unica fuente de verdad: "", None, "cdmx" -> "CDMX"). Fallback local si el
+    import fallara, para no romper el cache nunca."""
+    try:
+        from router import ciudades as _ci
+        return _ci.normalizar(ciudad)
+    except Exception:
+        c = (ciudad or "").strip().upper()
+        return c if (c and c != "CDMX") else "CDMX"
+
+def cache_buscar(query: str, ciudad: str = "") -> Optional[Dict]:
+    """ Busca en el cache semantico DENTRO de la ciudad indicada. Retorna la entrada
+    cacheada si la similitud coseno con alguna query previa DE LA MISMA CIUDAD supera
+    CACHE_THRESHOLD, o None si miss. Costo: CERO — comparacion vectorial local, sin LLM.
+
+    MULTI-CIUDAD (Paso 6): el cache es un registro de proceso compartido por todas las
+    requests. Sin filtro por ciudad, una pregunta de la Ciudad B podia recuperar la
+    respuesta cacheada de la Ciudad A por mera cercania semantica (misma contaminacion
+    cruzada que el BUG #1). Aqui se filtra por `ciudad` ANTES de comparar vectores.
+    `ciudad` omitida -> CDMX (100% retrocompatible con entradas y callers existentes)."""
     if not CACHE_HABILITADO or not _CACHE_SEMANTICO:
         return None
     try:
+        ciudad_norm = _norm_ciudad(ciudad)
         vec = _vector_query(query)
         if vec is None:
             return None
         mejor_sim = 0.0
         mejor_entrada = None
         for entrada in _CACHE_SEMANTICO:
+            # Aislamiento por ciudad: entradas viejas sin campo -> CDMX (retrocompat).
+            if _norm_ciudad(entrada.get("ciudad", "")) != ciudad_norm:
+                continue
             vec_cache = entrada.get("vector")
             if vec_cache is None:
                 continue
@@ -1180,8 +1203,8 @@ def cache_buscar(query: str) -> Optional[Dict]:
     except Exception:
         return None
 
-def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dict, mp3_path: Optional[str] = None) -> None:
-    """ Guarda una entrada en el cache semantico. Si el cache supera CACHE_MAX_ENTRADAS, elimina la mas antigua (FIFO). mp3_path: ruta al archivo MP3 generado por TTS (None si aun no se genero). """
+def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dict, mp3_path: Optional[str] = None, ciudad: str = "") -> None:
+    """ Guarda una entrada en el cache semantico. Si el cache supera CACHE_MAX_ENTRADAS, elimina la mas antigua (FIFO). mp3_path: ruta al archivo MP3 generado por TTS (None si aun no se genero). ciudad: clave de aislamiento multi-ciudad (Paso 6); omitida -> CDMX. """
     if not CACHE_HABILITADO:
         return
     try:
@@ -1190,6 +1213,7 @@ def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dic
             return
         entrada = {
             "query": query,
+            "ciudad": _norm_ciudad(ciudad),
             "vector": vec,
             "chunks": chunks,
             "meta": meta,

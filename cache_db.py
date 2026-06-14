@@ -62,8 +62,24 @@ def _normalizar(texto: str) -> str:
     return re.sub(r"\s+", " ", sin_acentos.lower().strip())
 
 
-def _entry_id(query_norm: str) -> str:
-    return hashlib.sha256(query_norm.encode()).hexdigest()[:20]
+def _norm_ciudad(ciudad: str) -> str:
+    """Clave canonica de ciudad. Delega en router.ciudades.normalizar (unica fuente
+    de verdad: "", None, "cdmx" -> "CDMX"). Fallback local si el import fallara."""
+    try:
+        from router import ciudades as _ci
+        return _ci.normalizar(ciudad)
+    except Exception:
+        c = (ciudad or "").strip().upper()
+        return c if (c and c != "CDMX") else "CDMX"
+
+
+def _entry_id(query_norm: str, ciudad: str = "") -> str:
+    """ID de cache. MULTI-CIUDAD (Paso 6): la ciudad entra en el hash. Sin esto,
+    la misma pregunta en dos ciudades produce el MISMO id y el INSERT OR REPLACE
+    (PRIMARY KEY) hace que una ciudad SOBREESCRIBA la respuesta de la otra en disco.
+    Clave = '<CIUDAD>|<query_norm>'. Ciudad omitida -> CDMX (retrocompatible)."""
+    clave = f"{_norm_ciudad(ciudad)}|{query_norm}"
+    return hashlib.sha256(clave.encode()).hexdigest()[:20]
 
 
 # ---------------------------------------------------------------------------
@@ -121,12 +137,13 @@ def guardar(
     Solo se llama en el path MISS, despues de pasar el blindaje.
     """
     import search as _s
-    # 1 — RAM (comportamiento existente intacto)
-    _s.cache_guardar(query, chunks, meta, respuesta, uso, mp3_path=mp3_path)
+    ciudad = _norm_ciudad(ciudad)
+    # 1 — RAM (comportamiento existente intacto + aislamiento por ciudad, Paso 6)
+    _s.cache_guardar(query, chunks, meta, respuesta, uso, mp3_path=mp3_path, ciudad=ciudad)
 
     # 2 — SQLite
     query_norm = _normalizar(query)
-    entry_id   = _entry_id(query_norm)
+    entry_id   = _entry_id(query_norm, ciudad)
     try:
         _conn.execute("""
             INSERT OR REPLACE INTO cache_entries
@@ -151,23 +168,26 @@ def guardar(
         print(f"[CACHE_DB] Error guardando: {e}")
 
 
-def actualizar_mp3(query: str, mp3_path: str) -> None:
+def actualizar_mp3(query: str, mp3_path: str, ciudad: str = "") -> None:
     """
     Actualiza mp3_path de una entrada existente (util cuando el audio
     se genera de forma diferida despues de guardar el texto).
+    ciudad: necesaria para apuntar al id correcto en multi-ciudad (Paso 6).
     """
+    ciudad = _norm_ciudad(ciudad)
     query_norm = _normalizar(query)
-    entry_id   = _entry_id(query_norm)
+    entry_id   = _entry_id(query_norm, ciudad)
     try:
         _conn.execute(
             "UPDATE cache_entries SET mp3_path=? WHERE id=?",
             (mp3_path, entry_id)
         )
         _conn.commit()
-        # Actualizar tambien en RAM si existe
+        # Actualizar tambien en RAM si existe (misma ciudad)
         import search as _s
         for entrada in _s._CACHE_SEMANTICO:
-            if _normalizar(entrada.get("query", "")) == query_norm:
+            if (_normalizar(entrada.get("query", "")) == query_norm
+                    and _norm_ciudad(entrada.get("ciudad", "")) == ciudad):
                 entrada["mp3_path"] = mp3_path
                 break
     except Exception as e:
@@ -204,14 +224,14 @@ def inicializar(ciudad: Optional[str] = None) -> int:
 
     try:
         query_sql = """
-            SELECT query_orig, respuesta, mp3_path, meta_json, uso_json, hits
+            SELECT ciudad, query_orig, respuesta, mp3_path, meta_json, uso_json, hits
             FROM cache_entries
             WHERE reg_version = ?
         """
         params: list = [REG_VERSION]
         if ciudad:
             query_sql += " AND ciudad = ?"
-            params.append(ciudad)
+            params.append(_norm_ciudad(ciudad))
         query_sql += " ORDER BY hits DESC, ts DESC LIMIT ?"
         params.append(_s.CACHE_MAX_ENTRADAS)
 
@@ -228,6 +248,7 @@ def inicializar(ciudad: Optional[str] = None) -> int:
                     row["respuesta"],
                     uso,
                     mp3_path=row["mp3_path"],
+                    ciudad=row["ciudad"],   # Paso 6: preserva aislamiento por ciudad en RAM
                 )
                 cargadas += 1
             except Exception as e:
