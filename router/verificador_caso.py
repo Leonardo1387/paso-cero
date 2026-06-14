@@ -57,14 +57,41 @@ def articulos_ruido() -> List[str]:
     return [str(a) for a in cargar_reglas().get("articulos_ruido", [])]
 
 
+def _match_regex_any(qn: str, patrones_regex: List[str]) -> bool:
+    """True si algun patron regex hace match en qn (ya normalizado: minuscula sin
+    acentos). Un patron invalido se ignora — nunca rompe el detector."""
+    for rx in patrones_regex:
+        try:
+            if re.search(rx, qn):
+                return True
+        except re.error:
+            continue
+    return False
+
+
 def detectar_hechos(query: str) -> Set[str]:
-    """Detecta los hechos del caso presentes en la query (deterministico)."""
+    """Detecta los hechos del caso presentes en la query (deterministico).
+
+    FIX GLOBAL (13-Jun): cada hecho en reglas_caso.json puede declarar, ademas de
+    las subcadenas literales, expresiones regulares — para capturar redacciones que
+    NO estan escritas a mano (cualquier edad 0-17, 'moto' suelta, etc.) y acabar con
+    el ciclo de 'parche por-frase'. Campos soportados por hecho:
+      - patrones        : subcadenas literales (match por 'in'; retrocompatible).
+      - patrones_regex  : regex (la red global). Se evaluan sobre qn normalizado,
+                          asi que deben escribirse sin acentos (p.ej. 'anos').
+      - excluir         : subcadenas que VETAN el match.
+      - excluir_regex   : regex que vetan el match.
+    """
     qn = _norm(query)
     hechos: Set[str] = set()
     for nombre, cfg in cargar_reglas().get("hechos", {}).items():
         patrones = cfg.get("patrones", [])
+        patrones_regex = cfg.get("patrones_regex", [])
         excluir = cfg.get("excluir", [])
-        if any(_norm(p) in qn for p in patrones) and not any(_norm(e) in qn for e in excluir):
+        excluir_regex = cfg.get("excluir_regex", [])
+        hit = any(_norm(p) in qn for p in patrones) or _match_regex_any(qn, patrones_regex)
+        vetado = any(_norm(e) in qn for e in excluir) or _match_regex_any(qn, excluir_regex)
+        if hit and not vetado:
             hechos.add(nombre)
     return hechos
 

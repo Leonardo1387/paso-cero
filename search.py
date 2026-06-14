@@ -138,9 +138,40 @@ TOP_K_GENERADOR = 8
 # deposito caia en la posicion 36 del interleave y nunca llegaba a Sonnet).
 MAX_CHUNKS_GEN = 12          # breadth: 1+ chunk por articulo prioritario
 MAX_DECISIVO_EXTRA = 6      # profundidad: fracciones de sancion/remision con cross-ref
+MAX_SANCION_FLOOR = 6       # piso: garantiza la frase de monto (UMA) de cada articulo presente
 MAX_AGENTIC_ITERATIONS = 1  # single-pass: pipeline lineal, sin retries (Accion A)
 MIN_EVIDENCE_CHUNKS = 2
 MIN_RERANK_SCORE = 4.0
+
+# ---------------------------------------------------------------------------
+# FIX #1 / FIX #2 (Jun 2026) — patrones deterministas $0.
+#   FIX #1: endurecimiento del evaluador de suficiencia (exige la linea de
+#           sancion contigua al articulo decisivo, mata el falso-verde Q3/Q5/Q12).
+#   FIX #2: guardrail anti-excepcion inventada (mata Q9: 'el carro no va al
+#           corralon — Art.51 lo permite', exencion inexistente con cita real).
+# Todos operan sobre texto NORMALIZADO (_normalizar_para_match: minuscula sin
+# acentos), por eso los patrones se escriben sin acentos.
+# ---------------------------------------------------------------------------
+_PAT_LINEA_SANCION = re.compile(
+    r"\b(uma|multa|sancion|salario|pesos|\d+\s*dias|\d+\s*horas|punto)"
+)
+# Asercion en la RESPUESTA de que una consecuencia NO aplica (exencion / permiso).
+_PAT_EXENCION_RESPUESTA = re.compile(
+    r"no (?:sera|seria|es|sea)\s+remitid|"
+    r"no (?:va|ira|iria)\s+al\s+(?:corralon|deposito)|"
+    r"no se (?:remite|remitira|lo llevan|lo incautan|incauta)|"
+    r"puede[ns]?\s+llevarse\s+el\s+(?:vehiculo|carro|auto|coche)|"
+    r"(?:permite|autoriza)\s+que\b[^.]{0,60}\bno\s+(?:sea|sera)\s+remitid|"
+    r"(?:queda|estan?|quedan)\s+exent|"
+    r"no\s+(?:aplica|procede)\s+(?:la\s+)?(?:multa|sancion|remision|incautacion)|"
+    r"no\s+le\s+(?:incautan|retiran|quitan)\s+el\s+(?:vehiculo|carro|auto)"
+)
+# Lenguaje de EXENCION real del texto legal (la base que debe existir en contexto).
+_PAT_EXENCION_CONTEXTO = re.compile(
+    r"\bsalvo\b|\bexcepto\b|\bexcepcion\b|\bexent|"
+    r"no (?:sera|seran)\s+remitid|para evitar|"
+    r"siempre que|a menos que|no aplicara"
+)
 
 # FAIL 1 (fix GLOBAL, no por-palabra) — techo de tokens del generador Sonnet.
 # Antes estaba hardcodeado en 400 en las DOS llamadas Sonnet (generacion principal
@@ -926,18 +957,21 @@ SYSTEM_PROMPT = (
     "Línea 1 — VEREDICTO: en UNA oración directa, ¿lo multan, lo remiten, lo liberan? "
     "Empieza por la conclusión. PROHIBIDOS los preámbulos tipo 'De acuerdo al reglamento...' "
     "o 'En este caso...'.\n"
-    "Líneas 2-4 — DETALLE ESENCIAL (una idea por línea, frase corta). Incluye SIEMPRE que "
+    "Líneas 2-4 — DETALLE ESENCIAL: cada idea en SU PROPIA línea, frase corta, y "
+    "OBLIGATORIAMENTE iniciada con el marcador de viñeta '- ' (guion + espacio). "
+    "Una viñeta por idea. Incluye SIEMPRE que "
     "aplique: (a) comparación numérica concreta (valor del usuario vs límite legal), "
     "(b) monto de la multa (UMA y/o pesos), (c) si procede remisión al depósito, "
     "(d) qué debe hacer ahora.\n"
-    "Última línea: FUENTE: Art. XX[, Fracc. X] — Reglamento de Tránsito [Ciudad]\n\n"
+    "Última línea: FUENTE: Art. XX[, Fracc. X] — Reglamento de Tránsito [Ciudad] "
+    "(esta línea NO lleva viñeta).\n\n"
     "CONCISIÓN SIN PÉRDIDA (regla maestra): elimina relleno, cortesías, repeticiones y "
     "explicaciones de por qué citas la ley. NO elimines ningún elemento decisivo: veredicto, "
     "comparación numérica, monto, remisión y FUENTE deben estar SIEMPRE presentes y completos. "
     "Conciso significa SIN PALABRAS DE MÁS, nunca información de menos. Jamás cortes la "
     "respuesta a la mitad ni omitas la línea FUENTE.\n"
     "REGLAS DURAS:\n"
-    "- Máximo 4 líneas de detalle + 1 línea de FUENTE; cada línea UNA idea en frase breve.\n"
+    "- Máximo 4 líneas de detalle (cada una con viñeta '- ') + 1 línea de FUENTE sin viñeta; cada línea UNA idea en frase breve.\n"
     "- NUNCA inventes artículos. Si no está en el contexto, di que no tienes el dato.\n"
     "- Si el conductor NO supera el límite legal (velocidad, alcohol, peso), defiéndelo.\n"
     "- Compara SIEMPRE el valor del usuario con el límite del reglamento antes de sancionar.\n"
@@ -1692,6 +1726,32 @@ def evaluar_contexto_local(query: str, chunks: list) -> Dict:
     # No tiene sentido buscar strings de consecuencia — el reranker ya opero sobre
     # la query juridica traducida y califico la relevancia con criterio semantico.
     if score_ok:
+        # FIX #1 (Jun 2026) — SANCION-LINE GATE. El reranker puede confirmar el
+        # ARTICULO decisivo con score alto pero el chunk recuperado puede venir
+        # MUTILADO, sin su linea de sancion contigua (caso Q5: la prohibicion del
+        # Art.7-III llego sin la linea de monto L475). Declarar "suficiente" a
+        # ciegas produce el falso-verde que el evaluador venia dando. Solucion:
+        # si la pregunta implica claramente una multa/consecuencia y NINGUN chunk
+        # del contexto contiene lenguaje de sancion, pedir una segunda busqueda
+        # dirigida a la sancion en vez de aprobar. Las preguntas de REGLA PURA
+        # (preferencia / derecho de paso) NO traen palabra de sancion y por tanto
+        # no disparan el gate (requiere_sancion=False -> pasa intacto).
+        _q_n_f1 = _normalizar_para_match(query)
+        _requiere_sancion_f1 = bool(re.search(
+            r"\b(multa|sancion|cuanto|uma|salario|corralon|deposito|remision|"
+            r"puntos?|arresto|me toca|me pueden|me van a|me cobran|me sancionan)\b",
+            _q_n_f1,
+        ))
+        _tiene_linea_sancion_f1 = bool(_PAT_LINEA_SANCION.search(textos))
+        if _requiere_sancion_f1 and not _tiene_linea_sancion_f1:
+            return {
+                "suficiente":           False,
+                "razon":                "articulo confirmado por reranker pero falta la linea de sancion contigua (chunk mutilado)",
+                "segunda_busqueda":     _q_n_f1 + " sancion multa uma monto importe dias arresto puntos",
+                "metodo":               "heuristica_local",
+                "cobertura":            round(cobertura, 3),
+                "articulos_detectados": sorted(articulos),
+            }
         return {
             "suficiente":           True,
             "razon":                "reranker confirmo evidencia fuerte",
@@ -2974,6 +3034,33 @@ def _seleccionar_chunks_para_generador(chunks: list) -> list:
         if extras >= MAX_DECISIVO_EXTRA:
             break
 
+    # 4) PISO DE SANCION — completitud del MONTO por articulo (bug sin_tarjeta_multa).
+    # En el path router (structure_aware, 1 fraccion/chunk) la frase de la multa
+    # queda pegada a UNA sola fraccion (ej. Art.45: '20,25 o 30 UMA' vive solo en la
+    # Frac.V). Si el solape lexico elige otras fracciones, el generador nunca ve el
+    # monto y responde 'no se especifica' -> guardrail veta / test flaky. Regla global
+    # determinista $0: todo articulo YA en la seleccion debe aportar su frase de monto;
+    # si sus chunks elegidos no la traen pero por_art[a] tiene uno que si, se anexa
+    # (cap MAX_SANCION_FLOOR). El reorden anti-LIM de generar_respuesta lo pone al final.
+    _pat_monto = re.compile(r"\d{1,2}\s*,\s*\d{1,2}\s*o\s*\d{1,2}\s*veces", re.I)
+    def _tiene_monto(it) -> bool:
+        return bool(_pat_monto.search(it.get("chunk", {}).get("texto", "")))
+    _arts_sel = {_art(it) for it in seleccion}
+    _arts_con_monto = {_art(it) for it in seleccion if _tiene_monto(it)}
+    _piso = 0
+    for a in orden:
+        if _piso >= MAX_SANCION_FLOOR:
+            break
+        if a not in _arts_sel or a in _arts_con_monto:
+            continue
+        for it in por_art.get(a, []):
+            if id(it) in vistos:
+                continue
+            if _tiene_monto(it):
+                if _add(it):
+                    _piso += 1
+                break
+
     return seleccion
 
 
@@ -3001,6 +3088,71 @@ def _regenerar_con_correcciones(client, modelo_llm, user_message, correcciones, 
         timeout=45.0,
     )
     return resp
+
+
+def _normalizar_a_vinetas(texto: str) -> str:
+    """Fase D — Format-enforcer determinista ($0, sin API).
+
+    Normaliza SOLO el cuerpo de la respuesta de Sonnet a un formato de vinetas
+    consistente, sin perder ni reordenar contenido:
+      - Linea VEREDICTO (primera linea con contenido): SIN vineta.
+      - Lineas de DETALLE: exactamente una vineta "- " al inicio.
+      - Linea FUENTE: SIN vineta (se respeta tal cual).
+      - Notas entre [corchetes], "Informacion adicional:" y advertencias: intactas.
+
+    Es puramente cosmetico: solo cambia el marcador inicial de cada linea de
+    detalle. Nunca elimina, fusiona ni reordena texto. Trae una GARANTIA
+    anti-perdida: si el texto normalizado pierde algun caracter de contenido
+    respecto al original, se descarta la normalizacion y se devuelve el original.
+    """
+    if not texto or not texto.strip():
+        return texto
+
+    lineas = texto.split("\n")
+    salida = []
+    veredicto_emitido = False
+
+    for linea in lineas:
+        cruda = linea.rstrip()
+        sin_espacios = cruda.strip()
+
+        # Lineas vacias: preservar separacion visual.
+        if not sin_espacios:
+            salida.append("")
+            continue
+
+        # Quitar un eventual marcador inicial (-, *, •) para inspeccionar el texto.
+        desnudo = re.sub(r"^[\-\*\u2022]\s+", "", sin_espacios)
+
+        # FUENTE: nunca lleva vineta.
+        if re.match(r"(?i)^fuente\s*:", desnudo):
+            salida.append(desnudo)
+            continue
+
+        # Notas / advertencias / complemento: respetar tal cual (no son detalle).
+        if sin_espacios.startswith("[") or desnudo.lower().startswith("informacion adicional"):
+            salida.append(sin_espacios)
+            continue
+
+        # Primera linea de contenido = VEREDICTO -> sin vineta.
+        if not veredicto_emitido:
+            veredicto_emitido = True
+            salida.append(desnudo)
+            continue
+
+        # Resto = DETALLE -> exactamente una vineta "- ".
+        salida.append("- " + desnudo)
+
+    resultado = "\n".join(salida)
+
+    # GARANTIA ANTI-PERDIDA: el enforcer es cosmetico. Si el texto normalizado
+    # pierde caracteres de contenido (alfanumericos) respecto al original, es
+    # senal de un bug -> descartar normalizacion y devolver el original intacto.
+    _a = re.sub(r"[^0-9a-záéíóúñü]", "", resultado.lower())
+    _b = re.sub(r"[^0-9a-záéíóúñü]", "", texto.lower())
+    if _a != _b:
+        return texto
+    return resultado
 
 
 def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: str = "claude-sonnet-4-6", meta_loop: Optional[dict] = None) -> Tuple[str, dict]:
@@ -3238,6 +3390,11 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             _complemento = _fut_sc.result(timeout=22.0)
         except Exception:
             _complemento = ""
+
+        # Fase D — Format-enforcer: normaliza el cuerpo de Sonnet a vinetas "- "
+        # consistentes (cosmetico, $0, con garantia anti-perdida). No toca las
+        # advertencias ni el complemento del self-check (se anexan sin alterar).
+        respuesta_texto = _normalizar_a_vinetas(respuesta_texto)
 
         return _advertencia_loop + _advertencia_degradacion + respuesta_texto + _complemento, {
             "input_tokens":  inp,
@@ -3544,6 +3701,32 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # --- CAPA 1: Heuristica local ---
     respuesta_n = _normalizar_para_match(respuesta)
     contexto_n  = _normalizar_para_match(contexto)
+
+    # -----------------------------------------------------------------------
+    # FIX #2 (Jun 2026) — GUARDRAIL ANTI-EXCEPCION INVENTADA. (Fase 11.2)
+    # Bug raiz Q9 (la mas peligrosa): la respuesta afirmo "tu amigo sobrio SI puede
+    # llevarse el carro — NO va al corralon, el Art.51 lo permite". Esa EXENCION no
+    # existe en el texto; el modelo la invento y le pego un numero de articulo real.
+    # El guardrail de articulo no la caza porque el Art.51 SI esta en el contexto
+    # (solo que NO dice eso). Regla determinista, $0, GLOBAL (no por-caso):
+    #   Si la RESPUESTA asevera que una consecuencia NO aplica (no remision / no
+    #   corralon / "puede llevarse el vehiculo" / queda exento / Art.X lo permite)
+    #   ENTONCES el CONTEXTO debe contener lenguaje literal de exencion (salvo,
+    #   excepto, exento, "no sera remitido", para evitar, a menos que). Si NO hay
+    #   respaldo textual de exencion en los fragmentos, se BLOQUEA: el modelo se
+    #   esta inventando la salvedad. Vive en validar_groundedness, asi que protege
+    #   AMBAS rutas (router en vivo + hibrido) sin tocar el bucle agentico.
+    # Corre ANTES de la logica de articulo para que ninguna ruta lo evada.
+    if _PAT_EXENCION_RESPUESTA.search(respuesta_n) and not _PAT_EXENCION_CONTEXTO.search(contexto_n):
+        return {
+            "grounded": False,
+            "razon":    "la respuesta afirma una excepcion/exencion sin respaldo textual en el contexto (posible alucinacion de salvedad)",
+            "accion":   "bloquear",
+            "metodo":   "anti_excepcion_local",
+            "arts_respuesta":   [],
+            "arts_verificados": [],
+        }
+
     menciona_fuente = bool(re.search(
         r"\barticulo\b|\bfraccion\b|\bfragmento\b|\bfuente\b",
         respuesta_n,
@@ -3702,6 +3885,7 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # _ARTS_SANCION_GENERICOS no discriminan conducta (multa/puntos/remision/pago),
     # se excluyen del dominio para no enmascarar el articulo de infraccion.
     _ARTS_SANCION_GENERICOS = {"60", "61", "62", "64", "65", "66", "67"}
+    _ARTS_DEBERES_CONDUCTOR = {"38"}  # Art.38 deberes del conductor: multiples conductas; exento del cross-check de dominio. par_verificado/verificador_grounding siguen filtrando citas 38 fabricadas.
     _sospecha_dominio = False
     try:
         _cats_esp = _detectar_categoria_infraccion(query)
@@ -3717,7 +3901,7 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
             # mapa-fuente) NO se consideran "fuera de dominio": codifican el cruce
             # multi-hop legitimo que la deteccion de conducta por keywords no ve
             # (ej. Art.44 para 'menor conduce VEMEPE', dominio detectado=velocidad).
-            _fuera = _arts_infraccion_resp - _arts_esperados - arts_garantizados
+            _fuera = _arts_infraccion_resp - _arts_esperados - arts_garantizados - _ARTS_DEBERES_CONDUCTOR
             if _arts_infraccion_resp and _fuera:
                 _sospecha_dominio = True
     except Exception:

@@ -124,6 +124,61 @@ _RE_REMISION_PERSONA = re.compile(
 )
 _RE_DEPOSITO = re.compile(r"dep[oó]sito|corral[oó]n", re.IGNORECASE)
 
+# La respuesta NIEGA remision al deposito (corralon) — espejo de _RE_REMISION_AFIRMA.
+# Conservador: construcciones negativas FUERTES y claras ("no procede la remision",
+# "no va al corralon", "no sera remitido", "no aplica el corralon"). En prosa matizada
+# preferimos NO disparar. Usado por la violacion 6 (remision indebidamente NEGADA, Patron C).
+_RE_REMISION_NIEGA = re.compile(
+    r"no\s+proced\w*\s+(?:la\s+|el\s+|de\s+)?(?:remisi[oó]n|corral[oó]n|dep[oó]sito)|"
+    r"no\s+(?:va|ir[aá]n?|ir[ií]a|ser[aá]n?|ser[aá]s)\s+(?:remitid\w*|al\s+(?:corral[oó]n|dep[oó]sito))|"
+    r"no\s+(?:se\s+)?(?:remit\w+|incaut\w+)\b|"
+    r"no\s+(?:aplica|amerita|corresponde|hay|habr[aá])\s+(?:la\s+|el\s+|de\s+)?(?:remisi[oó]n|corral[oó]n|dep[oó]sito)|"
+    r"no\s+(?:lo|la|los)\s+(?:remit\w+|lleva\w*\s+al\s+(?:corral[oó]n|dep[oó]sito))|"
+    r"sin\s+remisi[oó]n\s+al\s+dep[oó]sito|"
+    r"no\s+est[aá]\s+(?:en\s+)?(?:la\s+lista|contemplad\w*|previst\w*|incluid\w*)\b[^.]{0,40}(?:art[ií]?\.?\s*67|corral[oó]n|remisi[oó]n)|"
+    r"(?:art[ií]?\.?\s*67|articulo\s+67)\s+no\s+(?:incluye|contempla|prev[eé]|enumera|menciona)",
+    re.IGNORECASE,
+)
+
+# La negacion de remision es LEGITIMA si se ampara en la condicion del Art.67 Frac II:
+# el conductor permanece a bordo y retira el vehiculo de inmediato (entonces NO hay
+# remision). Si la respuesta invoca esta condicion, NO es Patron C -> no disparar.
+_RE_COND_CONDUCTOR_ABORDO = re.compile(
+    r"a\s+bordo|conductor\s+(?:presente|permanece|se\s+encuentra|sigue)|"
+    r"retir(?:a|o|ar|[oó])\w*\s+(?:el\s+|de\s+|su\s+)?(?:veh[ií]culo|auto|carro|inmediat)|"
+    r"se\s+retira\s+de\s+inmediato|retirarlo\s+de\s+inmediato",
+    re.IGNORECASE,
+)
+
+
+def niega_remision(respuesta: str) -> bool:
+    """True solo si la respuesta NIEGA remision al deposito de forma FUERTE y sin
+    doble-negacion inmediata. Espejo conservador de afirma_remision()."""
+    rn = _norm(respuesta)
+    return bool(_RE_REMISION_NIEGA.search(rn))
+
+
+def _cond_conductor_abordo(respuesta: str) -> bool:
+    """True si la respuesta se ampara en la condicion del Art.67 Frac II (conductor a
+    bordo que retira el vehiculo), una negacion de remision LEGITIMA -> no es Patron C."""
+    return bool(_RE_COND_CONDUCTOR_ABORDO.search(_norm(respuesta)))
+
+
+def _remision_en_lista_estricta(art: str, frac: str, enum: Dict) -> bool:
+    """True SOLO si (art, frac) con FRACCION EXPLICITA esta en la lista taxativa del
+    Art.67 (o el articulo entra con 'todas'). Mas estricto que _remision_valida_para:
+    para acusar al modelo de NEGAR remision indebidamente exigimos certeza de que ESA
+    fraccion concreta SI la activa. Un 'Art.30' citado sin fraccion podria ser una
+    fraccion fuera de lista (ej. Art.30 IV), donde negar remision seria correcto."""
+    entry = enum.get(str(art))
+    if not entry:
+        return False
+    if entry.get("todas"):
+        return True
+    if not frac:
+        return False
+    return _frac_canon(frac) in [_frac_canon(f) for f in entry.get("fracciones", [])]
+
 
 def extraer_citas(respuesta: str) -> List[Tuple[str, str]]:
     """Devuelve lista de (articulo, fraccion_canon|'') citados en la respuesta, en orden."""
@@ -260,6 +315,45 @@ def verificar_grounding(query: str, respuesta: str) -> Dict:
                 "deposito. Ninguno de los articulos/fracciones que citaste esta en esa lista, por lo "
                 "tanto NO procede remision al deposito por esta conducta. NO afirmes remision ni "
                 "corralon: indica la sancion que SI corresponde (multa y/o puntos) segun el fragmento."
+            )
+
+    # 6) REMISION INDEBIDAMENTE NEGADA (Patron C — espejo de la violacion 5).
+    #    Q11 (doble fila = Art.30 Frac.XII) y Q15 (banqueta amarilla = Art.30 Frac.V):
+    #    el modelo NEGO la remision ("no procede el corralon, no esta en la lista del
+    #    Art.67") para una conducta cuyo (art,frac) SI figura en la lista taxativa del
+    #    Art.67. Es una alucinacion de EXENCION negativa: inventa una salvedad que la
+    #    fuente no respalda. Determinista, $0, GLOBAL. Solo dispara si:
+    #      (a) la respuesta NIEGA remision de forma fuerte,
+    #      (b) NO se ampara en la condicion legitima del Art.67 Frac II (conductor a
+    #          bordo que retira el vehiculo de inmediato),
+    #      (c) NO esta afirmando remision a la vez (evita correcciones contradictorias), y
+    #      (d) cita un (art,frac) con FRACCION EXPLICITA que SI esta en la lista taxativa.
+    if (enum and citas and niega_remision(respuesta)
+            and not _cond_conductor_abordo(respuesta)
+            and not afirma_remision(respuesta)):
+        fundados = [(a, f) for (a, f) in citas
+                    if _remision_en_lista_estricta(a, f, enum)]
+        if fundados:
+            cit = ", ".join(
+                f"Art.{a}" + (f" Frac.{f}" if f else "") for a, f in fundados
+            )
+            violaciones.append({
+                "tipo": "remision_indebidamente_negada",
+                "cita": cit,
+                "detalle": (
+                    f"Niega remision al deposito pero {cit} SI figura en la lista "
+                    f"taxativa del Art.67 (la remision SI procede)."
+                ),
+            })
+            correcciones.append(
+                f"El Art.67 enumera de forma TAXATIVA las conductas que SI activan remision al "
+                f"deposito. La(s) cita(s) {cit} SI figura(n) en esa lista (Art.67 Frac.II remite a "
+                f"esas fracciones del Art.30), por lo que la remision al deposito SI procede para "
+                f"esta conducta cuando el conductor no se encuentra a bordo del vehiculo o se niega "
+                f"a retirarlo de inmediato (condicion del Art.67). Es FALSO afirmar que no procede "
+                f"el corralon por no estar en la lista del Art.67: SI esta. Corrige el veredicto: "
+                f"indica la sancion (multa y/o puntos) Y que ademas procede la remision al deposito "
+                f"en los terminos del Art.67."
             )
 
     # de-duplicar correcciones preservando orden
