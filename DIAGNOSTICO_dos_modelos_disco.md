@@ -1,4 +1,14 @@
-# DIAGNOSTICO — Dos modelos de disco multi-ciudad en conflicto (por qué cargar un 2º reglamento NO funciona aún)
+# DIAGNOSTICO — Dos modelos de disco multi-ciudad en conflicto
+
+> ⚠️ **RESUELTO / OBSOLETO (14-jun-2026).** La Opción 1 recomendada abajo YA SE APLICÓ
+> (commit 5ffd13e): pipeline.py:1656 escribe por `paths_ciudad(ciudad)["index_dir"]`,
+> app.py:87 pasa `ciudad` al router, app.py:294 lista por `ciudades_disponibles()`.
+> La carga real de un 2º reglamento (CARRETERAS-FEDERAL, 669 chunks) se completó y
+> verificó SIN contaminar CDMX. Ver **HANDOFF_CARGA_CARRETERAS_FEDERAL.md** (incluye la
+> receta segura de ingesta + el caveat de carpetas intermedias compartidas). Este archivo
+> se conserva solo como registro histórico de la causa raíz. **NO re-derives desde aquí.**
+
+---
 
 > Hallazgo $0 (solo grep/lectura del código, CERO core tocado, CERO evals). Sesión 14-jun-2026.
 > **Si ya leíste esto, NO re-derives.** Aquí está la causa raíz con líneas exactas + las opciones.
