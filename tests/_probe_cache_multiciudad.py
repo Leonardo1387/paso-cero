@@ -91,6 +91,46 @@ for raw in ["", None, "cdmx", " CDMX ", "gdl", "GDL"]:
     b = cdb._norm_ciudad(raw)
     check(f"_norm_ciudad({raw!r}): search={a} == cache_db={b}", a == b)
 
+# --- 4) INTEGRACION Paso 7: api._procesar_query CABLEA la ciudad al lookup ---
+# Antes del Paso 7, _procesar_query llamaba cache_buscar(query) SIN ciudad, asi que
+# el lookup filtraba SIEMPRE contra CDMX (default) y una consulta de otra ciudad
+# nunca hallaba su propio cache. Aqui interceptamos cache_buscar con un espia que
+# registra la ciudad recibida y devuelve un hit sintetico (corta el pipeline pesado;
+# $0, sin red, sin LLM, sin TTS). Confirmamos que la ciudad del request llega tal cual.
+print("\n[4] Integracion Paso 7 (api._procesar_query pasa ciudad a cache_buscar)")
+try:
+    import api as _api
+    from router import ciudades as _ci
+
+    _capturado = {}
+
+    def _spy_cache_buscar(query, ciudad=""):
+        _capturado["ciudad"] = ciudad
+        # hit sintetico con mp3_path no vacio -> evita la rama de generacion TTS ($0)
+        return {
+            "entrada": {"respuesta": "ok", "mp3_path": "/tmp/_probe_no_existe.mp3",
+                        "meta": {}, "uso": {}},
+            "similitud": 0.99,
+        }
+
+    _orig = _api.search_mod.cache_buscar
+    _api.search_mod.cache_buscar = _spy_cache_buscar
+    try:
+        _resp_gdl = _api._procesar_query("consulta de prueba", "GDL")
+        check("_procesar_query('GDL') -> cache_buscar recibe 'GDL'",
+              _capturado.get("ciudad") == "GDL")
+        check("hit del cache corta el pipeline (cache_hit=True, costo 0)",
+              _resp_gdl.cache_hit is True and _resp_gdl.costo_usd == 0.0)
+
+        _capturado.clear()
+        _api._procesar_query("consulta de prueba", "cdmx")
+        check("_procesar_query('cdmx') -> cache_buscar recibe 'CDMX' canonico",
+              _capturado.get("ciudad") == _ci.normalizar("cdmx") == "CDMX")
+    finally:
+        _api.search_mod.cache_buscar = _orig
+except Exception as _e:
+    check(f"integracion api._procesar_query disponible ({type(_e).__name__}: {_e})", False)
+
 # Limpieza
 s.cache_limpiar()
 

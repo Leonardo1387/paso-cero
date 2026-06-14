@@ -158,8 +158,14 @@ def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
     2. Si miss: pipeline RAG completo
     3. Si respuesta valida: generar TTS y guardar en cache
     """
+    # Multi-ciudad (Paso 7): normalizar la ciudad UNA sola vez al entrar para que
+    # cache_buscar + _recuperar + cache_db.guardar usen exactamente la misma clave
+    # canonica. Sin esto el lookup filtraba siempre contra CDMX (default) y una
+    # consulta de otra ciudad nunca hallaba su propio cache (MISS -> pago LLM).
+    from router import ciudades as _ci
+    ciudad = _ci.normalizar(ciudad)
     # 1 — Cache hit?
-    hit = search_mod.cache_buscar(query)
+    hit = search_mod.cache_buscar(query, ciudad)
     if hit:
         entrada  = hit["entrada"]
         mp3_path = entrada.get("mp3_path")

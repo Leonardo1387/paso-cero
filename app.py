@@ -422,7 +422,7 @@ def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
     llm_mod = st.session_state.get("llm_modelo", "claude-sonnet-4-6")
 
     # FASE 7.3 — Cache Semantico: check antes de llamar al pipeline pesado
-    hit = search_mod.cache_buscar(query)
+    hit = search_mod.cache_buscar(query, ciudad)
     if hit:
         entrada = hit["entrada"]
         meta_cache = {**entrada["meta"], "cache_hit": True, "cache_sim": round(hit["similitud"], 4)}
@@ -858,7 +858,7 @@ if st.session_state.query_pendiente and ciudad_activa:
 
         # FASE 7.3 — Check de caché semántico (antes de cualquier LLM)
         status.write("⚡ **Paso 0/5** — Verificando caché semántico...")
-        hit_cache = search_mod.cache_buscar(query)
+        hit_cache = search_mod.cache_buscar(query, ciudad_activa)
         if hit_cache:
             sim = hit_cache["similitud"]
             entrada = hit_cache["entrada"]
@@ -946,7 +946,7 @@ if st.session_state.query_pendiente and ciudad_activa:
     _mp3_para_reproducir = None
     if meta_loop.get("cache_hit"):
         # Buscar mp3_path en la entrada del cache
-        _hit_ref = search_mod.cache_buscar(query)
+        _hit_ref = search_mod.cache_buscar(query, ciudad_activa)
         if _hit_ref:
             _mp3_para_reproducir = _hit_ref["entrada"].get("mp3_path")
     else:
