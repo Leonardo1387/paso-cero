@@ -156,14 +156,20 @@ _PAT_LINEA_SANCION = re.compile(
     r"\b(uma|multa|sancion|salario|pesos|\d+\s*dias|\d+\s*horas|punto)"
 )
 # Asercion en la RESPUESTA de que una consecuencia NO aplica (exencion / permiso).
+# FIX A (Jun 2026) — se QUITARON las 3 alternativas de negacion-de-remision benigna
+# ("no sera remitido" / "no va al corralon" / "no se remite") y la rama "remision" de
+# "no aplica/procede". En infracciones federales SOLO-MULTA (Art.95: volante, bultos,
+# animales) la respuesta correcta dice naturalmente "solo multa, no hay corralon" y eso
+# disparaba un FALSO POSITIVO de "exencion inventada". La negacion PELIGROSA de remision
+# (afirmar que NO procede cuando SI procede) la gobierna verificador_grounding (Patron C,
+# estructural por-ciudad), no este guardrail de texto romo. Se DEJAN las exenciones de
+# verdad peligrosas: "puede llevarse el vehiculo", "permite que...no sea remitido",
+# "queda/estan exent", "no aplica/procede multa|sancion|incautacion", "no le incautan...".
 _PAT_EXENCION_RESPUESTA = re.compile(
-    r"no (?:sera|seria|es|sea)\s+remitid|"
-    r"no (?:va|ira|iria)\s+al\s+(?:corralon|deposito)|"
-    r"no se (?:remite|remitira|lo llevan|lo incautan|incauta)|"
     r"puede[ns]?\s+llevarse\s+el\s+(?:vehiculo|carro|auto|coche)|"
     r"(?:permite|autoriza)\s+que\b[^.]{0,60}\bno\s+(?:sea|sera)\s+remitid|"
     r"(?:queda|estan?|quedan)\s+exent|"
-    r"no\s+(?:aplica|procede)\s+(?:la\s+)?(?:multa|sancion|remision|incautacion)|"
+    r"no\s+(?:aplica|procede)\s+(?:la\s+)?(?:multa|sancion|incautacion)|"
     r"no\s+le\s+(?:incautan|retiran|quitan)\s+el\s+(?:vehiculo|carro|auto)"
 )
 # Lenguaje de EXENCION real del texto legal (la base que debe existir en contexto).
@@ -912,6 +918,11 @@ GUARDRAIL_SYSTEM_PROMPT = (
     "respuesta esta sustentada estrictamente en el contexto. No evalúes si la respuesta "
     "es bonita; evalua si cada afirmacion legal importante tiene soporte textual en los "
     "fragmentos.\n\n"
+    "EQUIVALENCIA DE MONTOS (regla dura): los rangos numericos escritos con guion "
+    "('100-150', '100–150', '100—150') son EXACTAMENTE equivalentes a los escritos con "
+    "'a' ('100 a 150'). 'veces la cuota diaria' equivale a 'veces'. NUNCA marques un monto "
+    "como no respaldado solo por esa diferencia de formato: si el contexto dice 'multa de "
+    "100 a 150 veces' y la respuesta dice '100-150 veces', el monto SI esta respaldado.\n\n"
     "FORMATO DE SALIDA OBLIGATORIO: responde ÚNICAMENTE con JSON puro. "
     "Sin bloques json, sin texto adicional. Las claves deben ser exactamente: "
     "grounded, razon, accion."
@@ -982,6 +993,9 @@ SYSTEM_PROMPT = (
     "REGLAS DURAS:\n"
     "- Máximo 4 líneas de detalle (cada una con viñeta '- ') + 1 línea de FUENTE sin viñeta; cada línea UNA idea en frase breve.\n"
     "- NUNCA inventes artículos. Si no está en el contexto, di que no tienes el dato.\n"
+    "- NUNCA conviertas UMA, valor diario de la UMA ni 'veces la cuota diaria' a pesos a "
+    "menos que el monto en pesos aparezca LITERAL en los fragmentos. Si solo tienes UMA/veces, "
+    "deja el monto en UMA/veces y NO calcules el equivalente en pesos.\n"
     "- Si el conductor NO supera el límite legal (velocidad, alcohol, peso), defiéndelo.\n"
     "- Compara SIEMPRE el valor del usuario con el límite del reglamento antes de sancionar.\n"
     "- PROHIBIDO repetir la respuesta ni añadir aclaraciones después de la FUENTE.\n"
@@ -1075,6 +1089,23 @@ def _expandir_query_fallback(query: str) -> Tuple[str, str]:
 def _normalizar_para_match(texto: str) -> str:
     reemplazos = str.maketrans("áéíóúüñÁÉÍÓÚÜÑ", "aeiouunAEIOUUN")
     return str(texto).translate(reemplazos).lower()
+
+# FIX B (Jun 2026) — NORMALIZACION DE MONTOS. Los rangos con guion ("100-150",
+# "100–150", "100—150") y con "a" ("100 a 150") son EQUIVALENTES. El generador
+# escribe los rangos con guion mientras la fuente federal usa "a" ("Multa de 100
+# a 150 veces"). Sin canonicalizar, el verificador de grounding (overlap de
+# terminos en CAPA 1 y el juez Haiku en CAPA 2) concluia "el monto NO aparece en
+# el contexto" y bloqueaba una cita CORRECTA (Q3 diesel, Q6 arena; misma causa de
+# la omision de Q8). Colapsa ambos lados a "N a M veces" antes de comparar.
+# Tambien equipara "veces la cuota diaria" con "veces". $0, determinista, GLOBAL;
+# no toca recuperacion ni re-chunkea. Se aplica a respuesta y contexto.
+_PAT_RANGO_DASH  = re.compile(r"(\d+)\s*[-\u2013\u2014]\s*(\d+)")
+_PAT_VECES_CUOTA = re.compile(r"veces\s+la\s+cuota\s+diaria")
+def _normalizar_montos(texto: str) -> str:
+    s = _PAT_RANGO_DASH.sub(r"\1 a \2", str(texto))
+    s = _PAT_VECES_CUOTA.sub("veces", s)
+    s = re.sub(r"\s+", " ", s)
+    return s
 
 def _generar_documento_hyde(query: str, api_key: str) -> str:
     """ Genera un documento legal hipotetico ideal usando Claude Haiku. Este documento (no el query original) se usa como vector de busqueda en FAISS, mejorando la precision de la similitud coseno al alinear el espacio semantico de la pregunta con el del corpus juridico.
@@ -3751,8 +3782,12 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     )[:5000]
 
     # --- CAPA 1: Heuristica local ---
-    respuesta_n = _normalizar_para_match(respuesta)
-    contexto_n  = _normalizar_para_match(contexto)
+    # FIX B: canonicalizar montos (N-M <-> N a M) en AMBOS lados antes de cualquier
+    # comparacion para que el overlap de terminos no rechace una cita correcta por
+    # formato de rango. No afecta la deteccion de exencion (regex sobre texto sin
+    # digitos de rango) ni la extraccion de articulos.
+    respuesta_n = _normalizar_montos(_normalizar_para_match(respuesta))
+    contexto_n  = _normalizar_montos(_normalizar_para_match(contexto))
 
     # -----------------------------------------------------------------------
     # FIX #2 (Jun 2026) — GUARDRAIL ANTI-EXCEPCION INVENTADA. (Fase 11.2)
@@ -3998,8 +4033,8 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
 
         _ctx_resumen = "\n".join(
             f"[{i+1}] Art.{c.get('chunk', {}).get('articulo', '?')}: "
-            + c.get("chunk", {}).get("texto", "")[:300].replace("\n", " ")
-            for i, c in enumerate(chunks[:6])
+            + c.get("chunk", {}).get("texto", "")[:600].replace("\n", " ")
+            for i, c in enumerate(chunks[:12])
         )
 
         # PROP 3 — si hubo sospecha de dominio, avisar al guardrail LLM que verifique

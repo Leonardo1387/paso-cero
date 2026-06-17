@@ -216,31 +216,56 @@ def _cargar(ciudad: str = "") -> None:
 # ---------------------------------------------------------------------------
 # 1. ROUTER (Haiku)
 # ---------------------------------------------------------------------------
-ROUTER_SYSTEM = (
-    "Eres un enrutador juridico experto en el Reglamento de Transito de la Ciudad "
-    "de Mexico. Recibes la pregunta de un ciudadano (lenguaje coloquial) y un "
-    "catalogo de articulos. Tu unica tarea es decidir QUE ARTICULOS contienen la "
-    "respuesta.\n"
+# PROMPT NEUTRAL POR-CIUDAD (fix fuga global): la base NO nombra ninguna ciudad
+# ni cita numeros de articulo. El nombre de la jurisdiccion y las reglas de
+# desambiguacion ESPECIFICAS de cada reglamento salen de los DATOS del catalogo
+# de la ciudad en curso (_meta.ciudad / _meta.reglas_router), nunca del codigo.
+# Asi CARRETERAS-FEDERAL jamas hereda los Art.37/38/10 de CDMX. Agregar una
+# ciudad = (opcional) soltar su string reglas_router en su catalogo. Cero codigo.
+ROUTER_SYSTEM_BASE = (
+    "Eres un enrutador juridico experto en el reglamento de transito vigente "
+    "para la jurisdiccion: {jurisdiccion}. Recibes la pregunta de un ciudadano "
+    "(lenguaje coloquial) y un catalogo de articulos. Tu unica tarea es decidir "
+    "QUE ARTICULOS contienen la respuesta.\n"
     "Reglas:\n"
     "- Traduce el lenguaje coloquial a los conceptos del reglamento. Ejemplos: "
     "'corralon' = remision/deposito/grua; 'WhatsApp/mensaje manejando' = dispositivo "
     "de comunicacion/distractor; 'me pararon' = infraccion/sancion.\n"
-    "- DESAMBIGUACION MOTO vs BICI: el Art.37 regula vehiculos NO motorizados "
-    "(bicicletas, monopatines, VEMEPE) y reglas de casco/acompanantes; el Art.38 "
-    "regula la responsabilidad del conductor de MOTOCICLETA, incluyendo prohibir "
-    "transportar menores de doce anos. Si la pregunta es de MOTOCICLETA (moto, "
-    "motociclista) con un menor de edad a bordo, el articulo correcto es el 38, "
-    "NO el 37. Solo incluye el 37 si la pregunta es de bicicleta o vehiculo no "
-    "motorizado.\n"
-    "- SEMAFORO EN ROJO / ALTO: pasarse la luz roja o la senal de alto para un "
-    "vehiculo motorizado particular esta tipificado en el Art.10 (reglas de "
-    "intersecciones con semaforo y su sancion). Inclúyelo para esa conducta.\n"
+    "{reglas_especificas}"
     "- Incluye TODOS los articulos relevantes: la conducta infractora, la sancion "
     "(multa/UMA) y las consecuencias (remision, puntos, licencia) si aplican.\n"
     "- Si la pregunta defiende al conductor (ej. licencia vigente, no excedio el "
     "limite), incluye tambien el articulo que lo respalda.\n"
     "- Devuelve SOLO JSON valido, sin texto adicional."
 )
+
+# Compat: algunos call-sites/tests historicos podrian referenciar ROUTER_SYSTEM.
+# Queda como alias de la base neutral (sin ciudad). La ruta real arma el prompt
+# por-ciudad con _router_system_para().
+ROUTER_SYSTEM = ROUTER_SYSTEM_BASE
+
+
+def _router_system_para(estado: dict) -> str:
+    """Arma el system prompt del router POR CIUDAD ($0, deterministico).
+
+    Inyecta el nombre de la jurisdiccion (catalogo `_meta.ciudad`) y, si existen,
+    las reglas de desambiguacion especificas de ese reglamento (`_meta.reglas_router`,
+    string ya formateado o lista de bullets). Si una ciudad no define reglas_router,
+    el prompt simplemente no lleva reglas especificas: queda limpio y sin sesgo.
+    """
+    meta = (estado.get("catalogo") or {}).get("_meta", {}) or {}
+    jurisdiccion = str(meta.get("ciudad") or "").strip() or "la jurisdiccion configurada"
+    reglas = meta.get("reglas_router", "")
+    if isinstance(reglas, (list, tuple)):
+        reglas = "".join(
+            (str(r).rstrip("\n") if str(r).lstrip().startswith("-")
+             else f"- {str(r).strip()}") + "\n"
+            for r in reglas if str(r).strip()
+        )
+    reglas = str(reglas or "")
+    if reglas and not reglas.endswith("\n"):
+        reglas += "\n"
+    return ROUTER_SYSTEM_BASE.format(jurisdiccion=jurisdiccion, reglas_especificas=reglas)
 
 ROUTER_USER_TMPL = (
     "PREGUNTA DEL CIUDADANO:\n{query}\n\n"
@@ -281,7 +306,7 @@ def _router_haiku(query: str, api_key: str) -> Tuple[List[str], str]:
             model=MODELO_ROUTER,
             max_tokens=300,
             temperature=0.0,
-            system=ROUTER_SYSTEM,
+            system=_router_system_para(_estado_actual()),
             messages=[{"role": "user", "content": user}],
         )
         txt = resp.content[0].text.strip()

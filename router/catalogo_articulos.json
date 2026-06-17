@@ -2,6 +2,7 @@
   "_meta": {
     "fuente": "07-index/embeddings/metadata.json",
     "ciudad": "CIUDAD DE MEXICO",
+    "reglas_router": "- DESAMBIGUACION MOTO vs BICI: el Art.37 regula vehiculos NO motorizados (bicicletas, monopatines, VEMEPE) y reglas de casco/acompanantes; el Art.38 regula la responsabilidad del conductor de MOTOCICLETA, incluyendo prohibir transportar menores de doce anos. Si la pregunta es de MOTOCICLETA (moto, motociclista) con un menor de edad a bordo, el articulo correcto es el 38, NO el 37. Solo incluye el 37 si la pregunta es de bicicleta o vehiculo no motorizado.\n- SEMAFORO EN ROJO / ALTO: pasarse la luz roja o la senal de alto para un vehiculo motorizado particular esta tipificado en el Art.10 (reglas de intersecciones con semaforo y su sancion). Inclúyelo para esa conducta.\n",
     "total_articulos": 70,
     "total_chunks": 876,
     "metodo": "deterministico_verbatim_tfidf",
