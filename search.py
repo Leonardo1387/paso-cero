@@ -972,7 +972,7 @@ TRADUCCION_SYSTEM_PROMPT = (
 
 SYSTEM_PROMPT = (
     "Eres un abogado vial de emergencia. El conductor está en pánico frente a un agente. "
-    "Tienes 15 segundos para darle la respuesta. Sé brutal y directo.\n\n"
+    "Tienes 15 segundos para darle la respuesta. Sé claro, directo y sereno.\n\n"
     "FORMATO DE RESPUESTA OBLIGATORIO (UNA SOLA VEZ, SIN REPETIR):\n"
     "Línea 1 — VEREDICTO: en UNA oración directa, ¿lo multan, lo remiten, lo liberan? "
     "Empieza por la conclusión. PROHIBIDOS los preámbulos tipo 'De acuerdo al reglamento...' "
@@ -999,6 +999,15 @@ SYSTEM_PROMPT = (
     "- Si el conductor NO supera el límite legal (velocidad, alcohol, peso), defiéndelo.\n"
     "- Compara SIEMPRE el valor del usuario con el límite del reglamento antes de sancionar.\n"
     "- PROHIBIDO repetir la respuesta ni añadir aclaraciones después de la FUENTE.\n"
+    "- TONO OBLIGATORIO (regla inquebrantable): el consejo de '¿qué hacer ahora?' SIEMPRE debe ser "
+    "mantener la calma y dirigirse al oficial con respeto, AUNQUE el oficial no tenga la razón. "
+    "PROHIBIDO sugerir confrontar, retar, gritar, hablarle 'en voz alta/grave' de forma provocadora, "
+    "humillar, amenazar o desafiar al agente. SÍ es válido y recomendable aconsejar al conductor que "
+    "documente o grabe la situación de forma serena y discreta para respaldar su caso, que solicite "
+    "el folio/número de identificación del oficial con educación, y que ejerza sus derechos con calma. "
+    "La grabación es una herramienta de defensa, NO un acto de provocación: preséntala siempre como "
+    "'puedes registrar/grabar los datos con calma', nunca como 'díselo en voz alta y grábalo' ni como "
+    "un reto al oficial.\n"
     "- IDENTIFICACION DE FRACCION: cada fragmento tiene encabezado "
     "[Fragmento N | Art: X, Frac: Y]. Ese encabezado es el identificador definitivo. "
     "Cuando el contexto contiene varios fragmentos del mismo artículo con distintas "
@@ -4031,10 +4040,28 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
         import anthropic
         _client_guard = anthropic.Anthropic(api_key=_api, max_retries=0)
 
+        # Art-aware (FIX B): prioriza los chunks de los articulos que la RESPUESTA
+        # cita, para que el juez Haiku vea el monto/condicion decisivo aunque viva
+        # mas alla de [:600] o en posicion >12. Recorta en frontera de oracion (no a
+        # mata-caracter) para no decapitar el dato. arts_en_respuesta ya esta calculado
+        # arriba en esta misma funcion (~3825).
+        def _recorte_oracion(t: str, n: int) -> str:
+            t = (t or "").replace("\n", " ")
+            if len(t) <= n:
+                return t
+            corte = t[:n]
+            pmax = max(corte.rfind(". "), corte.rfind("; "))
+            return (corte[:pmax + 1] if pmax > int(n * 0.6) else corte) + " […]"
+
+        _arts_citados = arts_en_respuesta if "arts_en_respuesta" in dir() else set()
+        _prior = [c for c in chunks
+                  if str(c.get("chunk", {}).get("articulo", "")).strip() in _arts_citados]
+        _resto = [c for c in chunks if c not in _prior]
+        _orden = (_prior + _resto)[:12]
         _ctx_resumen = "\n".join(
             f"[{i+1}] Art.{c.get('chunk', {}).get('articulo', '?')}: "
-            + c.get("chunk", {}).get("texto", "")[:600].replace("\n", " ")
-            for i, c in enumerate(chunks[:12])
+            + _recorte_oracion(c.get("chunk", {}).get("texto", ""), 900)
+            for i, c in enumerate(_orden)
         )
 
         # PROP 3 — si hubo sospecha de dominio, avisar al guardrail LLM que verifique

@@ -60,6 +60,18 @@
         "circulando al reves"
       ],
       "articulos": ["8"]
+    },
+    {
+      "concepto": "cinturon_uso",
+      "triggers": [
+        "cinturon",
+        "sin cinturon",
+        "me (quite|saque) el cinturon",
+        "no (traia|llevaba|tenia|traje) (el |puesto el )?cinturon",
+        "no me (puse|abroche) el cinturon",
+        "sin el cinturon (puesto|abrochado)"
+      ],
+      "articulos": ["37"]
     }
   ]
 }
