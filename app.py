@@ -78,6 +78,17 @@ def _recuperar(search_mod, query, top_k, ciudad, api_key):
     Firma y forma de retorno identicas a search.buscar_con_evaluacion(), de modo
     que los call sites no necesitan saber que estrategia corrio.
     """
+    # --- Gate aeropuerto (Uber): aumenta con escudo legal + tabulador SOLO si dispara ---
+    # Aislado: si el modulo o la coleccion no existen, cae al flujo normal sin tocar nada.
+    try:
+        from router import aeropuerto as _aero
+        if ciudad and ciudad.strip().upper().startswith("CARRETERAS-FEDERAL") \
+           and _aero.gate(query) and _aero.existe():
+            return _aero.recuperar_aumentado(query, api_key=api_key, ciudad=ciudad, top_k=top_k)
+    except Exception as e:
+        print(f"[despachador] aeropuerto fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- fin gate aeropuerto ---
+
     if ESTRATEGIA_RAG == "router":
         try:
             if str(BASE_DIR) not in sys.path:
