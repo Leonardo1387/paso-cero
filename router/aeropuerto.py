@@ -69,9 +69,15 @@ _GUARD_UBER = (
     "plataforma de transporte en la respuesta.] "
 )
 
-# Gate TIGHT por defecto (el usuario pidio "solo cuando se use la palabra
-# aeropuerto"). Ampliable si la demo lo pide: aicm/aifa/terminal aerea/vuelo.
-_TRIGGERS = [r"\baeropuerto\b", r"\baeroportuari"]
+# Gate por IDENTIDAD del conductor (TAREA B, jun2026) + 'aeropuerto' (legacy).
+# Modelo de negocio: el escudo legal Uber se activa cuando el usuario se IDENTIFICA
+# como conductor de Uber (cualquier mencion de 'uber'); la palabra 'aeropuerto' es
+# REDUNDANTE (el conductor ya se identifica y solo pregunta por consecuencias ante la
+# Guardia Nacional). El gate SOLO se consulta en jurisdiccion CARRETERAS-FEDERAL
+# (ambos call sites lo guardan con ciudad.startswith('CARRETERAS-FEDERAL')), por lo que
+# anadir 'uber' NO afecta consultas CDMX. El amparo es EXCLUSIVO de Uber -> el trigger
+# es la marca 'uber', no 'plataforma'/'didi'.
+_TRIGGERS = [r"\baeropuerto\b", r"\baeroportuari", r"\buber\b"]
 _PAT = [re.compile(p) for p in _TRIGGERS]
 _NORM = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "ñ": "n"}
 
@@ -106,10 +112,42 @@ def _aplicar_guard(reg: dict) -> dict:
     return reg
 
 
-def _fetch_aeropuerto(query: str, top_k: int = 4) -> List[dict]:
+# Firmas de las TRES columnas del escudo legal Uber (sobre texto NORMALIZADO,
+# sin acentos). El prontuario del amparo quedo pegado bajo el encabezado "Artículo
+# 67" del PDF, asi que TODOS sus parrafos comparten articulo=67 y, tras el rename
+# generico AERO-67, COLAPSAN en un solo grupo del agrupador del generador
+# (search._seleccionar_chunks_para_generador agrupa por el string de articulo y el
+# round-robin de BREADTH da 1 chunk por grupo y ronda). Resultado del bug: solo 1
+# parrafo del amparo llegaba a Sonnet, casi siempre el secundario (escudo
+# procedimental) — NUNCA la cabecera 1202/2025 + desacato que el usuario pide citar.
+# Al darle a cada columna su PROPIA etiqueta, cada una gana su slot de breadth y las
+# tres llegan al generador. El orden de los if importa (un parrafo puede cruzar dos
+# temas): se prioriza la columna mas decisiva (escudo judicial) primero.
+def _clasificar_amparo(texto: str) -> str:
+    b = _norm(texto)
+    if ("1202/2025" in b or "suspension definitiva de amparo" in b
+            or "desacato contra la guardia nacional" in b
+            or "medida cautelar federal" in b):
+        return "AERO-AMPARO"      # escudo judicial: Suspension Definitiva 1202/2025 + desacato GN + ultimatum penal
+    if ("454/2020" in b or "naturaleza privada de las plataformas" in b
+            or ("scjn" in b and "jurisprudencia" in b)):
+        return "AERO-SCJN"        # fundamento constitucional: precedente SCJN (Amparo en Revision 454/2020)
+    if ("escudo procedimental" in b or "decreto dof" in b
+            or "prohibicion de ingreso sin orden escrita" in b):
+        return "AERO-DECRETO"     # limites a gruas/depositos federales (DOF 03/may/2023)
+    return ""
+
+
+def _fetch_aeropuerto(query: str, top_k: int = 4, priorizar_amparo: bool = False) -> List[dict]:
     """FAISS+BM25 sobre la coleccion aeropuerto (corpus chico). Reusa primitivas
     read-only de search.py. Renombra articulo->'AERO-<x>' (evita colision Art.62)
-    y pone rerank_score alto para sobrevivir al agrupador del generador."""
+    y pone rerank_score alto para sobrevivir al agrupador del generador.
+
+    priorizar_amparo=True (senal Uber): garantiza que las TRES columnas del escudo
+    legal (AERO-AMPARO / AERO-SCJN / AERO-DECRETO) entren al pool con etiqueta propia
+    y score alto, y recorta el ruido de corralon a top-4 de soporte. Asi el generador
+    cita el amparo 1202/2025, el desacato contra la GN y sus consecuencias penales,
+    en vez de quedarse solo en 'exige la orden escrita' (queja del usuario)."""
     import search as S
 
     idx, regs, info = S.cargar_indice(COLECCION)          # resuelve por paths_ciudad
@@ -117,22 +155,33 @@ def _fetch_aeropuerto(query: str, top_k: int = 4) -> List[dict]:
         return []
     validos = list(range(len(regs)))
     modelo = S._get_modelo(info.get("modelo_embedding", S.EMBEDDING_MODEL))
-    fa = S._faiss_search(query, idx, regs, validos, top_k * 3, modelo)
-    bm = S._bm25_search(query, regs, validos, top_k * 3)
+    # Pool de candidatos amplio: en modo amparo barremos TODO el corpus (es chico)
+    # para no perder los parrafos del amparo, que ranquean bajo frente a los
+    # articulos de corralon cuando la query dice 'corralon'.
+    cand = len(regs) if priorizar_amparo else top_k * 3
+    fa = S._faiss_search(query, idx, regs, validos, cand, modelo)
+    bm = S._bm25_search(query, regs, validos, cand)
     fus = S._rrf_fusion_multi([fa], [bm])
-    out: List[dict] = []
-    for rank, (i, _sc) in enumerate(fus[:top_k]):
+
+    def _wrap(i, score):
         r = dict(regs[i])
         art = str(r.get("articulo", "")).strip()
-        r["articulo"] = f"AERO-{art}" if art else "AERO"   # evita colision con Art.62 federal
+        etiqueta = _clasificar_amparo(r.get("texto", "")) if priorizar_amparo else ""
+        r["articulo"] = etiqueta or (f"AERO-{art}" if art else "AERO")  # evita colision con Art.62 federal
         r = _aplicar_guard(r)                              # marcador Uber-condicional (solo defensa)
-        out.append({
-            "chunk": r,
-            "rerank_score": round(9.8 - 0.1 * rank, 2),
-            "score": 9.8 - 0.1 * rank,
-            "_aeropuerto": True,
-        })
-    return out
+        return {"chunk": r, "rerank_score": round(score, 2),
+                "score": score, "_aeropuerto": True}
+
+    if not priorizar_amparo:
+        return [_wrap(i, 9.8 - 0.1 * rank) for rank, (i, _sc) in enumerate(fus[:top_k])]
+
+    # Modo Uber: separar columnas del amparo (TODAS) del ruido de corralon (top-4).
+    pilares: List[int] = []
+    corralon: List[int] = []
+    for i, _sc in fus:
+        (pilares if _clasificar_amparo(regs[i].get("texto", "")) else corralon).append(i)
+    ordenados = pilares + corralon[:4]                     # amparo PRIMERO, corralon de soporte
+    return [_wrap(i, 9.9 - 0.1 * pos) for pos, i in enumerate(ordenados)]
 
 
 def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS-FEDERAL",
@@ -149,14 +198,17 @@ def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS
         import retriever_router as RR  # type: ignore
 
     fed_chunks, meta = RR.buscar_con_router(query, api_key=api_key, ciudad=ciudad)
-    aero = _fetch_aeropuerto(query)
 
-    # Cuando hay senal Uber clara (amparo/desacato/permiso de pasaje) recortamos el
-    # ruido federal a top-4 para que el grueso del contexto sea AERO y el generador
-    # NO cite un articulo federal fuera de contexto (causa raiz del bloqueo Q9, donde
-    # Sonnet cito Art.33 federal de ruido). 'didi' NO se incluye a proposito: el
-    # amparo es EXCLUSIVO de Uber. El gate sigue cerrado (solo dispara con 'aeropuerto').
+    # Senal Uber clara (amparo/desacato/permiso de pasaje). 'didi' NO se incluye a
+    # proposito: el amparo es EXCLUSIVO de Uber. El gate sigue cerrado (solo dispara
+    # con 'aeropuerto'). Se calcula ANTES del fetch para priorizar el amparo en la
+    # recuperacion (las 3 columnas del escudo legal con etiqueta propia) y para
+    # recortar el ruido federal a top-4, de modo que el grueso del contexto sea la
+    # defensa Uber y el generador cite el amparo 1202/2025 + desacato, no solo
+    # 'exige la orden escrita' (causa raiz del bloqueo Q9 + queja del usuario).
     _senal_uber = bool(re.search(r"uber|amparo|desacato|permiso federal", _norm(query)))
+    aero = _fetch_aeropuerto(query, top_k=(12 if _senal_uber else 4),
+                             priorizar_amparo=_senal_uber)
     _fed = (fed_chunks or [])[:4] if _senal_uber else (fed_chunks or [])
 
     vistos = set()

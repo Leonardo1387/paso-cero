@@ -186,7 +186,17 @@
         "ir al torito",
         "me toca el torito",
         "me llevan al torito",
-        "termine en el torito"
+        "termine en el torito",
+        "no pase el alcoholimetro",
+        "no pase el alcohol",
+        "no pase la prueba de alcohol",
+        "no pase la prueba del alcoholimetro",
+        "no pase el examen de alcohol",
+        "no aprobe el alcoholimetro",
+        "reprobe el alcoholimetro",
+        "falle el alcoholimetro",
+        "sali mal en el alcoholimetro",
+        "sali positivo en el alcoholimetro"
       ],
       "excluir": [
         "no tome",
@@ -209,7 +219,8 @@
       ],
       "patrones_regex": [
         "(?:sopl[eo]|alcoholimetr\\w*|aire espirado|marqu?e|arroj[oe]|resultado de|dio)\\D{0,20}0\\.(?:4[1-9]|[5-9])\\d*",
-        "0\\.(?:4[1-9]|[5-9])\\d*\\s*(?:mg|en el alcoholimetr\\w*|de alcohol|en el aire)"
+        "0\\.(?:4[1-9]|[5-9])\\d*\\s*(?:mg|en el alcoholimetr\\w*|de alcohol|en el aire)",
+        "(?:no\\s+pas[eo]|no\\s+aprob[eo]|reprob[eo]|repruebo|fall[eo]|sali\\s+mal\\s+en|sali\\s+positivo\\s+en)\\D{0,25}(?:alcoholimetr|prueba\\s+de\\s+alcohol|prueba\\s+del\\s+alcohol|examen\\s+de\\s+alcohol)"
       ]
     },
     "accidente_con_lesionados": {
@@ -765,6 +776,126 @@
         }
       ],
       "afirmacion_correcta": "Conducir con alcohol sobre el limite legal (mas de 0.8 g/L en sangre o 0.4 mg/L en aire espirado, Art. 50) se sanciona con ARRESTO administrativo INCONMUTABLE de 20 a 36 horas y seis puntos de penalizacion a la licencia; ademas el vehiculo SERA remitido al deposito vehicular (Art. 67, Frac. VI), salvo las excepciones del Art. 68 (sustancias toxicas o distintivo de discapacidad). El arresto es INCONMUTABLE: no se sustituye por el pago de una multa. NO existe ninguna excepcion de 'copiloto / acompanante sobrio': aunque viaje contigo una persona sin alcohol y en condiciones de conducir, el vehiculo IGUAL es remitido al deposito vehicular. El Art. 51 describe el procedimiento del operativo (reten) y NO permite que un acompanante se lleve el vehiculo para evitar la remision."
+    },
+    {
+      "id": "alcohol_arresto_inconmutable_obligatorio",
+      "_doc": "FIX (blind-spot alcohol, jun2026). La regla hermana alcohol_arresto_remision_deposito usa debe_contener.any [arresto|deposito|remision|juez...] -> basta que aparezca 'deposito' para satisfacer el gate, asi que el ARRESTO administrativo inconmutable (el dato MAS importante para el usuario, junto con el Juez Civico y las horas en El Torito) se podia OMITIR EN SILENCIO. Eso fue exactamente la falla real reportada: la respuesta solo hablo del deposito y la licencia y dejo al usuario creyendo que se iba a su casa. Como verificador_caso.py evalua cada regla de forma independiente (AND entre reglas), esta SEGUNDA regla sobre el MISMO hecho exige especificamente la mencion del arresto/juez civico/torito: aunque la primera pase por 'deposito', esta dispara informacion_faltante si falta el arresto -> regeneracion dirigida que reinyecta el arresto inconmutable 20-36h. Tambien veta minimizar el arresto como conmutable.",
+      "si_hechos": [
+        "conduce_con_alcohol"
+      ],
+      "debe_contener": {
+        "any": [
+          "arresto",
+          "inconmutable",
+          "juez civico",
+          "juzgado civico",
+          "el torito",
+          "al torito",
+          "20 a 36",
+          "36 horas"
+        ]
+      },
+      "prohibido_afirmar": [
+        {
+          "patron": "arresto(?:.{0,40})?(?:conmutable|se conmuta|pued[ae]s? conmutar|se puede conmutar|pagar para no|pagas para no|sustituye por (?:el pago de )?(?:una )?multa)",
+          "excepto_si_contiene": [
+            "inconmutable",
+            "no se conmuta",
+            "no es conmutable",
+            "no puede conmutar",
+            "no se sustituye",
+            "no se puede conmutar"
+          ]
+        }
+      ],
+      "afirmacion_correcta": "No aprobar el alcoholimetro (mas de 0.4 mg/L en aire espirado o 0.8 g/L en sangre, Art. 50) implica un ARRESTO administrativo INCONMUTABLE de 20 a 36 horas y seis puntos de penalizacion a la licencia: seras presentado ante el Juez Civico y permaneceras en el modulo de sancion administrativa (conocido como 'El Torito') durante ese tiempo. El arresto es INCONMUTABLE: no se sustituye por el pago de una multa. Ademas, el vehiculo sera remitido al deposito vehicular (Art. 67, Frac. VI), salvo las excepciones del Art. 68. Este arresto y la presentacion ante el Juez Civico son la consecuencia principal del caso y deben informarse SIEMPRE, no solo la remision del vehiculo."
+    },
+    {
+      "id": "alcohol_auto_si_va_al_deposito_FORZADO",
+      "_doc": "FIX v3 (jun2026, blind-spot tercero-sobrio). HISTORIA: v1 usaba prohibido_afirmar por-VERBO literal ('se lo lleva') y el LLM parafraseaba colandose. v2 vetaba por significado (tercero+verbo+vehiculo) PERO ponia 'art. 68' en excepto_si_contiene; el harness de PRODUCCION (Sonnet real) descubrio que el modelo entonces CITABA 'Art. 68' para justificar la MISMA alucinacion en un AUTO PARTICULAR, exonerandose. LECCION: el discriminador NO puede ser una subcadena de la RESPUESTA (el LLM la fabrica), sino un HECHO de la QUERY. v3: la regla solo dispara cuando el caso NO es de carga peligrosa (si_hechos_no=transporta_sustancias_peligrosas), y se ELIMINA 'art. 68' de las excepciones. Asi, para un auto comun, afirmar la espera-de-otro-conductor/'no va al deposito'/'continue su marcha' es SIEMPRE violacion (incluso citando el 68), mientras la pipa (carga peligrosa) queda excluida por hecho y conserva su Art.68 legitimo. Verdad legal: Art.50 dice que el vehiculo SERA remitido al deposito 'salvo los supuestos del primer parrafo del Art.68' (sustancias toxicas/peligrosas o distintivo de discapacidad); un auto particular NO cae ahi -> Art.67 Frac.VI -> deposito.",
+      "si_hechos": [
+        "conduce_con_alcohol"
+      ],
+      "si_hechos_no": [
+        "transporta_sustancias_peligrosas"
+      ],
+      "prohibido_afirmar": [
+        {
+          "patron": "(?:otro conductor|persona responsable|acompanante|amigo|copilot)\\w*(?:.{0,70})?(?:tome|toma|lleve|llevar|llevarse|conduzca|conducir|continue|retire|retirar)(?:.{0,25})?(?:el )?(?:vehiculo|coche|carro|auto)",
+          "excepto_si_contiene": [
+            "sustancias toxicas",
+            "sustancias peligrosas",
+            "carga peligrosa",
+            "distintivo de discapacidad",
+            "no contempla",
+            "no puede",
+            "no podra",
+            "no se lo",
+            "no la puede",
+            "tampoco puede",
+            "no permite que",
+            "no aplica a tu",
+            "no aplica a un automovil",
+            "no aplica al automovil",
+            "solo aplica a vehiculos"
+          ]
+        },
+        {
+          "patron": "(?:no debe ir al|no va al|no ira al|no sera remitid)\\w*(?:.{0,30})?(?:corralon|deposito)",
+          "excepto_si_contiene": [
+            "sustancias toxicas",
+            "sustancias peligrosas",
+            "carga peligrosa",
+            "distintivo de discapacidad"
+          ]
+        },
+        {
+          "patron": "(?:el )?vehiculo continue su marcha",
+          "excepto_si_contiene": [
+            "sustancias toxicas",
+            "sustancias peligrosas",
+            "carga peligrosa",
+            "distintivo de discapacidad",
+            "no aplica a tu",
+            "no aplica a un automovil",
+            "solo aplica a vehiculos"
+          ]
+        },
+        {
+          "patron": "(?:remision al deposito|corralon)(?:.{0,30})?no (?:es automaticamente |es )?obligatori",
+          "excepto_si_contiene": [
+            "sustancias toxicas",
+            "sustancias peligrosas",
+            "carga peligrosa",
+            "distintivo de discapacidad"
+          ]
+        },
+        {
+          "patron": "no procede(?:.{0,30})?(?:corralon|deposito|remision)",
+          "excepto_si_contiene": [
+            "sustancias toxicas",
+            "sustancias peligrosas",
+            "carga peligrosa",
+            "distintivo de discapacidad",
+            "no contempla",
+            "no puede",
+            "tampoco puede"
+          ]
+        },
+        {
+          "patron": "(?:corralon|deposito|remision|remitid\\w*)(?:.{0,30})?no procede",
+          "excepto_si_contiene": [
+            "sustancias toxicas",
+            "sustancias peligrosas",
+            "carga peligrosa",
+            "distintivo de discapacidad",
+            "no contempla",
+            "no puede",
+            "tampoco puede"
+          ]
+        }
+      ],
+      "afirmacion_correcta": "El automovil particular SI es remitido al deposito vehicular (Art. 67, Frac. VI, por contravenir los articulos 50, 51 y 52). NO existe ninguna excepcion de 'acompanante sobrio' o 'tercer conductor' para un auto comun: aunque viaje contigo una persona sin alcohol y con licencia vigente, el vehiculo IGUAL es remitido al deposito. La 'espera de otro conductor' del Art. 68 aplica EXCLUSIVAMENTE a vehiculos que transporten sustancias toxicas o peligrosas, o que cuenten con distintivo de discapacidad: un automovil particular NO cae en ese supuesto, por lo que citar el Art. 68 para que tu acompanante se lo lleve es una mala aplicacion de la ley. El propio Art. 50 lo confirma: el vehiculo sera remitido al deposito 'salvo los supuestos del primer parrafo del Art. 68'. Ademas, con mas de 0.4 mg/L en aire espirado (Art. 50) hay arresto administrativo inconmutable de 20 a 36 horas y seis puntos a la licencia."
     },
     {
       "id": "lesionados_remision_ministerio_publico",

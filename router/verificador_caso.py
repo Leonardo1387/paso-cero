@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import unicodedata
 from pathlib import Path
 from typing import Dict, List, Set
 
@@ -42,12 +43,20 @@ _REGLAS_CACHE: Dict | None = None
 
 
 def _norm(texto: str) -> str:
-    """minuscula + sin acentos, para matching robusto."""
+    """minuscula + sin diacriticos, para matching robusto.
+
+    FIX GLOBAL (jun2026): antes usaba una tabla manual str.maketrans('aeiouun') que
+    SOLO cubria acentos AGUDOS (a,e,i,o,u). Una query real con acento GRAVE ('no pase'
+    escrito 'no pasè') NO se normalizaba -> 'pase' != 'pase' -> el hecho conduce_con_alcohol
+    no disparaba (BUG 1 del probe). Eso era un parche-por-tipo-de-acento. Ahora se quitan
+    TODOS los diacriticos via unicodedata (graves, agudos, circunflejos, dieresis, tilde
+    de la ñ), de una sola pasada y para siempre. La 'ñ' se colapsa a 'n', consistente con
+    el comportamiento anterior y con el matching de patrones (que se escriben sin acentos).
+    """
     if not texto:
         return ""
-    t = str(texto).lower()
-    trans = str.maketrans("áéíóúüñ", "aeiouun")
-    return t.translate(trans)
+    t = unicodedata.normalize("NFD", str(texto).lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
 
 
 def cargar_reglas(ciudad: str = "", forzar: bool = False) -> Dict:
@@ -161,6 +170,16 @@ def verificar_respuesta(query: str, respuesta: str, ciudad: str = "") -> Dict:
         requeridos = set(regla.get("si_hechos", []))
         if not requeridos or not requeridos.issubset(hechos):
             continue  # esta regla no aplica a este caso
+
+        # si_hechos_no: hechos que VETAN la regla. Si CUALQUIERA esta presente, la
+        # regla no aplica. Sirve para excluir el caso legitimamente distinto sin
+        # depender del texto de la respuesta (ej. la regla "auto SI va al deposito"
+        # NO debe dispararse cuando el vehiculo es de carga peligrosa, que SI esta
+        # exento por Art.68). El discriminador es un HECHO de la query, no una
+        # subcadena de la respuesta que el LLM puede falsear citando el articulo.
+        vetados = set(regla.get("si_hechos_no", []))
+        if vetados and (vetados & hechos):
+            continue
 
         rid = regla.get("id", "?")
         correccion = regla.get("afirmacion_correcta", "")

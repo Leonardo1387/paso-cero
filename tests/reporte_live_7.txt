@@ -1,0 +1,734 @@
+==============================================================================
+[1] CIUDAD=CARRETERAS-FEDERAL  QUERY: Soy conductor de Uber y acabo de recoger pasaje en el aeropuerto. Un elemento de la Guardia Nacional me detuvo, me dice que no puedo operar aquí porque es zona federal y me quiere quitar mi coche con la grúa. ¿Cómo me defiendo?
+------------------------------------------------------------------------------
+{
+  "cache_hit": false,
+  "query": "Soy conductor de Uber y acabo de recoger pasaje en el aeropuerto. Un elemento de la Guardia Nacional me detuvo, me dice que no puedo operar aquí porque es zona federal y me quiere quitar mi coche con la grúa. ¿Cómo me defiendo?",
+  "ciudad": "CARRETERAS-FEDERAL",
+  "aero_gate": true,
+  "estrategia": "router_A+aeropuerto",
+  "ciudad_meta": "CARRETERAS-FEDERAL-AEROPUERTO",
+  "arts_router": [
+    "71",
+    "106",
+    "107",
+    "218",
+    "211"
+  ],
+  "arts_coloquial": [
+    "4",
+    "22",
+    "211",
+    "TABULADOR-CORRALON",
+    "210",
+    "218",
+    "219",
+    "74"
+  ],
+  "arts_bm25": [
+    "74",
+    "16",
+    "218",
+    "89"
+  ],
+  "arts_final": [
+    "71",
+    "106",
+    "107",
+    "218",
+    "211",
+    "4",
+    "22",
+    "TABULADOR-CORRALON",
+    "210",
+    "219",
+    "74",
+    "16",
+    "89"
+  ],
+  "razon_router": "El transporte de pasajeros (Uber) en zona federal requiere autorización; se prohíbe entrada/salida sin autorización en vías de acceso controlado; debe cubrirse peaje en casetas; la Policía Federal puede retener vehículos y requiere procedimiento legal para liberación.",
+  "n_chunks": 58,
+  "top": [
+    {
+      "art": "AERO-47",
+      "frac": "",
+      "score": 9.8,
+      "router": null
+    },
+    {
+      "art": "AERO-67",
+      "frac": "III",
+      "score": 9.7,
+      "router": null
+    },
+    {
+      "art": "AERO-2",
+      "frac": "III",
+      "score": 9.6,
+      "router": null
+    },
+    {
+      "art": "AERO-67",
+      "frac": "V",
+      "score": 9.5,
+      "router": null
+    },
+    {
+      "art": "71",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "106",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    }
+  ],
+  "guardrail": false,
+  "guardrail_razon": "",
+  "correccion_det": false,
+  "in_tok": 5371,
+  "out_tok": 355,
+  "costo": 0.021438,
+  "seg": 38.4
+}
+
+RESPUESTA:
+VEREDICTO: Únicamente si eres conductor de Uber, tienes un amparo de la SCJN que protege tu operación en vías federales y zonas de aeropuerto; exige que se respete antes de cualquier remisión.
+
+- El amparo SCJN reconoce a Uber como Empresa de Redes de Transporte (ERT), lo que le da base legal para operar en vías generales de comunicación y zonas federales como el aeropuerto.
+- Para que procedan el arrastre y el depósito, la Guardia Nacional debe levantar un inventario formal en el SIRSE y emitir una orden escrita; sin esa orden, el depósito permisionado tiene prohibido recibir tu vehículo.
+- Di con calma al elemento: "Soy conductor de Uber, tengo amparo de la SCJN vigente; solicito el folio y número de identificación del agente"; puedes registrar los datos de forma serena y discreta.
+- Si aun así intentan llevarse el vehículo, no te opongas físicamente: llama de inmediato al soporte jurídico de Uber y documenta todo con calma.
+
+FUENTE: Art. AERO-47; Art. AERO-67, Fracc. V — Reglamento de Servicios Auxiliares / Defensa Legal Uber (Vías Federales-Aeropuerto)
+
+==============================================================================
+[2] CIUDAD=CARRETERAS-FEDERAL  QUERY: Soy conductor de Uber, la Guardia Nacional me detuvo en el aeropuerto y ya pidieron la grúa para llevarse mi coche al corralón. ¿Pueden quedarse con el equipaje de mis pasajeros como garantía de pago de la grúa?
+------------------------------------------------------------------------------
+{
+  "cache_hit": false,
+  "query": "Soy conductor de Uber, la Guardia Nacional me detuvo en el aeropuerto y ya pidieron la grúa para llevarse mi coche al corralón. ¿Pueden quedarse con el equipaje de mis pasajeros como garantía de pago de la grúa?",
+  "ciudad": "CARRETERAS-FEDERAL",
+  "aero_gate": true,
+  "estrategia": "router_A+aeropuerto",
+  "ciudad_meta": "CARRETERAS-FEDERAL-AEROPUERTO",
+  "arts_router": [
+    "211",
+    "210",
+    "219",
+    "204",
+    "201"
+  ],
+  "arts_coloquial": [
+    "4",
+    "22",
+    "211",
+    "TABULADOR-CORRALON",
+    "210",
+    "218",
+    "219",
+    "74"
+  ],
+  "arts_bm25": [
+    "TABULADOR-CORRALON",
+    "85",
+    "204",
+    "203"
+  ],
+  "arts_final": [
+    "211",
+    "210",
+    "219",
+    "204",
+    "201",
+    "4",
+    "22",
+    "TABULADOR-CORRALON",
+    "218",
+    "74",
+    "85",
+    "203"
+  ],
+  "razon_router": "El ciudadano cuestiona si pueden retener equipaje de pasajeros como garantía de pago de grúa; los artículos regulan la liberación de vehículos retenidos, requisitos de documentación y garantías, pero NO autorizan retención de bienes de terceros.",
+  "n_chunks": 76,
+  "top": [
+    {
+      "art": "AERO-67",
+      "frac": "III",
+      "score": 9.8,
+      "router": null
+    },
+    {
+      "art": "AERO-47",
+      "frac": "",
+      "score": 9.7,
+      "router": null
+    },
+    {
+      "art": "AERO-36",
+      "frac": "",
+      "score": 9.6,
+      "router": null
+    },
+    {
+      "art": "AERO-64",
+      "frac": "III",
+      "score": 9.5,
+      "router": null
+    },
+    {
+      "art": "211",
+      "frac": "IV",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "210",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    }
+  ],
+  "guardrail": false,
+  "guardrail_razon": "",
+  "correccion_det": false,
+  "in_tok": 5561,
+  "out_tok": 244,
+  "costo": 0.020343,
+  "seg": 14.6
+}
+
+RESPUESTA:
+**No pueden retener el equipaje de tus pasajeros como garantía: la ley lo prohíbe expresamente.**
+
+- Únicamente si eres conductor de Uber: el amparo SCJN y la normativa de depósitos prohíben retener carga, equipajes o bienes como garantía de pago.
+- El corralón está obligado a entregar el equipaje en el momento en que se solicite, aunque el vehículo permanezca retenido.
+- La negativa genera responsabilidades penales, administrativas y civiles inmediatas por daños y perjuicios.
+- Con calma, solicita al agente y al operador de grúa que entreguen el equipaje ahora; puedes registrar la situación de forma serena y discreta como respaldo.
+
+FUENTE: Art. AERO-67, Fracc. III — Reglamento de Depósitos de Vehículos (Carreteras Federales / Aeropuerto)
+
+==============================================================================
+[3] CIUDAD=CARRETERAS-FEDERAL  QUERY: Manejo un tractocamión de carga federal. La Guardia Nacional me detuvo en la carretera y di positivo en la prueba de alcohol con 0.1 mg/l en aire. Me dicen que me van a quitar el camión y mandarlo al depósito. ¿Es legal que me lo quiten por esa cantidad y qué multa me toca?
+------------------------------------------------------------------------------
+{
+  "cache_hit": false,
+  "query": "Manejo un tractocamión de carga federal. La Guardia Nacional me detuvo en la carretera y di positivo en la prueba de alcohol con 0.1 mg/l en aire. Me dicen que me van a quitar el camión y mandarlo al depósito. ¿Es legal que me lo quiten por esa cantidad y qué multa me toca?",
+  "ciudad": "CARRETERAS-FEDERAL",
+  "aero_gate": false,
+  "estrategia": "router_A",
+  "ciudad_meta": "CARRETERAS-FEDERAL",
+  "arts_router": [
+    "93",
+    "217",
+    "218",
+    "211",
+    "210"
+  ],
+  "arts_coloquial": [
+    "4",
+    "22"
+  ],
+  "arts_bm25": [
+    "93",
+    "89",
+    "74",
+    "2"
+  ],
+  "arts_final": [
+    "93",
+    "217",
+    "218",
+    "211",
+    "210",
+    "4",
+    "22",
+    "89",
+    "74",
+    "2"
+  ],
+  "razon_router": "Conducir con 0.1 mg/l de alcohol es infracción grave con multa de 100-200 UMA y retiro de circulación; el vehículo será depositado en corralón conforme a los procedimientos de retención y liberación establecidos.",
+  "n_chunks": 92,
+  "top": [
+    {
+      "art": "93",
+      "frac": "I",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "217",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "218",
+      "frac": "III",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "211",
+      "frac": "I",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "210",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "4",
+      "frac": "X",
+      "score": 10.0,
+      "router": false
+    }
+  ],
+  "guardrail": false,
+  "guardrail_razon": "",
+  "correccion_det": false,
+  "in_tok": 7276,
+  "out_tok": 256,
+  "costo": 0.025668,
+  "seg": 14.0
+}
+
+RESPUESTA:
+Te multarán y retirarán el vehículo de circulación: como conductor de autotransporte federal, superaste el límite permitido y la sanción incluye ambas medidas.
+- Tu nivel: 0.1 mg/l en aire expirado; límite para autotransporte federal: 0.0 mg/l — cualquier cantidad positiva es infracción.
+- Multa: 100 a 200 veces la cuota diaria (≈ $11,731 MXN a $23,462 MXN) del Reglamento; el retiro del vehículo a depósito de la SCT es obligatorio y legal.
+- El Policía Federal además te pondrá a disposición del Ministerio Público de la Federación.
+- Mantén la calma, trata al oficial con respeto; puedes solicitar su número de identificación y registrar los datos de forma serena para respaldar tu caso.
+
+FUENTE: Art. 93, Fracc. I y II — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal
+
+==============================================================================
+[4] CIUDAD=CARRETERAS-FEDERAL  QUERY: Llevaba un cargamento en mi camión de autotransporte federal por carretera y la Guardia Nacional me mandó al corralón porque no traía la tarjeta de circulación. ¿De cuánto es la multa por no traerla y qué pasa si el depósito acepta mi camión sin que el oficial le entregue una orden de remisión por escrito?
+------------------------------------------------------------------------------
+{
+  "cache_hit": false,
+  "query": "Llevaba un cargamento en mi camión de autotransporte federal por carretera y la Guardia Nacional me mandó al corralón porque no traía la tarjeta de circulación. ¿De cuánto es la multa por no traerla y qué pasa si el depósito acepta mi camión sin que el oficial le entregue una orden de remisión por escrito?",
+  "ciudad": "CARRETERAS-FEDERAL",
+  "aero_gate": false,
+  "estrategia": "router_A",
+  "ciudad_meta": "CARRETERAS-FEDERAL",
+  "arts_router": [
+    "85",
+    "86",
+    "217",
+    "218",
+    "219",
+    "211"
+  ],
+  "arts_coloquial": [
+    "4",
+    "22",
+    "211",
+    "TABULADOR-CORRALON",
+    "210",
+    "218",
+    "219",
+    "74"
+  ],
+  "arts_bm25": [
+    "2",
+    "TABULADOR-CORRALON",
+    "135",
+    "24"
+  ],
+  "arts_final": [
+    "85",
+    "86",
+    "217",
+    "218",
+    "219",
+    "211",
+    "4",
+    "22",
+    "TABULADOR-CORRALON",
+    "210",
+    "74",
+    "2",
+    "135",
+    "24"
+  ],
+  "razon_router": "Falta de tarjeta de circulación vigente (Art. 85-86), retiro de circulación y remisión a depósito (Art. 217-218), y requisitos legales para liberación del vehículo sin orden escrita de remisión (Art. 219, 211).",
+  "n_chunks": 148,
+  "top": [
+    {
+      "art": "85",
+      "frac": "I",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "86",
+      "frac": "II",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "217",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "218",
+      "frac": "III",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "219",
+      "frac": "IV",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "211",
+      "frac": "I",
+      "score": 10.0,
+      "router": true
+    }
+  ],
+  "guardrail": false,
+  "guardrail_razon": "",
+  "correccion_det": false,
+  "in_tok": 8246,
+  "out_tok": 342,
+  "costo": 0.029868,
+  "seg": 15.2
+}
+
+RESPUESTA:
+La multa es de 30 a 40 veces la cuota diaria (≈ $3,519 MXN a $4,692 MXN) y la remisión al depósito es procedente, pero solo si también te faltaba la licencia de manejo vigente al mismo tiempo.
+- Multa: 30 a 40 veces la cuota diaria (≈ $3,519 MXN a $4,692 MXN) (autotransporte federal); el monto en pesos no aparece literal en el reglamento indexado.
+- La remisión al depósito por falta de tarjeta de circulación procede únicamente si ADEMÁS no portabas licencia de manejo vigente; si sí traías licencia, la remisión no tiene sustento en el Art. 74, Frac. IV inciso a).
+- Si el depósito recibió tu vehículo sin boleta de infracción requisitada por el oficial, el procedimiento fue irregular: solicita con calma el folio de la boleta y el número de identificación del agente, y documenta todo de forma serena.
+- Puedes grabar discretamente y presentar impugnación ante la SCT; no confrontes al oficial, actúa con respeto en todo momento.
+
+FUENTE: Art. 86, Fracc. II; Art. 74, Fracc. IV, inciso a); Art. 218, Fracc. II — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal
+
+==============================================================================
+[5] CIUDAD=CARRETERAS-FEDERAL  QUERY: Iba manejando mi coche extranjero de visita en México por la autopista federal y la Guardia Nacional me detuvo. No traía mi forma migratoria a la mano. El oficial me dice que me va a entregar a migración y que mi auto se va remitido al corralón. ¿Tiene la facultad de mandar mi carro al depósito por eso?
+------------------------------------------------------------------------------
+{
+  "cache_hit": false,
+  "query": "Iba manejando mi coche extranjero de visita en México por la autopista federal y la Guardia Nacional me detuvo. No traía mi forma migratoria a la mano. El oficial me dice que me va a entregar a migración y que mi auto se va remitido al corralón. ¿Tiene la facultad de mandar mi carro al depósito por eso?",
+  "ciudad": "CARRETERAS-FEDERAL",
+  "aero_gate": false,
+  "estrategia": "router_A",
+  "ciudad_meta": "CARRETERAS-FEDERAL",
+  "arts_router": [
+    "89",
+    "88",
+    "61",
+    "211",
+    "218"
+  ],
+  "arts_coloquial": [
+    "4",
+    "22",
+    "211",
+    "TABULADOR-CORRALON",
+    "210",
+    "218",
+    "219",
+    "74"
+  ],
+  "arts_bm25": [
+    "89",
+    "TABULADOR-CORRALON",
+    "201",
+    "197"
+  ],
+  "arts_final": [
+    "89",
+    "88",
+    "61",
+    "211",
+    "218",
+    "4",
+    "22",
+    "TABULADOR-CORRALON",
+    "210",
+    "219",
+    "74",
+    "201",
+    "197"
+  ],
+  "razon_router": "El vehículo extranjero requiere documentación migratoria legal (Art. 89); puede transitar observando tratados internacionales (Art. 88); hay disposiciones para vehículos extranjeros temporales (Art. 61); la retención y depósito requieren procedimiento específico con solicitud de liberación (Arts. 211, 218).",
+  "n_chunks": 61,
+  "top": [
+    {
+      "art": "89",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "88",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "61",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "211",
+      "frac": "I",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "218",
+      "frac": "III",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "4",
+      "frac": "II",
+      "score": 10.0,
+      "router": false
+    }
+  ],
+  "guardrail": false,
+  "guardrail_razon": "",
+  "correccion_det": false,
+  "in_tok": 6974,
+  "out_tok": 248,
+  "costo": 0.024642,
+  "seg": 14.3
+}
+
+RESPUESTA:
+**Sí, el oficial tiene facultad: si no acreditas tu internación legal, tu vehículo será remitido al depósito y tú entregado a migración.**
+
+- El Art. 89 exige que conductores con placas extranjeras acrediten la internación legal del vehículo y su legal estancia migratoria; si no lo haces, ambas consecuencias proceden.
+- Busca ahora mismo tu forma migratoria (FMM/tarjeta de visitante) en la guantera, maleta o correo electrónico (puede ser digital); si la encuentras y la presentas, el escenario cambia completamente.
+- Mantén la calma, habla con respeto al oficial y solicita su número de placa o identificación con educación; puedes registrar los datos de la situación de forma serena y discreta.
+
+FUENTE: Art. 89 — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal
+
+==============================================================================
+[6] CIUDAD=CARRETERAS-FEDERAL  QUERY: Se descompuso mi carro particular en la carretera federal y contraté una grúa. El chofer de la grúa nos dijo que nos subiéramos al carro para avanzar mientras lo remolcaba, pero la Guardia Nacional nos paró y nos quiere multar. ¿Existe alguna multa por ir dentro del carro remolcado?
+------------------------------------------------------------------------------
+{
+  "cache_hit": false,
+  "query": "Se descompuso mi carro particular en la carretera federal y contraté una grúa. El chofer de la grúa nos dijo que nos subiéramos al carro para avanzar mientras lo remolcaba, pero la Guardia Nacional nos paró y nos quiere multar. ¿Existe alguna multa por ir dentro del carro remolcado?",
+  "ciudad": "CARRETERAS-FEDERAL",
+  "aero_gate": false,
+  "estrategia": "router_A",
+  "ciudad_meta": "CARRETERAS-FEDERAL",
+  "arts_router": [
+    "74",
+    "82",
+    "157"
+  ],
+  "arts_coloquial": [
+    "4",
+    "22",
+    "211",
+    "TABULADOR-CORRALON",
+    "210",
+    "218",
+    "219",
+    "74"
+  ],
+  "arts_bm25": [
+    "TABULADOR-CORRALON",
+    "89",
+    "61",
+    "85"
+  ],
+  "arts_final": [
+    "74",
+    "82",
+    "157",
+    "4",
+    "22",
+    "211",
+    "TABULADOR-CORRALON",
+    "210",
+    "218",
+    "219",
+    "89",
+    "61",
+    "85"
+  ],
+  "razon_router": "Artículo 74 prohíbe llevar personas en vehículos remolcados; Artículo 82 obliga a tomar medidas ante fallas mecánicas; Artículo 157 requiere equipo especial para remolcar.",
+  "n_chunks": 66,
+  "top": [
+    {
+      "art": "74",
+      "frac": "III",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "82",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "157",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "4",
+      "frac": "II",
+      "score": 10.0,
+      "router": false
+    },
+    {
+      "art": "22",
+      "frac": "II",
+      "score": 10.0,
+      "router": false
+    },
+    {
+      "art": "211",
+      "frac": "I",
+      "score": 10.0,
+      "router": false
+    }
+  ],
+  "guardrail": false,
+  "guardrail_razon": "",
+  "correccion_det": false,
+  "in_tok": 7046,
+  "out_tok": 229,
+  "costo": 0.024573,
+  "seg": 12.9
+}
+
+RESPUESTA:
+El reglamento indexado no contiene ese dato específico sobre multa por viajar dentro de un vehículo remolcado.
+
+- Lo que sí regula el Art. 157 es que remolcar sin equipo especial de seguridad se multa con 40 a 50 veces la cuota diaria (≈ $4,692 MXN a $5,866 MXN) — esa infracción recae sobre el operador de la grúa, no sobre ti.
+- Tú, como pasajero del vehículo remolcado, no eres el conductor infractor; exige al agente que señale el artículo exacto que te sanciona a ti.
+- Mantén la calma, solicita el número de identificación del oficial con respeto y, si deseas, registra los datos de la situación de forma serena.
+
+FUENTE: Art. 157 — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal
+
+==============================================================================
+[7] CIUDAD=CARRETERAS-FEDERAL  QUERY: La Guardia Nacional llevó mi auto particular al corralón federal por una infracción. El dueño de la grúa me quiere cobrar una tarifa altísima por el arrastre y los días de depósito, pero no me quiere dar la memoria descriptiva ni aparece nada en el SIRSE. ¿Tengo que pagarle a la grúa si no registró el servicio en la plataforma?
+------------------------------------------------------------------------------
+{
+  "cache_hit": false,
+  "query": "La Guardia Nacional llevó mi auto particular al corralón federal por una infracción. El dueño de la grúa me quiere cobrar una tarifa altísima por el arrastre y los días de depósito, pero no me quiere dar la memoria descriptiva ni aparece nada en el SIRSE. ¿Tengo que pagarle a la grúa si no registró el servicio en la plataforma?",
+  "ciudad": "CARRETERAS-FEDERAL",
+  "aero_gate": false,
+  "estrategia": "router_A",
+  "ciudad_meta": "CARRETERAS-FEDERAL",
+  "arts_router": [
+    "211",
+    "210",
+    "218",
+    "TABULADOR-CORRALON",
+    "206",
+    "207"
+  ],
+  "arts_coloquial": [
+    "4",
+    "22",
+    "211",
+    "TABULADOR-CORRALON",
+    "210",
+    "218",
+    "219",
+    "74"
+  ],
+  "arts_bm25": [
+    "TABULADOR-CORRALON",
+    "74",
+    "211",
+    "218"
+  ],
+  "arts_final": [
+    "211",
+    "210",
+    "218",
+    "TABULADOR-CORRALON",
+    "206",
+    "207",
+    "4",
+    "22",
+    "219",
+    "74"
+  ],
+  "razon_router": "El ciudadano cuestiona el cobro de la grúa sin registro en SIRSE; los artículos regulan la liberación de vehículos retenidos, el procedimiento de retiro, las tarifas autorizadas y la documentación requerida.",
+  "n_chunks": 54,
+  "top": [
+    {
+      "art": "211",
+      "frac": "V",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "210",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "218",
+      "frac": "III",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "TABULADOR-CORRALON",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "206",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    },
+    {
+      "art": "207",
+      "frac": "",
+      "score": 10.0,
+      "router": true
+    }
+  ],
+  "guardrail": false,
+  "guardrail_razon": "",
+  "correccion_det": false,
+  "in_tok": 6833,
+  "out_tok": 366,
+  "costo": 0.025989,
+  "seg": 17.3
+}
+
+RESPUESTA:
+No estás obligado a pagar al permisionario si no te entrega el inventario del vehículo ni acredita el servicio conforme al tabulador oficial; exige ambos antes de pagar un solo peso.
+- El reglamento exige que el permisionario entregue el vehículo en las condiciones que consten en su inventario; sin inventario, el cobro no tiene respaldo legal.
+- Las tarifas de arrastre y depósito están reguladas por el tabulador oficial (ej. grúa tipo A: 12 UMA de banderazo + 0.30 UMA/km); cualquier cobro superior a ese tabulador es improcedente.
+- Si el servicio no aparece en el SIRSE y no hay memoria descriptiva, el permisionario no puede acreditar el servicio prestado; solicita por escrito el inventario, la boleta de infracción y el desglose tarifario.
+- Mantén la calma, graba o documenta discretamente la situación, pide el número de identificación del operador y, si persiste el cobro irregular, presenta queja ante la SCT o la Policía Federal de Caminos.
+
+FUENTE: Art. 211, Fracc. V; Art. 219, Fracc. IV — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal; Art. TABULADOR-CORRALON — Tabulador de Servicios Auxiliares
+
+
+COSTO TOTAL: $0.1725

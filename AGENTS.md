@@ -1,5 +1,12 @@
 PASO CERO PARA SISTEMA RAG
 
+## REGLAS DE TRABAJO (jun2026)
+1. GUARDIAN DE NO-REGRESION: ningun fix es valido sin `tests/harness_produccion.py --si` verde. Ver docs/RED_DE_SEGURIDAD.md.
+2. Handoffs numerados: HANDOFF_AAAA-MM-DD_N.md en la raiz; el numero mas alto manda. Historico en docs/handoffs_archivo/.
+3. $0 primero: editar archivos/memoria/skills NO gasta. Evals/harness/Sonnet SI gastan -> pedir OK explicito antes.
+4. No refactorizar codigo sin baseline verde previo.
+
+
 PASO CERO: Arquitectura de RAG Agéntico para Producción
 Fase 1. Inventario y alcance
 •	1.1. Designar responsables (patrocinador y coordinador de datos).

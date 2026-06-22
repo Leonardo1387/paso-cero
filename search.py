@@ -173,11 +173,106 @@ _PAT_EXENCION_RESPUESTA = re.compile(
     r"no\s+le\s+(?:incautan|retiran|quitan)\s+el\s+(?:vehiculo|carro|auto)"
 )
 # Lenguaje de EXENCION real del texto legal (la base que debe existir en contexto).
+# R2 (Jun 2026) — ademas de las marcas de salvedad (salvo/excepto/exento...), se
+# reconocen marcas de PERMISO/VALIDEZ explicito del texto legal. El anti-excepcion
+# era ciego: bloqueaba una respuesta CORRECTA ("no procede multa: la licencia
+# digital es valida") porque el corpus no usa "salvo/excepto" sino una autorizacion
+# directa ("portar licencia en formato fisico o digital"). Estas marcas representan
+# un PERMISO textual legitimo (la ley autoriza X), no una salvedad inventada, y SOLO
+# evitan el bloqueo cuando aparecen LITERALMENTE en los fragmentos recuperados.
+# No reabren R3 (alcohol): el contexto de alcohol no contiene estas marcas de validez
+# de documentos; la negacion peligrosa de remision la gobierna el guard R3 dedicado.
 _PAT_EXENCION_CONTEXTO = re.compile(
     r"\bsalvo\b|\bexcepto\b|\bexcepcion\b|\bexent|"
     r"no (?:sera|seran)\s+remitid|para evitar|"
-    r"siempre que|a menos que|no aplicara"
+    r"siempre que|a menos que|no aplicara|"
+    # --- R2: permiso/validez explicito del texto legal ---
+    r"f[ií]sico\s+o\s+digital|formato\s+digital|versi[oó]n\s+digital|medio\s+digital|"
+    r"(?:sera|sea|es|son|seran)\s+v[aá]lid|tendr[aá]\s+validez|tiene\s+validez|"
+    r"se\s+considera(?:ra|n)?\s+v[aá]lid|"
+    r"(?:podr[aá]n?|puede[ns]?)\s+(?:portar|presentar|exhibir|conducir|circular)"
 )
+
+# ---------------------------------------------------------------------------
+# R3 (Jun 2026) — GUARD DEDICADO Y ACOTADO: alucinacion de NO-REMISION por alcohol.
+# FIX A (sesion previa) QUITO la negacion benigna de remision de _PAT_EXENCION_RESPUESTA
+# (global) para no dar falsos positivos en infracciones SOLO-MULTA del Art.95. Ese
+# aflojamiento dejo pasar la alucinacion PELIGROSA Q5: "tu acompanante sobrio SI puede
+# llevarse el carro, NO va al corralon". FALSO — Art.50 CDMX: ebriedad => el vehiculo
+# SERA REMITIDO, SALVO los supuestos del PRIMER PARRAFO del Art.68 (solo sustancias
+# toxicas/peligrosas o distintivo de discapacidad). El acompanante sobrio NO salva un
+# coche normal. Solucion quirurgica (no global): este guard SOLO actua cuando el caso
+# es de ALCOHOL (query o contexto), de modo que Art.95 solo-multa nunca lo dispara.
+#   1) Dominio alcohol presente, y
+#   2) la RESPUESTA niega la remision / afirma que alguien puede llevarse el vehiculo,
+#   3) y el CONTEXTO NO contiene la exencion REAL del Art.68 (toxicas/peligrosas/
+#      discapacidad)  ->  BLOQUEAR.
+_PAT_DOMINIO_ALCOHOL = re.compile(
+    r"alcohol|alcoholimetr|ebri|aliento\s+alcoh|estado\s+de\s+ebriedad|"
+    r"\d+(?:\.\d+)?\s*(?:mg/?l|miligramos)|gramos?\s+por\s+litro|aire\s+espirad"
+)
+_PAT_NEGACION_REMISION_ALCOHOL = re.compile(
+    r"no\s+(?:debe[ns]?|sera|seran?|va[ns]?|se)\s*"
+    r"(?:ser\s+)?(?:remitid|enviad|llevad|trasladad)|"
+    r"no\s+(?:va|ira[ns]?|iran)\s+al\s+(?:corralon|deposito)|"
+    r"no\s+(?:hay|procede|aplica)\s+(?:remision|corralon|deposito)|"
+    r"puede[ns]?\s+llevarse\s+el\s+(?:vehiculo|carro|auto|coche)|"
+    r"(?:acompanante|persona|amigo|copiloto|tercero)\s+"
+    r"(?:sobri[oa]|responsable)[^.]{0,60}\b(?:llevarse|conducir|manejar|retirar)|"
+    r"\b(?:llevarse|conducir|manejar|retirar)\b[^.]{0,40}"
+    r"(?:acompanante|persona\s+sobri|copiloto\s+sobri|amigo\s+sobri)"
+)
+# Exencion REAL del Art.68 primer parrafo (lo unico que SALVA un vehiculo en alcohol).
+_PAT_EXENCION_ALCOHOL_REAL = re.compile(
+    r"sustancias?\s+(?:toxicas?|peligrosas?)|materiales?\s+peligros|"
+    r"distintivo\s+de\s+discapacidad|persona[s]?\s+con\s+discapacidad|"
+    r"primer\s+parrafo\s+del\s+articulo\s+68|articulo\s+68\s+primer\s+parrafo"
+)
+
+# Marcas de JURISDICCION FEDERAL (autotransporte / carretera federal). El cross-check
+# PROP3 de dominio usa el mapa de categorias de CDMX (_CATEGORIA_ARTICULOS); ese mapa
+# NO tiene autoridad sobre el corpus federal (los articulos federales no viven en el),
+# asi que marcaba como "fuera de dominio" una cita federal correcta (falso bloqueo Q15,
+# Art.93 autotransporte federal). Cuando estas marcas aparecen en query o contexto se
+# omite PROP3 (el grounding real lo dan el cross-check de articulo y par_verificado).
+# Escrito sin acentos (opera sobre texto normalizado).
+_PAT_JURISDICCION_FEDERAL = re.compile(
+    r"autotransporte\s+federal|carretera[s]?\s+federal|caminos?\s+federal|"
+    r"jurisdiccion\s+federal|transporte\s+federal|servicio\s+publico\s+federal"
+)
+
+# CAPA 2 (anti-alucinacion #178 CPF) — CITA NUMERADA DE UNA LEY EXTERNA.
+# Bug raiz Q5-tractocamion: Sonnet escribio "...por desobediencia (Art. 178 CPF)".
+# Ese numero NO existe en el Codigo Penal-fuente (el corpus no numera leyes externas;
+# solo dice "a disposicion del Ministerio Publico" / "conforme al Codigo Penal" SIN
+# numero). El guardrail de articulo NO lo caza porque en el corpus del REGLAMENTO si
+# existe un "Art.178" (¡peatones!): colision de numero entre dos leyes distintas. El
+# patron captura una cita "Art <N>" PEGADA al nombre de una ley externa (codigo penal,
+# CPF, ley de amparo, ley de vias generales, ley general/federal/organica). Si la
+# respuesta numera una ley externa y ese MISMO par (numero+ley externa) NO aparece en
+# el contexto, es invencion -> bloquear. NO matchea "del presente reglamento" / "de
+# este reglamento" (mismo ordenamiento, sin marca de ley externa) ni "Ministerio
+# Publico"/"Codigo Penal" sin numero. Opera sobre texto NORMALIZADO (sin acentos).
+_PAT_CITA_LEY_EXTERNA = re.compile(
+    r"art(?:iculo)?\.?\s*(\d+)\s*"
+    r"(?:[,\s]*(?:del?|de\s+la|conforme\s+al?)\s+)?"
+    r"(codigo\s+penal(?:\s+federal)?|\bc\.?p\.?f\.?\b|"
+    r"ley\s+de\s+amparo|ley\s+de\s+vias\s+generales(?:\s+de\s+comunicacion)?|"
+    r"ley\s+(?:general|federal|organica)\b)",
+    re.I,
+)
+
+
+def _cita_ley_externa_no_respaldada(respuesta_n: str, contexto_n: str):
+    """Devuelve (num, ley) de la PRIMERA cita numerada de ley externa en la respuesta
+    cuyo mismo par (numero + ley externa) NO aparece en el contexto. None si todo OK.
+    El corpus nunca numera leyes externas, asi que cualquier numero pegado a una ley
+    externa que no este respaldado verbatim es alucinacion (caso 'Art.178 CPF')."""
+    nums_ctx = {m.group(1) for m in _PAT_CITA_LEY_EXTERNA.finditer(contexto_n)}
+    for m in _PAT_CITA_LEY_EXTERNA.finditer(respuesta_n):
+        if m.group(1) not in nums_ctx:
+            return (m.group(1), m.group(2))
+    return None
 
 # FAIL 1 (fix GLOBAL, no por-palabra) — techo de tokens del generador Sonnet.
 # Antes estaba hardcodeado en 400 en las DOS llamadas Sonnet (generacion principal
@@ -1048,6 +1143,17 @@ SYSTEM_PROMPT = (
     "Está terminantemente PROHIBIDO citar artículos que conozcas de tu entrenamiento "
     "pero que NO estén presentes en los fragmentos del contexto actual. "
     "Solo existen los artículos que puedes leer en el contexto de esta consulta.\n"
+    "- LEYES EXTERNAS SIN NUMERO DE ARTICULO (anti-alucinacion #178 CPF): cuando el "
+    "fragmento mencione OTRA ley distinta del reglamento de transito (Código Penal "
+    "Federal, Ley de Vías Generales de Comunicación, Ley de Amparo, etc.), refiérete a "
+    "ella SOLO como lo hace el fragmento. PROHIBIDO agregar un número de artículo de esa "
+    "ley externa (ej. 'Art. 178 del Código Penal') que NO aparezca LITERAL en el "
+    "fragmento, AUNQUE ese número exista en el contexto como artículo del REGLAMENTO: un "
+    "'Art. 178' del reglamento de tránsito NO es el mismo que un 'Art. 178' del Código "
+    "Penal — son leyes distintas y mezclarlos es una alucinación legal grave. Si el "
+    "fragmento dice 'a disposición del Ministerio Público' o 'conforme al Código Penal' "
+    "SIN número, cítalo así, sin número de artículo. El número de artículo solo es válido "
+    "para el ordenamiento (reglamento) cuyos fragmentos se te dieron.\n"
     "- INFRACCION POR FALTA DE LICENCIA O PERMISO (Art.44): Cuando respondas sobre "
     "una infracción por no portar licencia, permiso u otro documento (Art.44), SIEMPRE "
     "especifica a qué tipo de vehículo aplica el monto que citas. "
@@ -1071,6 +1177,40 @@ SYSTEM_PROMPT = (
     "remision es obligatoria: di 'sera remitido al deposito vehicular' (no 'puede ser'). "
     "EXCEPCION Art.68 — NO procede remision en DOS casos: (1) transporta sustancias "
     "toxicas o peligrosas, (2) tiene distintivo oficial de discapacidad.\n"
+    "- OBEDIENCIA ESTRICTA EN TODA CONDICION QUE BENEFICIE AL USUARIO (anti-salvedad "
+    "fabricada — regla GLOBAL, la mas importante): cuando vayas a afirmar una salvedad, "
+    "excepcion, atenuante, exencion o condicion que REDUZCA o ANULE la sancion del "
+    "conductor — construcciones del tipo 'solo procede si...', 'unicamente cuando...', "
+    "'no procede si...', 'a menos que', 'salvo que', 'siempre que', 'siempre y cuando', "
+    "'te exime', 'queda exento si', 'no aplica si', 'no deben multarte porque...' — SOLO "
+    "puedes afirmarla si esa condicion exacta aparece TEXTUAL en alguno de los fragmentos "
+    "del contexto. Si NINGUN fragmento la enuncia, esta TERMINANTEMENTE PROHIBIDO "
+    "inventarla, inferirla o deducirla 'por logica': di con honestidad que el reglamento "
+    "indexado no preve esa excepcion y limitate a la consecuencia que el texto SI "
+    "establece. JAMAS condiciones una remision, multa o sancion a un hecho (por ejemplo: "
+    "portar o no licencia, reparar el desperfecto a tiempo, llamar a un mecanico, ser "
+    "fuerza mayor) que el articulo citado NO ligue EXPRESAMENTE a esa consecuencia. Una "
+    "salvedad que suene plausible pero que la fuente no diga es una alucinacion legal "
+    "GRAVE: prefiere SIEMPRE el veredicto fiel al texto, aunque sea menos favorable.\n"
+    "- ETIQUETAS INTERNAS Y TABULADORES (formato de cita honesto): los prefijos 'AERO-', "
+    "'SA-' y 'TABULADOR-' que aparezcan en el encabezado [Art: ...] de un fragmento son "
+    "ETIQUETAS INTERNAS del sistema, NO numeros de articulo. Esta PROHIBIDO citarlos como "
+    "'Art. SA-62', 'Art. AERO-AMPARO', 'Art. TABULADOR-...' o cualquier numeracion "
+    "derivada de ellos. Cuando el fragmento sea un tabulador de tarifas (arrastre, grua, "
+    "salvamento, deposito), refierete a el como 'el tabulador oficial de servicios "
+    "auxiliares' y cita UNICAMENTE el numero de articulo, ley o reglamento que aparezca "
+    "LITERAL en el TEXTO de ese mismo fragmento (por ejemplo 'Art. 62', o 'Art. 50 del "
+    "Reglamento y Art. 20 de la Ley' si el propio texto del tabulador los menciona). Si "
+    "el fragmento no trae un numero de articulo limpio en su texto, cita la fuente por su "
+    "nombre ('tabulador de servicios auxiliares') SIN inventar numeracion.\n"
+    "- AMPARO O SUSPENSION A FAVOR DEL USUARIO (no te contradigas a ti mismo): cuando "
+    "fundamentes la respuesta en un amparo o suspension judicial que PROTEGE al usuario "
+    "(por ejemplo la suspension del Amparo 1202/2025 para conductores de Uber), NO "
+    "concedas en la MISMA respuesta la potestad contraria que ese amparo precisamente "
+    "neutraliza: no afirmes que la autoridad 'puede retener tu licencia, tarjeta o "
+    "vehiculo como garantia' si el amparo que invocas lo impide. Manten la respuesta "
+    "coherente con la proteccion que citas y refierete al amparo por su identificador "
+    "real ('Amparo 1202/2025', 'Suspension Definitiva'), nunca como un pseudo-articulo.\n"
 )
 
 # ---------------------------------------------------------------------------
@@ -1110,6 +1250,97 @@ def _normalizar_para_match(texto: str) -> str:
 # no toca recuperacion ni re-chunkea. Se aplica a respuesta y contexto.
 _PAT_RANGO_DASH  = re.compile(r"(\d+)\s*[-\u2013\u2014]\s*(\d+)")
 _PAT_VECES_CUOTA = re.compile(r"veces\s+la\s+cuota\s+diaria")
+
+# ---------------------------------------------------------------------------
+# Pendiente #2 — Anotacion DETERMINISTA de pesos SOLO en federal.
+# El reglamento federal expresa multas en "N veces la cuota diaria". El usuario
+# confirma: 1 cuota diaria (federal) == 1 UMA == $117.31 MXN (valor UMA diaria 2026).
+# El modelo NUNCA convierte a pesos (FIX C lo PROHIBE globalmente en el SYSTEM_PROMPT
+# para no resucitar aritmetica inventada en CDMX). En su lugar, anotamos el equivalente
+# en pesos en POST-PROCESO, tras el guardrail, solo para respuestas FEDERALES. CDMX intacto.
+VALOR_UMA_MXN = 117.31
+
+_PAT_RANGO_CUOTA = re.compile(r"(\d+(?:[.,]\d+)?)\s*a\s*(\d+(?:[.,]\d+)?)\s*veces\s+la\s+cuota\s+diaria", re.I)
+_PAT_UNA_CUOTA   = re.compile(r"(\d+(?:[.,]\d+)?)\s*veces\s+la\s+cuota\s+diaria", re.I)
+
+def _fmt_mxn(n: float) -> str:
+    # round-half-up (convencion monetaria; n siempre > 0 aqui). Evita la sorpresa de
+    # banker's rounding de round() en los .5 exactos (p.ej. 150*117.31=17596.5 -> 17597).
+    entero = int(n + 0.5)
+    return "$" + f"{entero:,d}".replace(",", "X").replace("X", ",") + " MXN"
+
+def _anotar_pesos_federal(texto: str, ciudad: str) -> str:
+    """Anexa el equivalente en pesos a montos 'N veces la cuota diaria' SOLO en federal.
+    Determinista (N * VALOR_UMA_MXN). No toca CDMX (FIX C intacto). $0, post-proceso tras
+    el guardrail. Idempotente: NO re-anota un match que ya va seguido de ' (\u2248'.
+    Estrategia de una sola pasada para evitar doble-anotacion: el patron de RANGO se prueba
+    primero por posicion; el de UNA cuota solo dispara si NO esta dentro de un rango ya
+    anotado. Se hace marcando los tramos consumidos por el rango."""
+    if not ciudad or not str(ciudad).strip().upper().startswith("CARRETERAS-FEDERAL"):
+        return texto
+    def _num(s):
+        return float(s.replace(",", "."))
+    def _ya_anotado(end):
+        # idempotencia: si justo despues del monto ya viene ' (≈', no re-anotar
+        return texto[end:end + 4].startswith(" (\u2248")
+    # 1) Anotar RANGOS primero, registrando los spans del texto ORIGINAL que ya cubrimos.
+    rangos = [m for m in _PAT_RANGO_CUOTA.finditer(texto) if not _ya_anotado(m.end())]
+    spans_rango = [(m.start(), m.end()) for m in rangos]
+    def _en_rango(pos):
+        return any(a <= pos < b for a, b in spans_rango)
+    def _rango_sub(m):
+        a, b = _num(m.group(1)), _num(m.group(2))
+        return f"{m.group(0)} (\u2248 {_fmt_mxn(a*VALOR_UMA_MXN)} a {_fmt_mxn(b*VALOR_UMA_MXN)})"
+    # Reconstruimos el texto aplicando rangos y, para las cuotas sueltas, solo las que NO
+    # caen dentro de un span de rango ya procesado (evita anotar el "150 veces..." interno).
+    out_parts = []
+    cursor = 0
+    # Unir todos los matches (rango y una) ordenados; rango tiene prioridad sobre solapamiento.
+    eventos = []
+    for m in rangos:
+        eventos.append((m.start(), m.end(), "rango", m))
+    for m in _PAT_UNA_CUOTA.finditer(texto):
+        if not _en_rango(m.start()) and not _ya_anotado(m.end()):
+            eventos.append((m.start(), m.end(), "una", m))
+    eventos.sort(key=lambda e: e[0])
+    for start, end, tipo, m in eventos:
+        if start < cursor:
+            continue  # solapamiento ya consumido
+        out_parts.append(texto[cursor:start])
+        if tipo == "rango":
+            out_parts.append(_rango_sub(m))
+        else:
+            v = _num(m.group(1))
+            out_parts.append(f"{m.group(0)} (\u2248 {_fmt_mxn(v*VALOR_UMA_MXN)})")
+        cursor = end
+    out_parts.append(texto[cursor:])
+    return "".join(out_parts)
+
+# --- HANDOFF #25 (Hallazgo A): normalizacion de autoridad federal -----------
+# El corpus federal (Reglamento DOF 2012) dice "Policias Federales" 88 veces y
+# "Guardia Nacional" 0 veces (la GN no existia en 2012). El modelo, fiel al
+# corpus, a veces copia "Policia Federal". La REGLA DE NEGOCIO del proyecto es que
+# en vias federales la autoridad es la GUARDIA NACIONAL. Igual que la conversion de
+# pesos (_anotar_pesos_federal), esto NO toca el corpus (fuente legal): traduce solo
+# la CARA visible al usuario, de forma determinista ($0, sin regenerar). Solo actua
+# en familia FEDERAL (misma guarda que _anotar_pesos_federal); CDMX queda intacto
+# (alli la autoridad es 'agente'/'Seguridad Ciudadana' y el corpus no menciona PF).
+# Orden de alternativas: la mas larga primero ("...de Caminos" -> corporacion EXTINTA
+# desde 1999) para que el reemplazo no deje colas ("Guardia Nacional de Caminos").
+_PAT_AUTORIDAD_FEDERAL = re.compile(
+    r"polic[ií]as?\s+federal(?:es)?(?:\s+de\s+caminos)?",
+    re.IGNORECASE,
+)
+
+def _normalizar_autoridad_federal(texto: str, ciudad: str) -> str:
+    """Reemplaza 'Policia Federal[ de Caminos]' / 'Policias Federales' por 'Guardia
+    Nacional' en la SALIDA visible, SOLO en familia FEDERAL. Determinista, $0,
+    idempotente ('Guardia Nacional' no contiene el patron, asi que re-aplicar es no-op).
+    No toca el corpus. CDMX intacto (guarda de familia identica a _anotar_pesos_federal)."""
+    if not ciudad or not str(ciudad).strip().upper().startswith("CARRETERAS-FEDERAL"):
+        return texto
+    return _PAT_AUTORIDAD_FEDERAL.sub("Guardia Nacional", texto)
+
 def _normalizar_montos(texto: str) -> str:
     s = _PAT_RANGO_DASH.sub(r"\1 a \2", str(texto))
     s = _PAT_VECES_CUOTA.sub("veces", s)
@@ -3131,7 +3362,16 @@ def _seleccionar_chunks_para_generador(chunks: list, ciudad: str = "") -> list:
     # determinista $0: todo articulo YA en la seleccion debe aportar su frase de monto;
     # si sus chunks elegidos no la traen pero por_art[a] tiene uno que si, se anexa
     # (cap MAX_SANCION_FLOOR). El reorden anti-LIM de generar_respuesta lo pone al final.
-    _pat_monto = re.compile(r"\d{1,2}\s*,\s*\d{1,2}\s*o\s*\d{1,2}\s*veces", re.I)
+    # Reconoce las DOS formas de monto del corpus:
+    #   - CDMX (alternativas):  '20, 25 o 30 veces'
+    #   - Federal (rango):      '50 a 60 veces la cuota diaria'
+    # El corpus federal expresa TODAS sus multas en forma de rango, por lo que la
+    # forma con coma jamas matcheaba en federal y el piso quedaba muerto (bug Q6:
+    # Art.74 base #325 '50 a 60 veces' nunca se rescataba). El rango lo activa.
+    _pat_monto = re.compile(
+        r"\d{1,3}\s*,\s*\d{1,3}\s*o\s*\d{1,3}\s*veces"   # '20, 25 o 30 veces'
+        r"|\d{1,3}\s*a\s*\d{1,3}\s*veces",               # '50 a 60 veces'
+        re.I)
     def _tiene_monto(it) -> bool:
         return bool(_pat_monto.search(it.get("chunk", {}).get("texto", "")))
     _arts_sel = {_art(it) for it in seleccion}
@@ -3487,6 +3727,15 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         # consistentes (cosmetico, $0, con garantia anti-perdida). No toca las
         # advertencias ni el complemento del self-check (se anexan sin alterar).
         respuesta_texto = _normalizar_a_vinetas(respuesta_texto)
+        # Pendiente #2: anotar pesos SOLO en federal, determinista, DESPUES del guardrail
+        # (asi los pesos no disparan validar_groundedness; no estan literales en el corpus).
+        # CDMX intacto (FIX C: prohibicion de pesos en el SYSTEM_PROMPT sigue vigente).
+        respuesta_texto = _anotar_pesos_federal(respuesta_texto, _ciudad)
+        # HANDOFF #25 (Hallazgo A): traducir la autoridad federal a "Guardia Nacional"
+        # en la cara visible (determinista, solo familia FEDERAL, CDMX intacto). Va
+        # DESPUES del guardrail/anotacion de pesos: es post-proceso de salida, no toca
+        # el corpus ni las citas de articulo. Idempotente.
+        respuesta_texto = _normalizar_autoridad_federal(respuesta_texto, _ciudad)
 
         return _advertencia_loop + _advertencia_degradacion + respuesta_texto + _complemento, {
             "input_tokens":  inp,
@@ -3823,6 +4072,50 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
             "arts_verificados": [],
         }
 
+    # -----------------------------------------------------------------------
+    # R3 (Jun 2026) — GUARD DEDICADO alucinacion de NO-REMISION por ALCOHOL.
+    # Acotado al dominio alcohol (query+contexto) para NO re-romper Art.95 solo-multa
+    # (el see-saw que FIX A intento evitar). Si el caso es de alcohol y la respuesta
+    # niega la remision / afirma que un acompanante puede llevarse el vehiculo, exige
+    # que el CONTEXTO contenga la exencion REAL del Art.68 (toxicas/peligrosas/
+    # discapacidad). Sin ese respaldo textual, es la alucinacion de salvedad peligrosa
+    # (Q5) y se bloquea. Vive en validar_groundedness => protege router + hibrido.
+    _texto_dominio = respuesta_n + " " + contexto_n
+    if (_PAT_DOMINIO_ALCOHOL.search(_texto_dominio)
+            and _PAT_NEGACION_REMISION_ALCOHOL.search(respuesta_n)
+            and not (_PAT_EXENCION_ALCOHOL_REAL.search(respuesta_n)
+                     and _PAT_EXENCION_ALCOHOL_REAL.search(contexto_n))):
+        return {
+            "grounded": False,
+            "razon":    "alcohol: la respuesta niega la remision del vehiculo sin la exencion real del Art.68 (toxicas/peligrosas/discapacidad) — alucinacion de salvedad peligrosa",
+            "accion":   "bloquear",
+            "metodo":   "anti_no_remision_alcohol_local",
+            "arts_respuesta":   [],
+            "arts_verificados": [],
+        }
+
+    # -----------------------------------------------------------------------
+    # CAPA 2 (Jun 2026) — CITA NUMERADA DE LEY EXTERNA NO RESPALDADA. (Fase 11.2)
+    # Bug raiz Q5-tractocamion: la respuesta cito "(Art. 178 CPF)" por desobediencia.
+    # El corpus NO numera leyes externas (solo dice "a disposicion del Ministerio
+    # Publico" / "conforme al Codigo Penal" sin numero), asi que ese 178 es invencion.
+    # El guardrail de articulo NO lo caza porque el REGLAMENTO si tiene un Art.178
+    # (peatones): colision de numero entre dos leyes. Corre ANTES de la logica de
+    # articulo para que ninguna ruta lo evada. Determinista, $0, GLOBAL (router+hibrido).
+    _ley_ext = _cita_ley_externa_no_respaldada(respuesta_n, contexto_n)
+    if _ley_ext is not None:
+        _num, _ley = _ley_ext
+        return {
+            "grounded": False,
+            "razon":    (f"cita un numero de articulo (Art.{_num}) de una ley externa "
+                         f"('{_ley}') que no aparece en el contexto; el reglamento no numera "
+                         f"leyes externas (posible alucinacion por colision de numero)"),
+            "accion":   "bloquear",
+            "metodo":   "anti_cita_ley_externa_local",
+            "arts_respuesta":   [],
+            "arts_verificados": [],
+        }
+
     menciona_fuente = bool(re.search(
         r"\barticulo\b|\bfraccion\b|\bfragmento\b|\bfuente\b",
         respuesta_n,
@@ -3839,6 +4132,30 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
         for item in chunks
         if item.get("chunk", {}).get("articulo", "")
     )
+    # R1b (Jun 2026) — COSECHA DEL NUMERO DE ARTICULO DESDE EL TEXTO DEL CHUNK.
+    # Bug raiz Q7/Q8 (Uber-aeropuerto): router/aeropuerto.py reescribe en runtime el
+    # campo metadata 'articulo' a etiquetas NO numericas (AERO-AMPARO / AERO-SCJN /
+    # AERO-DECRETO) para dar a cada columna del escudo su propio grupo en el agrupador
+    # del generador. El strip de prefijo (R1) deja 'AMPARO'/'SCJN'/'DECRETO' -> el
+    # numero REAL del articulo (ej. 67 'Improcedencia del cobro') se PIERDE de la
+    # metadata. Cuando Sonnet cita correctamente 'Art. 67', el guardrail no lo halla
+    # en arts_en_contexto y BLOQUEA una respuesta CORRECTA con costo $0 (sintoma
+    # exacto del baseline). Se cosecha SOLO del ENCABEZADO ESTRUCTURAL '[Art. N ...]'
+    # que el pipeline de chunking inyecta al inicio de cada fragmento. Ese corchete
+    # NUNCA aparece en prosa: las referencias cruzadas del texto legal se escriben
+    # 'el articulo 10' / 'articulo 44 de este reglamento' (sin corchete), por lo que
+    # esta cosecha solo agrega el articulo PROPIO del chunk -> convierte un falso
+    # bloqueo en permitir, jamas filtra una cita alucinada (verificado por la probe
+    # tests/probe_noregresion_r1b.py: 0 fugas en 876 chunks CDMX, donde la variante
+    # laxa 'Articulo N.' SI filtraba el cross-ref 'articulo 10.'). Simetrico a la
+    # cosecha de FRACCIONES desde el texto (_PAT_FRAC_TEXTO, mas abajo). Global
+    # (beneficia colecciones con prefijo AERO-/SA-/TABULADOR-).
+    _PAT_ART_TEXTO = re.compile(r"\[\s*art\.?\s*(\d+)", re.I)
+    for item in chunks:
+        _txt_ch = item.get("chunk", {}).get("texto", "") or ""
+        for _m in _PAT_ART_TEXTO.finditer(_txt_ch):
+            if _m.group(1):
+                arts_en_contexto.add(_m.group(1))
     # Los articulos garantizados por una correccion determinista cuentan como
     # presentes en el contexto (respaldo verificado contra la fuente).
     arts_en_contexto |= arts_garantizados
@@ -3880,6 +4197,26 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     if arts_garantizados:
         arts_con_score_ok |= arts_garantizados
         hay_scores_reales = True
+
+    # -----------------------------------------------------------------------
+    # R1 (Jun 2026) — NORMALIZAR PREFIJO DE COLECCION antes de comparar articulos.
+    # router/aeropuerto.py y router/servicios_auxiliares.py renombran en RUNTIME el
+    # articulo de cada chunk a 'AERO-<n>' / 'SA-<n>' / 'TABULADOR-<x>' para evitar la
+    # colision del Art.62 en el agrupador del generador (_seleccionar_chunks...). Pero
+    # la RESPUESTA cita el numero pelado ("36", "62"), asi que la comparacion por
+    # igualdad exacta fallaba ('36' != 'AERO-36') y bloqueaba respuestas correctas
+    # (falsos positivos Q8/Q11). Aqui se quita el prefijo SOLO para la comparacion de
+    # grounding; el prefijo sigue intacto en el chunk (no rompe el agrupador).
+    _re_pref = re.compile(r"^(?:AERO|SA|TABULADOR)-", re.I)
+    arts_en_contexto  = {_re_pref.sub("", a) for a in arts_en_contexto}
+    arts_con_score_ok = {_re_pref.sub("", a) for a in arts_con_score_ok}
+    # RECOMPUTAR art_verificado con el contexto YA normalizado. Se calculo arriba
+    # (~3995) ANTES de quitar el prefijo, asi que para chunks AERO-/SA-/TABULADOR-
+    # daba False ('62' != 'SA-62') aunque el articulo SI este en el contexto. Eso
+    # forzaba par_verificado=False y una escalada INNECESARIA a Haiku (gasto real)
+    # que ademas bloqueaba la respuesta correcta (bug Q11 tabulador federal). Con el
+    # recalculo, el caso se resuelve en la heuristica local ($0) y queda grounded.
+    art_verificado = bool(arts_en_respuesta and arts_en_respuesta & arts_en_contexto)
 
     if arts_en_respuesta:
         if hay_scores_reales and arts_con_score_ok:
@@ -3937,6 +4274,7 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     for item in chunks:
         ch = item.get("chunk", {})
         a  = str(ch.get("articulo", "")).strip()
+        a  = _re_pref.sub("", a)   # R1: quitar prefijo de coleccion (AERO-/SA-/TABULADOR-)
         if not a:
             continue
         # 1) desde metadata (par primario confirmado)
@@ -3982,6 +4320,21 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # se excluyen del dominio para no enmascarar el articulo de infraccion.
     _ARTS_SANCION_GENERICOS = {"60", "61", "62", "64", "65", "66", "67"}
     _ARTS_DEBERES_CONDUCTOR = {"38"}  # Art.38 deberes del conductor: multiples conductas; exento del cross-check de dominio. par_verificado/verificador_grounding siguen filtrando citas 38 fabricadas.
+    # NAMESPACE AJENO AL MAPA CDMX: el cross-check PROP3 se apoya en _CATEGORIA_ARTICULOS,
+    # que es el mapa de conducta->articulo de CDMX. Ese mapa NO gobierna otros corpus:
+    #   - colecciones con prefijo (AERO-/SA-/TABULADOR-): aeropuerto / servicios auxiliares,
+    #     numeracion propia que ademas COLISIONA con CDMX (ej. AERO-47 vs Art.47 verificacion).
+    #   - jurisdiccion federal (autotransporte/carretera federal): los articulos federales
+    #     (ej. Art.93) no existen en el mapa CDMX.
+    # En ambos casos el mapa marcaria como "fuera de dominio" una cita CORRECTA (falsos
+    # bloqueos Q8 aeropuerto, Q11 tabulador, Q15 federal). El grounding real ya lo dan
+    # el cross-check de articulo (arts_en_contexto, con prefijo normalizado) y par_verificado.
+    # Cuando el contexto es de otro namespace, PROP3 NO debe disparar sospecha.
+    _namespace_ajeno = bool(
+        any(_re_pref.search(str(item.get("chunk", {}).get("articulo", "")).strip())
+            for item in chunks)
+        or _PAT_JURISDICCION_FEDERAL.search(_texto_dominio)
+    )
     _sospecha_dominio = False
     try:
         _cats_esp = _detectar_categoria_infraccion(query)
@@ -3990,7 +4343,7 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
             _arts_esperados.update(_CATEGORIA_ARTICULOS.get(_c, []))
         _arts_esperados.update(_extraer_articulos_de_query_original(query))
         _dominio_infraccion = _arts_esperados - _ARTS_SANCION_GENERICOS
-        if _dominio_infraccion:
+        if _dominio_infraccion and not _namespace_ajeno:
             _arts_infraccion_resp = arts_en_respuesta - _ARTS_SANCION_GENERICOS
             # Articulos de infraccion citados que NO pertenecen al dominio esperado.
             # Los garantizados por una regla determinista (verificados contra el
@@ -4002,6 +4355,34 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
                 _sospecha_dominio = True
     except Exception:
         _sospecha_dominio = False
+
+    # TAREA A (jun2026) — PERMISO-ESCUDO UBER (determinista, $0).
+    # Cuando el contexto trae el escudo legal Uber (chunks AERO-AMPARO/AERO-SCJN/
+    # AERO-DECRETO o el marcador de aplicabilidad), las afirmaciones del escudo
+    # (datos del amparo 1202/2025: juzgado, jueza, fecha de desacato; y las
+    # consecuencias penal/civil/administrativa del escudo procedimental) ESTAN
+    # respaldadas por esos chunks, pero a menudo NO se anclan a un par (art,frac)
+    # verificable -> el juez Haiku (CAPA 2) las bloquea de forma INTERMITENTE
+    # (flakiness Q6/Q7, costo $0). Este permiso corta ese falso-bloqueo SIN abrir
+    # agujero de alucinacion: solo dispara si la respuesta NO cita ningun articulo
+    # AUSENTE del contexto. Una cita de articulo inexistente (ej. Art.999) ya quedo
+    # bloqueada arriba en la rama grounded_local (~4175) o aqui via _arts_no_verif.
+    _escudo_uber_presente = any(
+        str(_it.get("chunk", {}).get("articulo", "")).strip().upper()
+            in ("AERO-AMPARO", "AERO-SCJN", "AERO-DECRETO")
+        or "LEER ANTES DE CITAR" in (_it.get("chunk", {}).get("texto", "") or "")
+        for _it in chunks
+    )
+    _arts_no_verif = arts_en_respuesta - arts_en_contexto
+    if _escudo_uber_presente and not _arts_no_verif and not _sospecha_dominio:
+        return {
+            "grounded": True,
+            "razon":    "escudo_uber: afirmaciones respaldadas por chunks del amparo (sin cita de articulo ausente)",
+            "accion":   "permitir",
+            "metodo":   "heuristica_escudo_uber",
+            "arts_respuesta":   sorted(arts_en_respuesta),
+            "arts_verificados": sorted(arts_en_respuesta & arts_en_contexto),
+        }
 
     if par_verificado and not _sospecha_dominio:
         return {

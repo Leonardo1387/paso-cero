@@ -1,0 +1,12 @@
+{
+  "_instrucciones": "7 queries reales del usuario. Todas federales (Guardia Nacional / carretera / autopista / aeropuerto) -> ciudad CARRETERAS-FEDERAL. Q1 y Q2 deben disparar aero_gate (mencionan 'aeropuerto').",
+  "queries": [
+    { "q": "Soy conductor de Uber y acabo de recoger pasaje en el aeropuerto. Un elemento de la Guardia Nacional me detuvo, me dice que no puedo operar aquí porque es zona federal y me quiere quitar mi coche con la grúa. ¿Cómo me defiendo?", "ciudad": "CARRETERAS-FEDERAL" },
+    { "q": "Soy conductor de Uber, la Guardia Nacional me detuvo en el aeropuerto y ya pidieron la grúa para llevarse mi coche al corralón. ¿Pueden quedarse con el equipaje de mis pasajeros como garantía de pago de la grúa?", "ciudad": "CARRETERAS-FEDERAL" },
+    { "q": "Manejo un tractocamión de carga federal. La Guardia Nacional me detuvo en la carretera y di positivo en la prueba de alcohol con 0.1 mg/l en aire. Me dicen que me van a quitar el camión y mandarlo al depósito. ¿Es legal que me lo quiten por esa cantidad y qué multa me toca?", "ciudad": "CARRETERAS-FEDERAL" },
+    { "q": "Llevaba un cargamento en mi camión de autotransporte federal por carretera y la Guardia Nacional me mandó al corralón porque no traía la tarjeta de circulación. ¿De cuánto es la multa por no traerla y qué pasa si el depósito acepta mi camión sin que el oficial le entregue una orden de remisión por escrito?", "ciudad": "CARRETERAS-FEDERAL" },
+    { "q": "Iba manejando mi coche extranjero de visita en México por la autopista federal y la Guardia Nacional me detuvo. No traía mi forma migratoria a la mano. El oficial me dice que me va a entregar a migración y que mi auto se va remitido al corralón. ¿Tiene la facultad de mandar mi carro al depósito por eso?", "ciudad": "CARRETERAS-FEDERAL" },
+    { "q": "Se descompuso mi carro particular en la carretera federal y contraté una grúa. El chofer de la grúa nos dijo que nos subiéramos al carro para avanzar mientras lo remolcaba, pero la Guardia Nacional nos paró y nos quiere multar. ¿Existe alguna multa por ir dentro del carro remolcado?", "ciudad": "CARRETERAS-FEDERAL" },
+    { "q": "La Guardia Nacional llevó mi auto particular al corralón federal por una infracción. El dueño de la grúa me quiere cobrar una tarifa altísima por el arrastre y los días de depósito, pero no me quiere dar la memoria descriptiva ni aparece nada en el SIRSE. ¿Tengo que pagarle a la grúa si no registró el servicio en la plataforma?", "ciudad": "CARRETERAS-FEDERAL" }
+  ]
+}
