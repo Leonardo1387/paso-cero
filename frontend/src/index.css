@@ -1,0 +1,3 @@
+/* Reset global minimo — el resto esta en App.css */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }

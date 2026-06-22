@@ -36,10 +36,15 @@ if str(_BASE) not in sys.path:
 os.environ.setdefault("TQDM_DISABLE", "1")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Header
+import time
+from collections import defaultdict
+
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.middleware.base import BaseHTTPMiddleware
 from typing import Optional
 
 import search as search_mod
@@ -47,6 +52,16 @@ import cache_db
 import auth
 from tts_client import generar_audio
 import telemetria_cobertura  # capa 4: telemetria de cobertura ($0, aditiva, no toca el cerebro)
+import logger_consultas       # Etapa 1 (modo pruebas): documento auditable de TODAS las consultas ($0)
+import costos_meter           # Medidor REAL de costo LLM (Sonnet + Haiku) por llamada. $0, a prueba de fallos.
+
+# Activar el medidor de costo ANTES de servir: parchea Messages.create una sola
+# vez para anotar modelo+tokens+costo de TODAS las llamadas Anthropic (Sonnet Y
+# Haiku) en data/logs_consultas/llm_meter_*.jsonl. El wrapper llama primero a la
+# funcion original (cero superficie nueva de fallo) y registra despues en un
+# try/except aislado. Interruptor: METER_LLM=off en el .env. Revertir: borrar
+# estas 2 lineas. NO toca el cerebro ni el router.
+costos_meter.activar()
 
 # ---------------------------------------------------------------------------
 # App
@@ -58,13 +73,36 @@ app = FastAPI(
     version="0.1.0",
 )
 
-# CORS abierto en dev; en prod restringir a los dominios de la app movil
+# CORS configurable por env. Default: puertos dev locales (Vite + Streamlit).
+# En Railway setear CORS_ORIGINS=https://tupwa.com,https://www.tupwa.com
+_CORS_ORIGINS_RAW = os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://localhost:8501")
+_CORS_ORIGINS = [o.strip() for o in _CORS_ORIGINS_RAW.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Rate-limit basico anti-abuso por IP (sin dependencias extra).
+# Configurable: RATE_LIMIT_PER_MIN (default 30). En Railway subir a 60+ si hace falta.
+_RL_MAX = int(os.environ.get("RATE_LIMIT_PER_MIN", "30"))
+_rl_counts: dict = defaultdict(list)  # ip -> [unix timestamps ultimos 60s]
+
+class _RateLimitMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        ip = request.client.host if request.client else "unknown"
+        now = time.time()
+        _rl_counts[ip] = [t for t in _rl_counts[ip] if now - t < 60]
+        if len(_rl_counts[ip]) >= _RL_MAX:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": f"Demasiadas solicitudes. Limite: {_RL_MAX}/min por IP."},
+            )
+        _rl_counts[ip].append(now)
+        return await call_next(request)
+
+app.add_middleware(_RateLimitMiddleware)
 
 # Servir los MP3 del cache como archivos estaticos
 _AUDIO_DIR = _BASE / "data" / "cache_audio"
@@ -86,6 +124,14 @@ _ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 _OPENAI_KEY    = os.environ.get("OPENAI_API_KEY", "")
 _LLM_MODELO    = os.environ.get("LLM_MODELO", "claude-sonnet-4-6")
 _ESTRATEGIA    = os.environ.get("ESTRATEGIA_RAG", "router").strip().lower()
+
+# Etapa 1 (modo pruebas, HANDOFF #12): interruptor de cache por entorno.
+# "on"  (default) -> comportamiento normal: lee y escribe cache.
+# "off"            -> NO lee cache (cada query va en vivo) y NO escribe cache
+#                     (una respuesta equivocada no queda servida desde cache).
+#                     El TTS se sigue generando para que la app hable.
+# Se revierte sin tocar codigo: basta cambiar CACHE_MODO en el .env y reiniciar.
+_CACHE_MODO    = os.environ.get("CACHE_MODO", "on").strip().lower()
 
 # ---------------------------------------------------------------------------
 # Modelos Pydantic
@@ -112,10 +158,29 @@ class ConsultaResponse(BaseModel):
 
 def _recuperar(query: str, ciudad: str):
     """Despacha recuperacion igual que app.py._recuperar()."""
+    # --- Gate aeropuerto (escudo legal Uber) — paridad con app.py + harness ---
+    # Sin esto, una consulta federal "soy conductor de uber..." NUNCA consultaba la
+    # coleccion del amparo. Aislado: si modulo/coleccion no existen, sigue flujo normal.
+    try:
+        from router import aeropuerto as _aero
+        if ciudad and ciudad.strip().upper().startswith("CARRETERAS-FEDERAL") \
+           and _aero.gate(query) and _aero.existe():
+            return _aero.recuperar_aumentado(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=12)
+    except Exception as e:
+        print(f"[api] aeropuerto fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- Gate servicios auxiliares (costos corralon/grua/deposito federales) ---
+    try:
+        from router import servicios_auxiliares as _sa
+        if ciudad and ciudad.strip().upper().startswith("CARRETERAS-FEDERAL") \
+           and _sa.gate(query) and _sa.existe():
+            return _sa.recuperar_aumentado(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=12)
+    except Exception as e:
+        print(f"[api] servicios_auxiliares fallo ({type(e).__name__}: {e}); sigo flujo normal")
+
     if _ESTRATEGIA == "router":
         try:
             from router import retriever_router
-            chunks, meta = retriever_router.buscar_con_router(query, api_key=_ANTHROPIC_KEY)
+            chunks, meta = retriever_router.buscar_con_router(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad)
             if chunks:
                 return chunks, meta
         except Exception as e:
@@ -151,12 +216,14 @@ def _confianza(meta: dict) -> Optional[str]:
     return "baja"
 
 
-def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
+def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResponse:
     """
     Logica central compartida entre /consulta (texto) y /consulta/voz.
-    1. Check cache semantico ($0)
+    1. Check cache semantico ($0)  -- se SALTA si CACHE_MODO == "off" (modo pruebas)
     2. Si miss: pipeline RAG completo
-    3. Si respuesta valida: generar TTS y guardar en cache
+    3. Si respuesta valida: generar TTS y guardar en cache (cache write se SALTA si "off")
+    En TODOS los caminos (hit / miss / bloqueado) se registra la consulta en el
+    documento auditable via logger_consultas (Etapa 1, $0).
     """
     # Multi-ciudad (Paso 7): normalizar la ciudad UNA sola vez al entrar para que
     # cache_buscar + _recuperar + cache_db.guardar usen exactamente la misma clave
@@ -164,8 +231,8 @@ def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
     # consulta de otra ciudad nunca hallaba su propio cache (MISS -> pago LLM).
     from router import ciudades as _ci
     ciudad = _ci.normalizar(ciudad)
-    # 1 — Cache hit?
-    hit = search_mod.cache_buscar(query, ciudad)
+    # 1 — Cache hit?  (solo si el cache esta ACTIVO; en modo pruebas se salta)
+    hit = search_mod.cache_buscar(query, ciudad) if _CACHE_MODO != "off" else None
     if hit:
         entrada  = hit["entrada"]
         mp3_path = entrada.get("mp3_path")
@@ -174,7 +241,7 @@ def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
             mp3_path = generar_audio(entrada["respuesta"], _OPENAI_KEY)
             if mp3_path:
                 entrada["mp3_path"] = mp3_path  # actualizar entrada en RAM
-        return ConsultaResponse(
+        resp_hit = ConsultaResponse(
             respuesta  = entrada["respuesta"],
             audio_url  = _audio_url(mp3_path),
             cache_hit  = True,
@@ -184,11 +251,23 @@ def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
             costo_usd  = 0.0,
             iteraciones= entrada.get("meta", {}).get("iteraciones", 1),
         )
+        logger_consultas.registrar(
+            query, ciudad, via, respuesta_obj=resp_hit, chunks=[],
+            meta_loop=entrada.get("meta", {}), uso=entrada.get("uso", {}),
+            cache_hit=True,
+        )
+        return resp_hit
 
     # 2 — Miss: pipeline completo
     resultados, meta_loop = _recuperar(query, ciudad)
 
     if meta_loop.get("bloqueado"):
+        # Registrar la consulta bloqueada en el documento auditable ANTES de salir,
+        # para tener traza completa (el guardrail/blindaje tambien es dato valioso).
+        logger_consultas.registrar(
+            query, ciudad, via, respuesta_obj=None, chunks=resultados,
+            meta_loop=meta_loop, uso={}, bloqueado=True,
+        )
         raise HTTPException(
             status_code=422,
             detail="Sin evidencia suficiente en el reglamento para responder esta consulta."
@@ -204,16 +283,18 @@ def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
 
     guardrail = uso.get("guardrail_interceptado", False)
 
-    # 3 — Guardar en cache solo si paso el blindaje
+    # 3 — Guardar en cache solo si paso el blindaje Y el cache esta ACTIVO.
+    #     El TTS se genera SIEMPRE (para que la app hable), incluso en modo pruebas.
     mp3_path = None
     if not guardrail and not meta_loop.get("bloqueado"):
         if _OPENAI_KEY:
             mp3_path = generar_audio(respuesta, _OPENAI_KEY)
-        cache_db.guardar(
-            query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
-        )
+        if _CACHE_MODO != "off":
+            cache_db.guardar(
+                query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
+            )
 
-    return ConsultaResponse(
+    resp_miss = ConsultaResponse(
         respuesta  = respuesta,
         audio_url  = _audio_url(mp3_path),
         cache_hit  = False,
@@ -222,6 +303,11 @@ def _procesar_query(query: str, ciudad: str) -> ConsultaResponse:
         costo_usd  = uso.get("costo_usd"),
         iteraciones= meta_loop.get("iteraciones", meta_loop.get("intento", 1)),
     )
+    logger_consultas.registrar(
+        query, ciudad, via, respuesta_obj=resp_miss, chunks=resultados,
+        meta_loop=meta_loop, uso=uso, cache_hit=False,
+    )
+    return resp_miss
 
 # ---------------------------------------------------------------------------
 # Endpoints
@@ -297,7 +383,7 @@ def consulta(
     usuario = _autorizar_identidad(authorization)
 
     # 2 — Intentar cache ANTES de verificar cuota
-    respuesta_obj = _procesar_query(req.query, req.ciudad)
+    respuesta_obj = _procesar_query(req.query, req.ciudad, via="texto")
     telemetria_cobertura.registrar(req.query, respuesta_obj, req.ciudad)
 
     # 3 — Solo si es MISS: verificar cuota y descontar
@@ -311,7 +397,7 @@ def consulta(
 @app.post("/consulta/voz", response_model=ConsultaResponse, tags=["rag"])
 async def consulta_voz(
     audio: UploadFile = File(..., description="Archivo de audio WAV/MP3/M4A del usuario"),
-    ciudad: str = "cdmx",
+    ciudad: str = Form("cdmx", description="Identificador del reglamento (form field, NO query param)"),
     authorization: Optional[str] = Header(default=None),
 ):
     """
@@ -327,6 +413,15 @@ async def consulta_voz(
 
     # 2 — STT con Whisper local
     audio_bytes = await audio.read()
+
+    # Limite de tamano: max 10 MB (configurable por env AUDIO_MAX_MB)
+    _MAX_BYTES = int(os.environ.get("AUDIO_MAX_MB", "10")) * 1024 * 1024
+    if len(audio_bytes) > _MAX_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Audio demasiado grande ({len(audio_bytes)//1024} KB). Maximo: {_MAX_BYTES//1024//1024} MB.",
+        )
+
     try:
         import whisper as _whisper
     except ImportError:
@@ -350,7 +445,7 @@ async def consulta_voz(
         raise HTTPException(status_code=400, detail="No se pudo transcribir el audio.")
 
     # 3 — Intentar cache ANTES de verificar cuota
-    respuesta_obj = _procesar_query(query_texto, ciudad)
+    respuesta_obj = _procesar_query(query_texto, ciudad, via="voz")
     telemetria_cobertura.registrar(query_texto, respuesta_obj, ciudad)
 
     # 4 — Solo si es MISS: verificar cuota y descontar

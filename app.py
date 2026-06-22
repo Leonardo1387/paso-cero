@@ -11,6 +11,7 @@ Levanta con:
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -88,6 +89,22 @@ def _recuperar(search_mod, query, top_k, ciudad, api_key):
     except Exception as e:
         print(f"[despachador] aeropuerto fallo ({type(e).__name__}: {e}); sigo flujo normal")
     # --- fin gate aeropuerto ---
+
+    # --- Gate servicios auxiliares (costos de corralon/grua/deposito) ---
+    # Decision de negocio (Q7): el tabulador de costos + improcedencia de cobro del
+    # reglamento NUEVO (2023) debe ser consultable en CUALQUIER consulta federal de
+    # corralon, no solo bajo 'aeropuerto'. Excluye el escudo amparo Uber (ese sigue
+    # gateado por 'aeropuerto', evaluado ARRIBA con prioridad). Aislado: no-op si la
+    # coleccion no existe.
+    try:
+        from router import servicios_auxiliares as _sa
+        if ciudad and ciudad.strip().upper().startswith("CARRETERAS-FEDERAL") \
+           and _sa.gate(query) and _sa.existe():
+            return _sa.recuperar_aumentado(query, api_key=api_key, ciudad=ciudad, top_k=top_k)
+    except Exception as e:
+        print(f"[despachador] servicios_auxiliares fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- fin gate servicios auxiliares ---
+
 
     if ESTRATEGIA_RAG == "router":
         try:
@@ -430,6 +447,58 @@ def _render_loop_steps(meta: dict) -> str:
     return "\n".join(partes)
 
 
+# Nombre VERBATIM del ordenamiento (sale del propio corpus, chunk #30:
+# "...el Reglamento de los Servicios Auxiliares al Autotransporte Federal de
+#  Arrastre, de Arrastre y Salvamento y de Deposito de Vehiculos..."). NO es
+# inventado: es el titulo legal real del reglamento 2023 de servicios auxiliares.
+_NOMBRE_SERVICIOS_AUXILIARES = (
+    "Reglamento de los Servicios Auxiliares al Autotransporte Federal "
+    "(arrastre, salvamento y deposito de vehiculos)"
+)
+
+# Captura citas con prefijo interno de coleccion: "Art. SA-62", "Articulo AERO-67",
+# "Art. SA-64, Fracc. III", etc. El prefijo (SA-/AERO-) es un ID interno anti-colision;
+# el usuario debe ver el numero real del articulo.
+_RE_PREFIJO_COLECCION = re.compile(
+    r"\b(art[ií]culo|art)\.?\s*(SA|AERO)-\s*(\d+)",
+    re.IGNORECASE,
+)
+
+
+def _limpiar_prefijos_coleccion(respuesta: str) -> str:
+    """COSMETICO ($0, determinista). Reemplaza los IDs internos de coleccion
+    (SA-<n>, AERO-<n>) por el numero de articulo real en la respuesta que ve el
+    usuario, y aclara UNA vez el nombre del ordenamiento cuando aparecio un SA-.
+
+    No toca groundedness: corre DESPUES del guardrail. Es puro maquillaje de la
+    cadena final. Si no hay prefijos, devuelve la respuesta intacta.
+    """
+    if not respuesta or ("SA-" not in respuesta and "AERO-" not in respuesta):
+        return respuesta
+
+    tenia_sa = bool(re.search(r"\bSA-\s*\d+", respuesta))
+
+    def _sub(m: "re.Match") -> str:
+        # Conserva la palabra original ("Art." / "Articulo") y el numero; quita el prefijo.
+        return f"{m.group(1)}. {m.group(3)}" if m.group(1).lower() in ("art",) \
+               else f"{m.group(1)} {m.group(3)}"
+
+    out = _RE_PREFIJO_COLECCION.sub(_sub, respuesta)
+
+    # Barrido de seguridad: cualquier 'SA-NN' / 'AERO-NN' suelto que no calzo el patron
+    # de cita (p.ej. dentro de parentesis) se limpia igual.
+    out = re.sub(r"\b(?:SA|AERO)-\s*(\d+)", r"\1", out)
+
+    # Aclaracion del ordenamiento (una sola vez) si la respuesta se apoyo en servicios
+    # auxiliares. Se inserta como nota al final, sin alterar la linea FUENTE.
+    if tenia_sa and _NOMBRE_SERVICIOS_AUXILIARES not in out:
+        out = out.rstrip() + (
+            f"\n\n[Nota: las disposiciones de costos/arrastre/deposito provienen del "
+            f"{_NOMBRE_SERVICIOS_AUXILIARES}.]"
+        )
+    return out
+
+
 def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
     """
     Pipeline agéntico completo con Caché Semántico.
@@ -467,6 +536,12 @@ def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
         modelo_llm=llm_mod,
         meta_loop=meta_loop,
     )
+
+    # COSMETICO: limpiar prefijos internos de coleccion (AERO-/SA-) en la respuesta
+    # que ve el usuario. Esos prefijos son IDs internos para evitar colisiones de
+    # articulo en el agrupador; al usuario hay que mostrarle el numero real + el
+    # nombre del ordenamiento. No afecta groundedness (corre despues del guardrail).
+    respuesta = _limpiar_prefijos_coleccion(respuesta)
 
     # Guardar en cache solo si la respuesta es valida (no bloqueada por guardrail)
     if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado"):

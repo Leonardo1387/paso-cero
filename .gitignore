@@ -41,3 +41,17 @@ router/_ultimo_run_*.txt
 
 # === Cuarentena de limpieza (reversible; borrar manualmente cuando se confirme) ===
 _cuarentena_limpieza/
+
+# === Binarios de tooling local (cloudflared, etc.) ===
+bin/
+
+# === Cache de runtime (muta en cada query; no versionar) ===
+data/cache.db
+data/cache_audio/
+data/*.out
+
+# === Logs de consultas en runtime (jsonl crecen; los reportes .md/.txt/.json SI se versionan) ===
+data/logs_consultas/*.jsonl
+
+# === Artefactos Windows (ADS Zone.Identifier) ===
+*Zone.Identifier
