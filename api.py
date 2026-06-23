@@ -27,7 +27,7 @@ from dotenv import load_dotenv
 
 # Cargar .env igual que app.py — antes de cualquier import que necesite keys
 _BASE = Path(__file__).parent
-load_dotenv(dotenv_path=_BASE / ".env", override=True)
+load_dotenv(dotenv_path=_BASE / ".env", override=False)  # Railway env vars tienen prioridad
 
 # Asegurar que los modulos del proyecto sean importables
 if str(_BASE) not in sys.path:
