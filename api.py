@@ -155,38 +155,21 @@ def _debug_env():
     }
 
 
-import threading as _threading
-_warmup_done = _threading.Event()
 
 @app.on_event("startup")
 def _startup():
-    """Carga cache SQLite y lanza warmup de FAISS+modelo en hilo de fondo."""
+    """Carga cache SQLite al arrancar. torch+FAISS se cargan lazy en el primer request."""
     n = cache_db.inicializar()
     print(f"[api] startup: {n} entradas de cache cargadas")
-
-    def _warmup():
-        try:
-            print("[api] warmup: cargando FAISS + modelo embeddings...")
-            search_mod.precalentar()
-            print("[api] warmup: listo")
-        except Exception as e:
-            print(f"[api] warmup fallo (no critico): {e}")
-        finally:
-            _warmup_done.set()
-
-    _threading.Thread(target=_warmup, daemon=True).start()
+    # Reducir footprint de torch cuando se cargue
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 
 @app.get("/healthz", include_in_schema=False)
 def _healthz():
-    """Healthcheck real: solo devuelve 200 cuando FAISS+modelo estan en RAM.
-    Railway Settings -> Healthcheck Path -> /healthz
-    Asi el container solo se marca online cuando el primer request puede responder.
-    """
-    if _warmup_done.wait(timeout=0):
-        return {"status": "ok"}
-    from fastapi import HTTPException
-    raise HTTPException(status_code=503, detail="warmup en progreso")
+    """Healthcheck ligero — solo verifica que el servidor responde."""
+    return {"status": "ok"}
 
 # ---------------------------------------------------------------------------
 # Keys (se leen una sola vez al arrancar)
