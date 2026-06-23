@@ -148,6 +148,16 @@ def _startup():
     n = cache_db.inicializar()
     print(f"[api] startup: {n} entradas de cache cargadas")
 
+@app.get("/debug-env", include_in_schema=False)
+def _debug_env():
+    """Diagnostico temporal — borrar despues."""
+    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    return {
+        "key_len": len(key),
+        "key_prefix": key[:7] if key else "VACIA",
+        "port": os.environ.get("PORT", "no-set"),
+    }
+
 # ---------------------------------------------------------------------------
 # Keys (se leen una sola vez al arrancar)
 # ---------------------------------------------------------------------------
