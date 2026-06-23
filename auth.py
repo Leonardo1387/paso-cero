@@ -23,7 +23,8 @@ Variables de entorno requeridas para produccion:
 
 import os
 from typing import Optional, Tuple
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 # ---------------------------------------------------------------------------
 # Config
@@ -58,16 +59,33 @@ def _cliente():
 class Usuario:
     id:             str
     email:          str
-    plan:           str           # 'gratis' | 'basico' | 'pro'
+    plan:           str                    # 'gratis' | 'basico' | 'pro'
     queries_usadas: int
     queries_limite: int
+    plan_expira:    Optional[datetime] = field(default=None)
+
+    @property
+    def plan_vencido(self) -> bool:
+        """True si el plan tiene fecha de expiracion y ya vencio."""
+        if self.plan == "gratis" or self.plan_expira is None:
+            return False
+        ahora = datetime.now(timezone.utc)
+        # Normalizar: Supabase puede devolver tz-aware o naive
+        expira = self.plan_expira
+        if expira.tzinfo is None:
+            expira = expira.replace(tzinfo=timezone.utc)
+        return ahora > expira
 
     @property
     def tiene_queries(self) -> bool:
+        if self.plan_vencido:
+            return False
         return self.queries_usadas < self.queries_limite
 
     @property
     def queries_restantes(self) -> int:
+        if self.plan_vencido:
+            return 0
         return max(0, self.queries_limite - self.queries_usadas)
 
 
@@ -120,19 +138,28 @@ def obtener_usuario(user_id: str) -> Optional[Usuario]:
         sb = _cliente()
         resp = (
             sb.table("usuarios")
-            .select("id, email, plan, queries_usadas, queries_limite")
+            .select("id, email, plan, queries_usadas, queries_limite, plan_expira")
             .eq("id", user_id)
             .single()
             .execute()
         )
         if resp.data:
-            d = resp.data
+            d: dict = resp.data  # type: ignore[assignment]
+            # Parsear plan_expira si Supabase lo devuelve como string ISO
+            expira_raw = d.get("plan_expira")
+            plan_expira = None
+            if expira_raw and isinstance(expira_raw, str):
+                try:
+                    plan_expira = datetime.fromisoformat(expira_raw.replace("Z", "+00:00"))
+                except Exception:
+                    plan_expira = None
             return Usuario(
                 id             = d["id"],
                 email          = d["email"],
                 plan           = d["plan"],
                 queries_usadas = d["queries_usadas"],
                 queries_limite = d["queries_limite"],
+                plan_expira    = plan_expira,
             )
         return None
     except Exception as e:
@@ -162,18 +189,26 @@ def descontar_query(user_id: str) -> bool:
         return False
 
 
-def activar_plan(user_id: str, plan: str) -> bool:
+def activar_plan(user_id: str, plan: str, consultas: int, duracion_meses: int) -> bool:
     """
-    Activa un plan de pago. Llamado desde el webhook de pago (Stripe/IAP).
-    Usa la funcion SQL activar_plan() que ya esta en supabase_schema.sql.
+    Activa un plan de pago. Llamado desde el webhook de pago.
+    plan           — familia: 'basico' | 'pro'
+    consultas      — queries exactas del tier comprado
+    duracion_meses — duracion del plan en meses (para calcular plan_expira)
+    Usa la funcion SQL activar_plan_custom() en supabase_schema.sql.
     """
     if MODO_BYPASS:
         return True
 
     try:
         sb = _cliente()
-        sb.rpc("activar_plan", {"p_user_id": user_id, "p_plan": plan}).execute()
+        sb.rpc("activar_plan_custom", {
+            "p_user_id":        user_id,
+            "p_plan":           plan,
+            "p_consultas":      consultas,
+            "p_duracion_meses": duracion_meses,
+        }).execute()
         return True
     except Exception as e:
-        print(f"[AUTH] Error activando plan {plan} para {user_id}: {e}")
+        print(f"[AUTH] Error activando plan {plan}/{consultas}q para {user_id}: {e}")
         return False

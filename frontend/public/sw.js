@@ -40,8 +40,10 @@ self.addEventListener('fetch', event => {
 
   // Peticiones al API (RAG): siempre network, sin cache
   if (url.pathname.startsWith('/consulta') ||
-      url.pathname.startsWith('/salud') ||
-      url.pathname.startsWith('/audio')) {
+      url.pathname.startsWith('/salud')    ||
+      url.pathname.startsWith('/audio')    ||
+      url.pathname.startsWith('/usuario') ||
+      url.pathname.startsWith('/pagos')) {
     event.respondWith(fetch(event.request));
     return;
   }

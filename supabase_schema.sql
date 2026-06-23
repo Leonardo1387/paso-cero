@@ -76,6 +76,28 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Funcion para activar plan con consultas exactas y fecha de expiracion
+-- El webhook pasa la familia ('basico'/'pro'), las consultas del tier y la duracion
+-- ej. basico_3m -> familia='basico', consultas=60, duracion_meses=3
+-- Las queries NO utilizadas O el tiempo vencido: el plan expira de ambas formas.
+CREATE OR REPLACE FUNCTION public.activar_plan_custom(
+    p_user_id        UUID,
+    p_plan           TEXT,     -- 'basico' | 'pro'
+    p_consultas      INTEGER,  -- 20 | 60 | 120 | 60 | 200
+    p_duracion_meses INTEGER   -- 1 | 3 | 6
+)
+RETURNS VOID AS $$
+BEGIN
+    UPDATE public.usuarios
+    SET plan           = p_plan,
+        queries_limite = p_consultas,
+        queries_usadas = 0,
+        plan_expira    = NOW() + (p_duracion_meses || ' months')::INTERVAL,
+        updated_at     = NOW()
+    WHERE id = p_user_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- Funcion para incrementar queries_usadas de forma atomica
 -- (evita race conditions si el mismo usuario hace 2 requests simultaneos)
 CREATE OR REPLACE FUNCTION public.incrementar_query(p_user_id UUID)

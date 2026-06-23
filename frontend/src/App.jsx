@@ -1,14 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
-import { consultarTexto, consultarVoz } from './api'
+import { consultarTexto, consultarVoz, obtenerEstadoUsuario } from './api'
+import { iniciarSesion, registrarse, cerrarSesion, obtenerSesion, onAuthCambio } from './auth'
+import PlanesModal from './PlanesModal'
 import './App.css'
 
 const BASE_API = import.meta.env.VITE_API_URL || ''
 
-// WAV silencioso minimo (0 samples). Se reproduce durante el gesto del usuario
-// (tap "enviar"/mic) para DESBLOQUEAR el autoplay de audio en el navegador.
-// Truco estandar para TTS en chats moviles: una vez que el <audio> sono dentro
-// de un gesto, el navegador (incluido iOS Safari) permite controlarlo despues
-// por codigo, aunque la respuesta llegue 30s mas tarde.
 const SILENT_WAV =
   'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='
 
@@ -24,12 +21,9 @@ const MENSAJES_ERROR = {
   429: 'Demasiadas solicitudes. Espera un momento e intenta de nuevo.',
 }
 
-// Velocidad por defecto del efecto maquina de escribir (caracteres por segundo).
-// Se recalcula a partir de la duracion real del audio (cuando este carga su
-// metadata) para que el texto termine de escribirse junto con la voz.
 const TW_CPS_DEFAULT = 42
-const TW_CPS_MIN = 24
-const TW_CPS_MAX = 90
+const TW_CPS_MIN     = 24
+const TW_CPS_MAX     = 90
 
 function _prefiereSinMovimiento() {
   return (
@@ -39,41 +33,135 @@ function _prefiereSinMovimiento() {
   )
 }
 
-// --- Bubble de respuesta del bot ---
-// Etapa 4 (streaming en capa de presentacion): el backend entrega la respuesta
-// COMPLETA y validada por el guardrail; aqui se revela con efecto maquina de
-// escribir mientras el audio (single MP3) reproduce EN PARALELO. El elemento
-// <audio> vive en App (uno solo, desbloqueado en el gesto de envio) para que el
-// autoplay sobreviva la espera de ~30s en moviles. Esta burbuja solo refleja el
-// estado de reproduccion y dispara play/pause por callback. NO toca el cerebro.
+// ---------------------------------------------------------------------------
+// PantallaAuth — Login / Signup
+// ---------------------------------------------------------------------------
+function PantallaAuth({ onAuth }) {
+  const [modo,    setModo]    = useState('login')   // 'login' | 'signup'
+  const [email,   setEmail]   = useState('')
+  const [pass,    setPass]    = useState('')
+  const [cargando,setCargando]= useState(false)
+  const [error,   setError]   = useState(null)
+  const [info,    setInfo]    = useState(null)
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    setError(null)
+    setInfo(null)
+    setCargando(true)
+
+    try {
+      if (modo === 'login') {
+        const { session, error: err } = await iniciarSesion(email, pass)
+        if (err) { setError(err); return }
+        onAuth(session)
+      } else {
+        const { error: err } = await registrarse(email, pass)
+        if (err) { setError(err); return }
+        setInfo('Revisa tu correo para confirmar tu cuenta, luego inicia sesión.')
+        setModo('login')
+      }
+    } finally {
+      setCargando(false)
+    }
+  }
+
+  return (
+    <div className="auth-shell">
+      <div className="auth-card">
+        <div className="auth-logo">
+          <span className="auth-logo-icon">⚖️</span>
+          <span className="auth-logo-text">Abogado Vial</span>
+        </div>
+
+        <div className="auth-tabs">
+          <button
+            className={`auth-tab ${modo === 'login' ? 'auth-tab--active' : ''}`}
+            onClick={() => { setModo('login'); setError(null); setInfo(null) }}
+            type="button"
+          >
+            Iniciar sesión
+          </button>
+          <button
+            className={`auth-tab ${modo === 'signup' ? 'auth-tab--active' : ''}`}
+            onClick={() => { setModo('signup'); setError(null); setInfo(null) }}
+            type="button"
+          >
+            Registrarse
+          </button>
+        </div>
+
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <label className="auth-label" htmlFor="auth-email">Correo electrónico</label>
+          <input
+            id="auth-email"
+            className="auth-input"
+            type="email"
+            placeholder="tu@correo.com"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            required
+            disabled={cargando}
+            autoComplete="email"
+          />
+
+          <label className="auth-label" htmlFor="auth-pass">Contraseña</label>
+          <input
+            id="auth-pass"
+            className="auth-input"
+            type="password"
+            placeholder="Mínimo 6 caracteres"
+            value={pass}
+            onChange={e => setPass(e.target.value)}
+            required
+            minLength={6}
+            disabled={cargando}
+            autoComplete={modo === 'login' ? 'current-password' : 'new-password'}
+          />
+
+          {error && <p className="auth-error">{error}</p>}
+          {info  && <p className="auth-info">{info}</p>}
+
+          <button
+            className="auth-submit"
+            type="submit"
+            disabled={cargando || !email || pass.length < 6}
+          >
+            {cargando
+              ? 'Procesando...'
+              : modo === 'login' ? 'Entrar' : 'Crear cuenta'}
+          </button>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// BotBubble
+// ---------------------------------------------------------------------------
 function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
   const endRef = useRef(null)
 
-  const fullText = msg.respuesta || ''
+  const fullText      = msg.respuesta || ''
   const sinMovimiento = _prefiereSinMovimiento()
 
-  // Numero de caracteres revelados. Si el usuario pidio menos movimiento o no
-  // hay texto, se muestra todo de una.
   const [revelado, setRevelado] = useState(sinMovimiento ? fullText.length : 0)
   const completo = revelado >= fullText.length
 
-  // Refs del motor de animacion (rAF, auto-corregido por tiempo real).
-  const cpsRef    = useRef(TW_CPS_DEFAULT)  // velocidad actual (chars/seg)
-  const rafRef    = useRef(null)
-  const inicioRef = useRef(null)            // timestamp de arranque del tramo
-  const baseRef   = useRef(0)               // chars ya revelados al (re)arrancar
+  const cpsRef      = useRef(TW_CPS_DEFAULT)
+  const rafRef      = useRef(null)
+  const inicioRef   = useRef(null)
+  const baseRef     = useRef(0)
   const reveladoRef = useRef(revelado)
   reveladoRef.current = revelado
 
   function _rebasar(nuevaCps) {
-    // Ajusta la velocidad sin saltos: fija como nueva base lo ya revelado.
     cpsRef.current    = Math.max(TW_CPS_MIN, Math.min(TW_CPS_MAX, nuevaCps))
     baseRef.current   = reveladoRef.current
     inicioRef.current = null
   }
 
-  // Motor maquina de escribir (basado en tiempo real -> nunca se atasca aunque
-  // el navegador throttlee timers; siempre completa).
   useEffect(() => {
     if (sinMovimiento || fullText.length === 0) {
       setRevelado(fullText.length)
@@ -81,7 +169,7 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
     }
     let cancelado = false
     inicioRef.current = null
-    baseRef.current = 0
+    baseRef.current   = 0
 
     function tick(ts) {
       if (cancelado) return
@@ -101,13 +189,9 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
       cancelado = true
       if (rafRef.current) cancelAnimationFrame(rafRef.current)
     }
-    // Solo al montar: cada burbuja anima su propia respuesta una vez.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Sincroniza la velocidad del tipeo con la duracion real del audio (que llega
-  // como prop desde App cuando el <audio> compartido carga su metadata) para que
-  // el texto termine de escribirse justo cuando la voz acaba ("voz que sigue").
   useEffect(() => {
     if (!audioActivo || !audioDuration || sinMovimiento || completo) return
     const restantes = fullText.length - reveladoRef.current
@@ -121,14 +205,13 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
     setRevelado(fullText.length)
   }
 
-  // Mientras el texto se escribe, mantener visible el final de la burbuja.
   useEffect(() => {
     if (completo) return
     endRef.current?.scrollIntoView({ block: 'nearest' })
   }, [revelado, completo])
 
   const visible = sinMovimiento ? fullText : fullText.slice(0, revelado)
-  const lineas = visible.split('\n')
+  const lineas  = visible.split('\n')
 
   return (
     <div
@@ -168,8 +251,8 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
       </div>
       {completo && (
         <div className="bubble-badges">
-          {msg.cache_hit && <span className="badge badge-cache">Cache HIT</span>}
-          {msg.guardrail && <span className="badge badge-warn">⚠ Guardrail</span>}
+          {msg.cache_hit  && <span className="badge badge-cache">Cache HIT</span>}
+          {msg.guardrail  && <span className="badge badge-warn">⚠ Guardrail</span>}
           {msg.confianza === 'baja' && <span className="badge badge-low">Confianza baja</span>}
         </div>
       )}
@@ -177,8 +260,10 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
   )
 }
 
-// --- Bubble de error del bot ---
-function ErrorBubble({ err }) {
+// ---------------------------------------------------------------------------
+// ErrorBubble
+// ---------------------------------------------------------------------------
+function ErrorBubble({ err, onVerPlanes }) {
   return (
     <div className={`bot-bubble bot-bubble--error ${err.status === 402 ? 'bot-bubble--paywall' : ''}`}>
       <p>
@@ -186,15 +271,17 @@ function ErrorBubble({ err }) {
         {err.msg}
       </p>
       {err.status === 402 && (
-        <button className="btn-plan" disabled>Ver planes (próximamente)</button>
+        <button className="btn-plan" onClick={onVerPlanes}>Ver planes</button>
       )}
     </div>
   )
 }
 
-// --- Microfono: estados idle / recording / processing ---
+// ---------------------------------------------------------------------------
+// MicDock
+// ---------------------------------------------------------------------------
 function MicDock({ onSend, loading }) {
-  const [micState, setMicState] = useState('idle')  // idle | recording | processing
+  const [micState, setMicState] = useState('idle')
   const mediaRecRef = useRef(null)
   const chunksRef   = useRef([])
 
@@ -234,7 +321,6 @@ function MicDock({ onSend, loading }) {
     setMicState('idle')
   }
 
-  // Cuando el padre termina de procesar, volver a idle
   useEffect(() => {
     if (!loading && micState === 'processing') {
       setMicState('idle')
@@ -244,7 +330,6 @@ function MicDock({ onSend, loading }) {
   function handleTap() {
     if (micState === 'idle')      { startRecording(); return }
     if (micState === 'recording') { stopRecording();  return }
-    // processing: boton desactivado
   }
 
   return (
@@ -270,8 +355,8 @@ function MicDock({ onSend, loading }) {
         onClick={handleTap}
         disabled={micState === 'processing'}
         aria-label={
-          micState === 'idle'       ? 'Iniciar consulta por voz' :
-          micState === 'recording'  ? 'Tocar para enviar' :
+          micState === 'idle'      ? 'Iniciar consulta por voz' :
+          micState === 'recording' ? 'Tocar para enviar' :
           'Procesando...'
         }
       >
@@ -279,32 +364,75 @@ function MicDock({ onSend, loading }) {
       </button>
 
       <div className="mic-hint">
-        {micState === 'idle'      && 'Toca para consultar'}
-        {micState === 'recording' && 'Grabando... toca para enviar'}
-        {micState === 'processing'&& 'Procesando...'}
+        {micState === 'idle'       && 'Toca para consultar'}
+        {micState === 'recording'  && 'Grabando... toca para enviar'}
+        {micState === 'processing' && 'Procesando...'}
       </div>
     </div>
   )
 }
 
-// --- App principal ---
+// ---------------------------------------------------------------------------
+// App principal
+// ---------------------------------------------------------------------------
 export default function App() {
+  // --- Auth state ---
+  const [sesion,   setSesion]   = useState(undefined)  // undefined=cargando, null=no autenticado, obj=autenticado
+  const [estadoUsr,setEstadoUsr]= useState(null)        // { plan, queries_usadas, queries_limite, queries_restantes }
+
+  // --- Planes / pagos ---
+  const [mostrarPlanes, setMostrarPlanes] = useState(false)
+  const [toastPago, setToastPago] = useState(null)  // 'ok' | 'fail' | 'pending' | null
+
+  // --- Chat state ---
   const [ciudad,   setCiudad]   = useState('CDMX')
-  const [mensajes, setMensajes] = useState([])  // [{tipo, _id, texto?, respuesta?, ...}]
+  const [mensajes, setMensajes] = useState([])
   const [loading,  setLoading]  = useState(false)
   const [texto,    setTexto]    = useState('')
   const chatEndRef = useRef(null)
   const idRef      = useRef(0)
 
-  // ---- Audio compartido (uno solo para toda la app) ----
-  // Vive aqui (no en cada burbuja) para poder DESBLOQUEARLO durante el gesto de
-  // envio y reproducir la respuesta automaticamente cuando llega, ~30s despues,
-  // sin que el navegador bloquee el autoplay (clave en moviles / iOS).
+  // --- Audio compartido ---
   const audioRef         = useRef(null)
   const audioUnlockedRef = useRef(false)
-  // { id: <_id del mensaje activo|null>, playing: bool, duration: number|null }
   const [audioState, setAudioState] = useState({ id: null, playing: false, duration: null })
 
+  // Resolver sesion inicial + suscribirse a cambios
+  useEffect(() => {
+    obtenerSesion().then(s => setSesion(s ?? null))
+    const unsub = onAuthCambio(s => setSesion(s ?? null))
+    return unsub
+  }, [])
+
+  // Detectar retorno desde MercadoPago (?pago=ok)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const pago = params.get('pago')
+    if (pago) {
+      window.history.replaceState({}, '', window.location.pathname)
+      setToastPago(pago)
+      setTimeout(() => setToastPago(null), 5000)
+      if (pago === 'ok') {
+        obtenerEstadoUsuario().then(d => setEstadoUsr(d)).catch(() => {})
+      }
+    }
+  }, [])
+
+  // Cuando hay sesion, cargar estado del usuario
+  useEffect(() => {
+    if (!sesion) { setEstadoUsr(null); return }
+    obtenerEstadoUsuario()
+      .then(d => setEstadoUsr(d))
+      .catch(() => setEstadoUsr(null))
+  }, [sesion])
+
+  // Refrescar estado despues de cada consulta exitosa
+  function refrescarEstado() {
+    if (!sesion) return
+    obtenerEstadoUsuario().then(d => setEstadoUsr(d)).catch(() => {})
+  }
+
+  // --- Audio helpers ---
   function desbloquearAudio() {
     const el = audioRef.current
     if (!el || audioUnlockedRef.current) return
@@ -313,7 +441,7 @@ export default function App() {
       const p = el.play()
       if (p && typeof p.then === 'function') {
         p.then(() => { el.pause(); audioUnlockedRef.current = true })
-         .catch(() => { /* el navegador no dejo ni el silencio; quedara el ▶ */ })
+         .catch(() => {})
       } else {
         audioUnlockedRef.current = true
       }
@@ -327,7 +455,7 @@ export default function App() {
     setAudioState({ id, playing: false, duration: null })
     const p = el.play()
     if (p && typeof p.catch === 'function') {
-      p.catch(() => { /* autoplay bloqueado: el usuario puede picar ▶ */ })
+      p.catch(() => {})
     }
   }
 
@@ -342,11 +470,12 @@ export default function App() {
     }
   }
 
-  // Scroll al ultimo mensaje
+  // --- Scroll ---
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [mensajes])
 
+  // --- Envio ---
   async function enviarTexto(e) {
     e.preventDefault()
     const q = texto.trim()
@@ -360,11 +489,9 @@ export default function App() {
   }
 
   async function procesar(query, audioBlob) {
-    // DESBLOQUEO de audio dentro del gesto del usuario (antes de cualquier await).
     desbloquearAudio()
     setLoading(true)
 
-    // Agregar burbuja del usuario (texto o indicador de voz)
     const userMsg = { tipo: 'user', _id: ++idRef.current, texto: query || '🎙️ Consulta por voz...' }
     setMensajes(prev => [...prev, userMsg])
 
@@ -384,9 +511,8 @@ export default function App() {
       }
       const botId = ++idRef.current
       setMensajes(prev => [...prev, { tipo: 'bot', _id: botId, ...data }])
-      // Autoplay EN PARALELO con el efecto maquina de escribir: el <audio>
-      // compartido ya quedo desbloqueado en el gesto, asi que esto suena solo.
       if (data.audio_url) reproducir(botId, data.audio_url)
+      if (!data.cache_hit) refrescarEstado()
     } catch (err) {
       const msg = MENSAJES_ERROR[err.status] || err.message || 'Error inesperado.'
       setMensajes(prev => [...prev, { tipo: 'error', _id: ++idRef.current, status: err.status, msg }])
@@ -395,18 +521,36 @@ export default function App() {
     }
   }
 
+  // --- Render: cargando sesion ---
+  if (sesion === undefined) {
+    return (
+      <div className="auth-shell">
+        <p style={{ color: 'var(--text-dim)', fontSize: 14 }}>Cargando...</p>
+      </div>
+    )
+  }
+
+  // --- Render: no autenticado -> pantalla login/signup ---
+  if (!sesion) {
+    return <PantallaAuth onAuth={s => setSesion(s)} />
+  }
+
+  // --- Render: app principal ---
+  const restantes = estadoUsr?.queries_restantes ?? '...'
+  const limite    = estadoUsr?.queries_limite    ?? '...'
+  const emailUser = sesion?.user?.email ?? ''
+
   return (
     <div className="app-shell">
-      {/* Audio compartido, oculto. Uno para toda la app (ver nota arriba). */}
       <audio
         ref={audioRef}
         playsInline
         preload="auto"
         style={{ display: 'none' }}
-        onPlay={() => setAudioState(s => ({ ...s, playing: true }))}
-        onPause={() => setAudioState(s => ({ ...s, playing: false }))}
-        onEnded={() => setAudioState(s => ({ ...s, playing: false }))}
-        onLoadedMetadata={e => {
+        onPlay={()            => setAudioState(s => ({ ...s, playing: true }))}
+        onPause={()           => setAudioState(s => ({ ...s, playing: false }))}
+        onEnded={()           => setAudioState(s => ({ ...s, playing: false }))}
+        onLoadedMetadata={e   => {
           const d = e.currentTarget.duration
           if (d && !isNaN(d) && d > 0) setAudioState(s => ({ ...s, duration: d }))
         }}
@@ -418,7 +562,21 @@ export default function App() {
           <span className="header-logo-icon" aria-hidden="true">⚖️</span>
           <span className="header-logo-text">Abogado Vial</span>
         </div>
-        <div className="header-avatar" aria-label="Perfil de usuario">👤</div>
+
+        <div className="header-right">
+          <div className="header-quota" title={`Plan ${estadoUsr?.plan ?? ''}: ${estadoUsr?.queries_usadas ?? '?'}/${limite} consultas usadas`}>
+            <span className="quota-num">{restantes}</span>
+            <span className="quota-label"> consultas</span>
+          </div>
+          <button
+            className="header-logout"
+            onClick={cerrarSesion}
+            title={`Cerrar sesión (${emailUser})`}
+            aria-label="Cerrar sesión"
+          >
+            Salir
+          </button>
+        </div>
       </header>
 
       {/* ---- Selector de ciudad ---- */}
@@ -463,7 +621,7 @@ export default function App() {
             )
           }
           if (m.tipo === 'error') {
-            return <ErrorBubble key={m._id} err={m} />
+            return <ErrorBubble key={m._id} err={m} onVerPlanes={() => setMostrarPlanes(true)} />
           }
           return null
         })}
@@ -479,10 +637,10 @@ export default function App() {
         <div ref={chatEndRef} />
       </main>
 
-      {/* ---- Microfono (entrada principal) ---- */}
+      {/* ---- Microfono ---- */}
       <MicDock onSend={enviarVoz} loading={loading} />
 
-      {/* ---- Input de texto (alternativa) ---- */}
+      {/* ---- Input de texto ---- */}
       <form className="text-dock" onSubmit={enviarTexto} aria-label="Consulta por texto">
         <input
           className="text-input"
@@ -503,6 +661,21 @@ export default function App() {
           →
         </button>
       </form>
+
+      {mostrarPlanes && (
+        <PlanesModal
+          onClose={() => setMostrarPlanes(false)}
+          token={sesion?.access_token}
+        />
+      )}
+
+      {toastPago && (
+        <div className={`toast-pago toast-pago--${toastPago}`} role="status">
+          {toastPago === 'ok'      && '✅ ¡Pago confirmado! Tu plan fue activado.'}
+          {toastPago === 'fail'    && '❌ El pago no se completó. Intenta de nuevo.'}
+          {toastPago === 'pending' && '⏳ Pago pendiente. Te avisaremos cuando se confirme.'}
+        </div>
+      )}
     </div>
   )
 }

@@ -14,6 +14,8 @@ export default defineConfig({
       '/consulta': 'http://localhost:8000',
       '/salud':    'http://localhost:8000',
       '/audio':    'http://localhost:8000',
+      '/usuario':  'http://localhost:8000',
+      '/pagos':    'http://localhost:8000',
     },
   },
 })

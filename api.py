@@ -43,6 +43,7 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Hea
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 from typing import Optional
@@ -108,6 +109,37 @@ app.add_middleware(_RateLimitMiddleware)
 _AUDIO_DIR = _BASE / "data" / "cache_audio"
 _AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/audio", StaticFiles(directory=str(_AUDIO_DIR)), name="audio")
+
+# ---------------------------------------------------------------------------
+# Servir el frontend React (dist/) como SPA
+# DEBE ir DESPUES de todos los endpoints de la API
+# Se registra al final del archivo para no bloquear rutas /consulta /usuario etc.
+# ---------------------------------------------------------------------------
+_FRONTEND_DIST = _BASE / "frontend" / "dist"
+
+def _montar_frontend():
+    """Monta el frontend si el dist existe (prod). En dev Vite corre aparte."""
+    if _FRONTEND_DIST.exists():
+        # Archivos estaticos (JS, CSS, iconos)
+        app.mount("/assets", StaticFiles(directory=str(_FRONTEND_DIST / "assets")), name="assets")
+
+        @app.get("/manifest.json")
+        def _manifest():
+            return FileResponse(str(_FRONTEND_DIST / "manifest.json"))
+
+        @app.get("/sw.js")
+        def _sw():
+            return FileResponse(str(_FRONTEND_DIST / "sw.js"), media_type="application/javascript")
+
+        # SPA catch-all: cualquier ruta no-API devuelve index.html
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def _spa_fallback(full_path: str):
+            index = _FRONTEND_DIST / "index.html"
+            if index.exists():
+                return FileResponse(str(index))
+            return JSONResponse({"detail": "Frontend no disponible"}, status_code=404)
+
+_montar_frontend()
 
 
 @app.on_event("startup")
@@ -340,6 +372,14 @@ def _verificar_cuota(usuario: auth.Usuario) -> None:
     Solo se llama cuando sabemos que NO es un cache hit.
     """
     if not usuario.tiene_queries:
+        if usuario.plan_vencido:
+            raise HTTPException(
+                status_code=402,
+                detail=(
+                    f"Tu plan {usuario.plan} ha expirado. "
+                    f"Renueva tu plan para continuar."
+                )
+            )
         raise HTTPException(
             status_code=402,
             detail=(
@@ -348,6 +388,22 @@ def _verificar_cuota(usuario: auth.Usuario) -> None:
                 f"Actualiza tu plan para continuar."
             )
         )
+
+
+@app.get("/usuario/estado", tags=["usuario"])
+def usuario_estado(
+    authorization: Optional[str] = Header(default=None),
+):
+    """Devuelve el estado de cuota del usuario autenticado."""
+    usuario = _autorizar_identidad(authorization)
+    return {
+        "plan":              usuario.plan,
+        "queries_usadas":    usuario.queries_usadas,
+        "queries_limite":    usuario.queries_limite,
+        "queries_restantes": usuario.queries_restantes,
+        "plan_vencido":      usuario.plan_vencido,
+        "plan_expira":       usuario.plan_expira.isoformat() if usuario.plan_expira else None,
+    }
 
 
 @app.get("/salud", tags=["infra"])
@@ -455,3 +511,93 @@ async def consulta_voz(
 
     return respuesta_obj
 
+# ---------------------------------------------------------------------------
+# PAGOS â MercadoPago
+# ---------------------------------------------------------------------------
+
+_MP_ACCESS_TOKEN = os.environ.get("MP_ACCESS_TOKEN", "")
+_MP_WEBHOOK_SECRET = os.environ.get("MP_WEBHOOK_SECRET", "")
+
+_CUPOS_TOTAL = 333  # primeros compradores de basico_3m y basico_6m
+
+_PRECIOS = {
+    "basico_1m": {"monto": 150.00, "consultas":  20, "duracion_meses": 1, "titulo": "Plan Basico â 20 consultas (valido 1 mes)",   "familia": "basico", "has_cupos": False},
+    "basico_3m": {"monto": 300.00, "consultas":  60, "duracion_meses": 3, "titulo": "Plan Basico â 60 consultas (valido 3 meses)", "familia": "basico", "has_cupos": True},
+    "basico_6m": {"monto": 420.00, "consultas": 120, "duracion_meses": 6, "titulo": "Plan Basico â 120 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
+    "pro_1m":    {"monto": 200.00, "consultas":  60, "duracion_meses": 1, "titulo": "Plan Pro â 60 consultas (valido 1 mes)",     "familia": "pro",    "has_cupos": False},
+    "pro_3m":    {"monto": 550.00, "consultas": 200, "duracion_meses": 3, "titulo": "Plan Pro â 200 consultas (valido 3 meses)", "familia": "pro",    "has_cupos": False},
+}
+
+
+class PreferenciaRequest(BaseModel):
+    plan: str = Field(..., description="basico_1m | basico_3m | basico_6m | pro_1m | pro_3m")
+
+
+@app.get("/pagos/cupos/{plan_id}", tags=["pagos"])
+def cupos_disponibles(plan_id: str):
+    if plan_id not in _PRECIOS or not _PRECIOS[plan_id].get("has_cupos"):
+        raise HTTPException(status_code=404, detail="Plan sin cupos o no existe.")
+    try:
+        sb = auth._cliente()
+        resp = sb.table("plan_cupos").select("vendidos").eq("plan_id", plan_id).single().execute()
+        vendidos = resp.data["vendidos"] if resp.data else 0
+        return {"plan_id": plan_id, "total": _CUPOS_TOTAL, "restantes": max(0, _CUPOS_TOTAL - vendidos), "vendidos": vendidos}
+    except Exception:
+        return {"plan_id": plan_id, "total": _CUPOS_TOTAL, "restantes": _CUPOS_TOTAL, "vendidos": 0}
+
+
+@app.post("/pagos/mercadopago/preferencia", tags=["pagos"])
+def crear_preferencia(
+    body: PreferenciaRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    if not _MP_ACCESS_TOKEN:
+        raise HTTPException(status_code=503, detail="Pasarela de pagos no configurada.")
+    if body.plan not in _PRECIOS:
+        raise HTTPException(status_code=400, detail=f"Plan invalido: {body.plan}")
+    usuario = _autorizar_identidad(authorization)
+    import mercadopago as _mp
+    sdk = _mp.SDK(_MP_ACCESS_TOKEN)
+    precio = _PRECIOS[body.plan]
+    result = sdk.preference().create({
+        "items": [{"title": precio["titulo"], "quantity": 1, "unit_price": precio["monto"], "currency_id": "MXN"}],
+        "metadata": {"user_id": str(usuario.id), "plan_id": body.plan, "familia": precio["familia"], "consultas": precio["consultas"], "duracion_meses": precio["duracion_meses"]},
+        "back_urls": {"success": os.environ.get("MP_BACK_SUCCESS", "http://localhost:5173/?pago=ok"), "failure": os.environ.get("MP_BACK_FAILURE", "http://localhost:5173/?pago=fail"), "pending": os.environ.get("MP_BACK_PENDING", "http://localhost:5173/?pago=pending")},
+        "auto_return": "approved",
+        "notification_url": os.environ.get("MP_WEBHOOK_URL", ""),
+    })
+    pref = result.get("response", {})
+    if result.get("status", 0) not in (200, 201) or "id" not in pref:
+        raise HTTPException(status_code=502, detail=f"Error MP: {pref.get('message', pref)}")
+    return {"init_point": pref.get("sandbox_init_point") or pref.get("init_point"), "preference_id": pref["id"]}
+
+
+@app.post("/pagos/mercadopago/webhook", tags=["pagos"])
+async def webhook_mercadopago(request: Request):
+    if not _MP_ACCESS_TOKEN:
+        raise HTTPException(status_code=503, detail="Pasarela no configurada.")
+    payload  = await request.json()
+    tipo     = payload.get("type") or payload.get("action", "")
+    data_id  = payload.get("data", {}).get("id") or payload.get("id")
+    if tipo not in ("payment", "payment.updated"):
+        return {"ok": True, "ignorado": tipo}
+    if not data_id:
+        return {"ok": True, "ignorado": "sin data.id"}
+    import mercadopago as _mp
+    sdk     = _mp.SDK(_MP_ACCESS_TOKEN)
+    pago    = sdk.payment().get(data_id).get("response", {})
+    if pago.get("status") != "approved":
+        return {"ok": True, "estado": pago.get("status"), "ignorado": True}
+    meta           = pago.get("metadata", {})
+    user_id        = meta.get("user_id")
+    plan_id        = meta.get("plan_id")
+    if not user_id or plan_id not in _PRECIOS:
+        raise HTTPException(status_code=400, detail=f"Metadata invalida: user_id={user_id} plan_id={plan_id}")
+    try:     consultas      = int(meta.get("consultas"))
+    except:  consultas      = _PRECIOS[plan_id]["consultas"]
+    try:     duracion_meses = int(meta.get("duracion_meses"))
+    except:  duracion_meses = _PRECIOS[plan_id]["duracion_meses"]
+    exito = auth.activar_plan(user_id, _PRECIOS[plan_id]["familia"], consultas, duracion_meses)
+    if not exito:
+        raise HTTPException(status_code=500, detail="Error activando plan.")
+    return {"ok": True, "user_id": user_id, "plan_id": plan_id, "consultas": consultas}

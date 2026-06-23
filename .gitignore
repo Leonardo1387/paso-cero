@@ -55,3 +55,6 @@ data/logs_consultas/*.jsonl
 
 # === Artefactos Windows (ADS Zone.Identifier) ===
 *Zone.Identifier
+
+# === Frontend: node_modules (muy pesado, no versionar) ===
+frontend/node_modules/
