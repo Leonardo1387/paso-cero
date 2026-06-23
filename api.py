@@ -157,18 +157,10 @@ _montar_frontend()
 
 @app.on_event("startup")
 def _startup():
-    """Carga el cache persistente de SQLite a RAM al arrancar.
-    Tambien precalienta FAISS + modelo embeddings para que el primer
-    query no choque con el timeout de 30s de Railway.
-    """
+    """Carga el cache persistente de SQLite a RAM al arrancar."""
     n = cache_db.inicializar()
     print(f"[api] startup: {n} entradas de cache cargadas")
-    try:
-        print("[api] startup: precalentando indice FAISS + modelo embeddings...")
-        search_mod.precalentar()
-        print("[api] startup: precalentamiento OK")
-    except Exception as e:
-        print(f"[api] startup: precalentamiento fallo (no critico): {e}")
+    # NOTA: FAISS + modelo se cargan lazy en el primer request para no OOM en startup.
 
 # ---------------------------------------------------------------------------
 # Keys (se leen una sola vez al arrancar)
