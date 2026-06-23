@@ -366,6 +366,32 @@ def _autorizar_identidad(authorization: Optional[str]) -> auth.Usuario:
     return usuario
 
 
+def _moderar_query(query: str) -> None:
+    """
+    Llama a la API de moderacion de OpenAI (GRATUITA, no consume creditos).
+    Si el texto viola las politicas, lanza 400 antes de gastar tokens de Anthropic.
+    Falla silenciosa: si OpenAI no responde o la key no esta configurada, deja pasar
+    (el sistema RAG jamas respondera contenido peligroso de todas formas).
+    """
+    if not _OPENAI_KEY:
+        return
+    try:
+        import openai as _oai
+        client = _oai.OpenAI(api_key=_OPENAI_KEY)
+        result = client.moderations.create(input=query, model="omni-moderation-latest")
+        if result.results and result.results[0].flagged:
+            cats = result.results[0].categories
+            flagged = [k for k, v in vars(cats).items() if v]
+            raise HTTPException(
+                status_code=400,
+                detail="Consulta bloqueada: el contenido no esta relacionado con dudas viales."
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        pass  # falla silenciosa: no bloquear la app si OpenAI no responde
+
+
 def _verificar_cuota(usuario: auth.Usuario) -> None:
     """
     Lanza 402 si el usuario no tiene queries disponibles.
@@ -438,6 +464,9 @@ def consulta(
     # 1 — Identificar usuario (JWT)
     usuario = _autorizar_identidad(authorization)
 
+    # 1b — Moderacion de contenido (gratuita, ~100ms, escudo contra uso indebido)
+    _moderar_query(req.query)
+
     # 2 — Intentar cache ANTES de verificar cuota
     respuesta_obj = _procesar_query(req.query, req.ciudad, via="texto")
     telemetria_cobertura.registrar(req.query, respuesta_obj, req.ciudad)
@@ -500,6 +529,9 @@ async def consulta_voz(
     if not query_texto:
         raise HTTPException(status_code=400, detail="No se pudo transcribir el audio.")
 
+    # 2b — Moderacion del texto transcrito (misma proteccion que /consulta)
+    _moderar_query(query_texto)
+
     # 3 — Intentar cache ANTES de verificar cuota
     respuesta_obj = _procesar_query(query_texto, ciudad, via="voz")
     telemetria_cobertura.registrar(query_texto, respuesta_obj, ciudad)
@@ -521,16 +553,15 @@ _MP_WEBHOOK_SECRET = os.environ.get("MP_WEBHOOK_SECRET", "")
 _CUPOS_TOTAL = 333  # primeros compradores de basico_3m y basico_6m
 
 _PRECIOS = {
-    "basico_1m": {"monto": 150.00, "consultas":  20, "duracion_meses": 1, "titulo": "Plan Basico â 20 consultas (valido 1 mes)",   "familia": "basico", "has_cupos": False},
-    "basico_3m": {"monto": 300.00, "consultas":  60, "duracion_meses": 3, "titulo": "Plan Basico â 60 consultas (valido 3 meses)", "familia": "basico", "has_cupos": True},
-    "basico_6m": {"monto": 420.00, "consultas": 120, "duracion_meses": 6, "titulo": "Plan Basico â 120 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
-    "pro_1m":    {"monto": 200.00, "consultas":  60, "duracion_meses": 1, "titulo": "Plan Pro â 60 consultas (valido 1 mes)",     "familia": "pro",    "has_cupos": False},
-    "pro_3m":    {"monto": 550.00, "consultas": 200, "duracion_meses": 3, "titulo": "Plan Pro â 200 consultas (valido 3 meses)", "familia": "pro",    "has_cupos": False},
+    "basico_1m": {"monto": 150.00, "consultas":  20, "duracion_meses": 1, "titulo": "Plan Basico - 20 consultas (valido 1 mes)",   "familia": "basico", "has_cupos": False},
+    "basico_3m": {"monto": 300.00, "consultas":  60, "duracion_meses": 3, "titulo": "Plan Basico - 60 consultas (valido 3 meses)", "familia": "basico", "has_cupos": True},
+    "basico_6m": {"monto": 420.00, "consultas": 120, "duracion_meses": 6, "titulo": "Plan Basico - 120 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
+    "pro_3m":    {"monto": 550.00, "consultas": 150, "duracion_meses": 3, "titulo": "Plan Pro - 150 consultas (valido 3 meses)",   "familia": "pro",    "has_cupos": False},
 }
 
 
 class PreferenciaRequest(BaseModel):
-    plan: str = Field(..., description="basico_1m | basico_3m | basico_6m | pro_1m | pro_3m")
+    plan: str = Field(..., description="basico_1m | basico_3m | basico_6m | pro_3m")
 
 
 @app.get("/pagos/cupos/{plan_id}", tags=["pagos"])

@@ -52,17 +52,9 @@ const FAMILIAS = [
     desc:   'Para Uber, conductores de flota y uso frecuente',
     tiers: [
       {
-        id:        'pro_1m',
-        duracion:  '1 mes',
-        consultas: 60,
-        precio:    '$200',
-        nota:      'Expira en 1 mes o al agotar consultas',
-        cupos:     false,
-      },
-      {
         id:        'pro_3m',
         duracion:  '3 meses',
-        consultas: 200,
+        consultas: 150,
         precio:    '$550',
         nota:      'Expira en 3 meses o al agotar consultas',
         cupos:     false,

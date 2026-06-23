@@ -861,3 +861,28 @@ body {
   from { opacity: 0; transform: translateX(-50%) translateY(12px); }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
+
+/* chat-empty bullets (mensaje de bienvenida) */
+.chat-empty-bullets {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+.chat-empty-bullets li {
+  font-size: 14px;
+  color: var(--text-dim);
+  padding-left: 20px;
+  position: relative;
+  line-height: 1.5;
+}
+.chat-empty-bullets li::before {
+  content: '•';
+  position: absolute;
+  left: 6px;
+  color: var(--navy);
+  font-weight: 700;
+}

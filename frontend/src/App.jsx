@@ -599,8 +599,11 @@ export default function App() {
         {mensajes.length === 0 && (
           <div className="chat-empty">
             <p className="chat-empty-icon">⚖️</p>
-            <p className="chat-empty-title">¿Tienes una duda vial?</p>
-            <p className="chat-empty-sub">Toca el micrófono o escribe tu pregunta abajo.</p>
+            <p className="chat-empty-title">Tienes 2 consultas de prueba</p>
+            <ul className="chat-empty-bullets">
+              <li>Pregúntame lo que quieras saber sobre el reglamento que elegiste arriba.</li>
+              <li>Si hay música o mucho ruido, usa el chat escrito — el mensaje de voz puede fallar.</li>
+            </ul>
           </div>
         )}
 
