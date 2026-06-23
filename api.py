@@ -139,7 +139,9 @@ def _montar_frontend():
                 return FileResponse(str(index))
             return JSONResponse({"detail": "Frontend no disponible"}, status_code=404)
 
-@app.get("/debug-env", include_in_schema=False)
+# NOTA: _montar_frontend() se llama al final del archivo para que el catch-all
+# /{full_path:path} no bloquee los endpoints de API registrados despues.
+
 def _debug_env():
     """Diagnostico temporal — borrar despues."""
     key = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -151,8 +153,6 @@ def _debug_env():
         "mp_token_set": bool(os.environ.get("MP_ACCESS_TOKEN", "")),
         "openai_set": bool(os.environ.get("OPENAI_API_KEY", "")),
     }
-
-_montar_frontend()
 
 
 import threading as _threading
@@ -672,3 +672,10 @@ async def webhook_mercadopago(request: Request):
     if not exito:
         raise HTTPException(status_code=500, detail="Error activando plan.")
     return {"ok": True, "user_id": user_id, "plan_id": plan_id, "consultas": consultas}
+
+
+# ---------------------------------------------------------------------------
+# SPA catch-all: DEBE ir AL FINAL para no bloquear los endpoints de API.
+# El catch-all /{full_path:path} atrapa cualquier ruta no registrada antes.
+# ---------------------------------------------------------------------------
+_montar_frontend()
