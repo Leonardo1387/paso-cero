@@ -4736,3 +4736,19 @@ try:
     cache_cargar_desde_disco()
 except Exception:
     pass
+
+# ---------------------------------------------------------------------------
+# Precalentamiento: carga FAISS + modelo embeddings en RAM para que el primer
+# request no choque con el timeout de 30s de Railway.
+# Llamar desde api.py en el evento startup.
+# ---------------------------------------------------------------------------
+def precalentar(ciudad: str = "cdmx") -> None:
+    """Carga el indice FAISS y el modelo de embeddings en RAM.
+    Si falla silenciosamente el primer request lo cargara igual.
+    """
+    try:
+        _get_modelo(EMBEDDING_MODEL)
+        cargar_indice(ciudad)
+        print(f"[search] precalentar: FAISS + modelo listos para ciudad={ciudad}")
+    except Exception as e:
+        print(f"[search] precalentar: {e}")
