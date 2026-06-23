@@ -600,7 +600,7 @@ def crear_preferencia(
     pref = result.get("response", {})
     if result.get("status", 0) not in (200, 201) or "id" not in pref:
         raise HTTPException(status_code=502, detail=f"Error MP: {pref.get('message', pref)}")
-    return {"init_point": pref.get("sandbox_init_point") or pref.get("init_point"), "preference_id": pref["id"]}
+    return {"init_point": pref.get("init_point"), "preference_id": pref["id"]}
 
 
 @app.post("/pagos/mercadopago/webhook", tags=["pagos"])
