@@ -18,22 +18,14 @@ WORKDIR /app
 COPY requirements-prod.txt .
 
 # Instalar dependencias Python
-# Sin torch (reemplazado por onnxruntime via optimum — 80MB vs 600MB)
+# torch CPU-only — no instalar desde PyPI (trae CUDA, ~3GB); usar el whl ligero
 RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir torch==2.5.1+cpu --index-url https://download.pytorch.org/whl/cpu && \
     pip install --no-cache-dir -r requirements-prod.txt
 
-# Pre-descargar el modelo de embeddings en build time en formato ONNX
-# (queda en la imagen, no se descarga en cada startup; pesa ~80MB vs 600MB de torch)
-RUN python -c "\
-from sentence_transformers import SentenceTransformer; \
-try: \
-    m = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2', backend='onnx'); \
-    print('Modelo ONNX descargado OK'); \
-except Exception as e: \
-    print(f'ONNX fallo, usando torch: {e}'); \
-    m = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2'); \
-    print('Modelo torch descargado OK'); \
-"
+# Pre-descargar el modelo de embeddings en build time
+# (queda en la imagen, no se descarga en cada startup)
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
 
 # Copiar el codigo del proyecto
 COPY . .

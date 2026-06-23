@@ -18,9 +18,6 @@ sentence-transformers==5.5.1
 faiss-cpu==1.13.2
 rank-bm25==0.2.2
 transformers==5.9.0
-# ONNX runtime en lugar de torch para reducir RAM de ~1GB a ~300MB
-optimum[onnxruntime]==1.24.0
-onnxruntime==1.21.1
 tokenizers==0.22.2
 safetensors==0.7.0
 huggingface-hub==1.16.1

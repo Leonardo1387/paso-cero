@@ -900,22 +900,10 @@ def cargar_arcos_desde_json(path: str) -> int:
     return count
 
 def _get_modelo(modelo_nombre: str):
-    """Retorna el SentenceTransformer cacheado. Solo se carga una vez.
-    En produccion usa backend ONNX (70-80MB vs 600MB de torch).
-    """
+    """Retorna el SentenceTransformer cacheado. Solo se carga una vez."""
     if modelo_nombre not in _MODELO_EMBEDDING_CACHE:
         from sentence_transformers import SentenceTransformer
-        # ONNX backend: consume ~80MB vs 600MB de torch. Mismo output.
-        # Si optimum no esta instalado, cae a torch sin error.
-        try:
-            from optimum.onnxruntime import ORTModelForFeatureExtraction
-            modelo = SentenceTransformer(
-                modelo_nombre,
-                backend="onnx",
-            )
-        except Exception:
-            modelo = SentenceTransformer(modelo_nombre)
-        _MODELO_EMBEDDING_CACHE[modelo_nombre] = modelo
+        _MODELO_EMBEDDING_CACHE[modelo_nombre] = SentenceTransformer(modelo_nombre)
     return _MODELO_EMBEDDING_CACHE[modelo_nombre]
 
 # ---------------------------------------------------------------------------
