@@ -1,0 +1,16 @@
+# No meter secretos ni archivos dev al container
+.env
+.env.*
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+*.md
+tests/
+_cuarentena_limpieza/
+docs/
+data/logs_consultas/
+data/cache_audio/

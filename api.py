@@ -139,15 +139,6 @@ def _montar_frontend():
                 return FileResponse(str(index))
             return JSONResponse({"detail": "Frontend no disponible"}, status_code=404)
 
-_montar_frontend()
-
-
-@app.on_event("startup")
-def _startup():
-    """Carga el cache persistente de SQLite a RAM al arrancar."""
-    n = cache_db.inicializar()
-    print(f"[api] startup: {n} entradas de cache cargadas")
-
 @app.get("/debug-env", include_in_schema=False)
 def _debug_env():
     """Diagnostico temporal — borrar despues."""
@@ -156,7 +147,19 @@ def _debug_env():
         "key_len": len(key),
         "key_prefix": key[:7] if key else "VACIA",
         "port": os.environ.get("PORT", "no-set"),
+        "supabase_url_set": bool(os.environ.get("SUPABASE_URL", "")),
+        "mp_token_set": bool(os.environ.get("MP_ACCESS_TOKEN", "")),
+        "openai_set": bool(os.environ.get("OPENAI_API_KEY", "")),
     }
+
+_montar_frontend()
+
+
+@app.on_event("startup")
+def _startup():
+    """Carga el cache persistente de SQLite a RAM al arrancar."""
+    n = cache_db.inicializar()
+    print(f"[api] startup: {n} entradas de cache cargadas")
 
 # ---------------------------------------------------------------------------
 # Keys (se leen una sola vez al arrancar)
