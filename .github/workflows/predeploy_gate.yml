@@ -16,10 +16,7 @@
 name: gate-predeploy
 
 on:
-  push:
-    branches: ["**"]
-  pull_request:
-    branches: ["**"]
+  workflow_dispatch:  # solo manual hasta que probe_nivel1.py y blindaje_deterministic.py existan
 
 jobs:
   blindaje-determinista:
