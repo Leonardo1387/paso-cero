@@ -613,6 +613,12 @@ def crear_preferencia(
     return {"init_point": pref.get("init_point"), "preference_id": pref["id"]}
 
 
+@app.get("/pagos/mercadopago/webhook", tags=["pagos"])
+async def webhook_mercadopago_verify():
+    """MP manda un GET para validar la URL — responder 200 es suficiente."""
+    return {"ok": True}
+
+
 @app.post("/pagos/mercadopago/webhook", tags=["pagos"])
 async def webhook_mercadopago(request: Request):
     if not _MP_ACCESS_TOKEN:
