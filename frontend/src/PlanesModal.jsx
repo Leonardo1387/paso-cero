@@ -24,7 +24,7 @@ const FAMILIAS = [
         precio:    '$100',
         tachado:   null,
         nota:      'Expira en 1 mes o al agotar consultas',
-        cupos:     true,
+        cupos:     false,
       },
       {
         id:        'basico_3m',
