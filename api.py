@@ -142,19 +142,6 @@ def _montar_frontend():
 # NOTA: _montar_frontend() se llama al final del archivo para que el catch-all
 # /{full_path:path} no bloquee los endpoints de API registrados despues.
 
-def _debug_env():
-    """Diagnostico temporal — borrar despues."""
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
-    return {
-        "key_len": len(key),
-        "key_prefix": key[:7] if key else "VACIA",
-        "port": os.environ.get("PORT", "no-set"),
-        "supabase_url_set": bool(os.environ.get("SUPABASE_URL", "")),
-        "mp_token_set": bool(os.environ.get("MP_ACCESS_TOKEN", "")),
-        "openai_set": bool(os.environ.get("OPENAI_API_KEY", "")),
-    }
-
-
 
 @app.on_event("startup")
 def _startup():
