@@ -20,28 +20,30 @@ const FAMILIAS = [
       {
         id:        'basico_1m',
         duracion:  '1 mes',
-        consultas: 20,
-        precio:    '$150',
+        consultas: 12,
+        precio:    '$100',
+        tachado:   null,
         nota:      'Expira en 1 mes o al agotar consultas',
-        cupos:     false,
+        cupos:     true,
       },
       {
         id:        'basico_3m',
         duracion:  '3 meses',
-        consultas: 60,
-        precio:    '$300',
+        consultas: 25,
+        precio:    '$189',
+        tachado:   '$299',
         nota:      'Expira en 3 meses o al agotar consultas',
         cupos:     true,
-        destacado: false,
+        destacado: true,
       },
       {
         id:        'basico_6m',
         duracion:  '6 meses',
-        consultas: 120,
-        precio:    '$420',
+        consultas: 45,
+        precio:    '$299',
+        tachado:   '$499',
         nota:      'Expira en 6 meses o al agotar consultas',
         cupos:     true,
-        destacado: true,
       },
     ],
   },
@@ -49,16 +51,18 @@ const FAMILIAS = [
     id:    'pro',
     nombre: 'Pro',
     emoji:  '⚡',
-    desc:   'Para Uber, conductores de flota y uso frecuente',
+    desc:   'Para flotillas, Uber, Didi, Rappi y empresas de transporte',
     tiers: [
       {
         id:        'pro_3m',
         duracion:  '3 meses',
-        consultas: 150,
-        precio:    '$550',
-        nota:      'Expira en 3 meses o al agotar consultas',
+        consultas: null,
+        precio:    null,
+        tachado:   null,
+        nota:      'Plan a la medida segun el tamano de tu flota',
         cupos:     false,
         destacado: true,
+        contactar: true,
       },
     ],
   },
@@ -151,20 +155,41 @@ export default function PlanesModal({ onClose, token }) {
 
                     <div className="plan-tier-info">
                       <span className="plan-tier-duracion">{t.duracion}</span>
-                      <span className="plan-tier-consultas">{t.consultas} consultas</span>
+                      {t.consultas && (
+                        <span className="plan-tier-consultas">{t.consultas} consultas</span>
+                      )}
                       <span className="plan-tier-nota">{t.nota}</span>
                       {t.cupos && <ContadorCupos planId={t.id} />}
                     </div>
 
                     <div className="plan-tier-right">
-                      <span className="plan-tier-precio">{t.precio}</span>
-                      <button
-                        className="btn-pagar"
-                        onClick={() => elegirPlan(t.id)}
-                        disabled={cargando !== null}
-                      >
-                        {cargando === t.id ? '...' : 'Pagar'}
-                      </button>
+                      {t.contactar ? (
+                        <>
+                          <span className="plan-tier-precio plan-tier-precio--contactar">Empresas</span>
+                          <a
+                            className="btn-pagar btn-pagar--contactar"
+                            href="mailto:contacto.abogadovial@gmail.com?subject=Plan Pro Flotilla"
+                          >
+                            Contactar
+                          </a>
+                        </>
+                      ) : (
+                        <>
+                          <div className="plan-tier-precios">
+                            {t.tachado && (
+                              <span className="plan-tier-tachado">{t.tachado}</span>
+                            )}
+                            <span className="plan-tier-precio">{t.precio}</span>
+                          </div>
+                          <button
+                            className="btn-pagar"
+                            onClick={() => elegirPlan(t.id)}
+                            disabled={cargando !== null}
+                          >
+                            {cargando === t.id ? '...' : 'Pagar'}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
