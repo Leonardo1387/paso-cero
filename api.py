@@ -623,7 +623,10 @@ async def webhook_mercadopago_verify():
 async def webhook_mercadopago(request: Request):
     if not _MP_ACCESS_TOKEN:
         raise HTTPException(status_code=503, detail="Pasarela no configurada.")
-    payload  = await request.json()
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
     tipo     = payload.get("type") or payload.get("action", "")
     data_id  = payload.get("data", {}).get("id") or payload.get("id")
     if tipo not in ("payment", "payment.updated"):
