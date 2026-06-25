@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS public.usuarios (
     plan            TEXT        NOT NULL DEFAULT 'gratis',   -- 'gratis' | 'basico' | 'pro'
     queries_usadas  INTEGER     NOT NULL DEFAULT 0,
     queries_limite  INTEGER     NOT NULL DEFAULT 2,          -- gratis=2, basico=20+, pro=40+
+    plan_expira     TIMESTAMPTZ DEFAULT NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

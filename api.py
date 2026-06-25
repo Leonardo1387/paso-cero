@@ -51,7 +51,9 @@ from typing import Optional
 import search as search_mod
 import cache_db
 import auth
+import threading
 from tts_client import generar_audio
+import tts_client
 import telemetria_cobertura  # capa 4: telemetria de cobertura ($0, aditiva, no toca el cerebro)
 import logger_consultas       # Etapa 1 (modo pruebas): documento auditable de TODAS las consultas ($0)
 import costos_meter           # Medidor REAL de costo LLM (Sonnet + Haiku) por llamada. $0, a prueba de fallos.
@@ -280,9 +282,12 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
         mp3_path = entrada.get("mp3_path")
         # Si el HIT no tiene audio aun (entradas anteriores al TTS), generarlo ahora
         if not mp3_path and _OPENAI_KEY:
-            mp3_path = generar_audio(entrada["respuesta"], _OPENAI_KEY)
+            mp3_path = tts_client.ruta_mp3_esperada(entrada["respuesta"])
             if mp3_path:
-                entrada["mp3_path"] = mp3_path  # actualizar entrada en RAM
+                entrada["mp3_path"] = mp3_path
+                threading.Thread(
+                    target=generar_audio, args=(entrada["respuesta"], _OPENAI_KEY), daemon=True
+                ).start()
         resp_hit = ConsultaResponse(
             respuesta  = entrada["respuesta"],
             audio_url  = _audio_url(mp3_path),
@@ -330,7 +335,11 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
     mp3_path = None
     if not guardrail and not meta_loop.get("bloqueado"):
         if _OPENAI_KEY:
-            mp3_path = generar_audio(respuesta, _OPENAI_KEY)
+            # Predecir la ruta (idempotente por hash) y devolverla YA; generar en 2do plano.
+            mp3_path = tts_client.ruta_mp3_esperada(respuesta)
+            threading.Thread(
+                target=generar_audio, args=(respuesta, _OPENAI_KEY), daemon=True
+            ).start()
         if _CACHE_MODO != "off":
             cache_db.guardar(
                 query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
@@ -517,20 +526,19 @@ async def consulta_voz(
             detail=f"Audio demasiado grande ({len(audio_bytes)//1024} KB). Maximo: {_MAX_BYTES//1024//1024} MB.",
         )
 
-    try:
-        import whisper as _whisper
-    except ImportError:
-        raise HTTPException(status_code=500, detail="Whisper no instalado. Ejecuta: pip install openai-whisper")
-
+    # 2 — STT con OpenAI (whisper-1): sin modelo local, sin torch extra, sin OOM
     suffix = Path(audio.filename or "audio.wav").suffix or ".wav"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
         tmp.write(audio_bytes)
         tmp_path = tmp.name
-
     try:
-        modelo_whisper = _whisper.load_model("base")
-        resultado_stt  = modelo_whisper.transcribe(tmp_path, language="es")
-        query_texto    = resultado_stt.get("text", "").strip()
+        import openai as _oai
+        _stt_client = _oai.OpenAI(api_key=_OPENAI_KEY)
+        with open(tmp_path, "rb") as _fh:
+            _tr = _stt_client.audio.transcriptions.create(
+                model="whisper-1", file=_fh, language="es",
+            )
+        query_texto = (_tr.text or "").strip()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error en STT: {e}")
     finally:

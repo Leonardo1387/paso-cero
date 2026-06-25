@@ -27,7 +27,8 @@
 }
 
 html, body, #root {
-  height: 100%;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -44,7 +45,9 @@ body {
 .app-shell {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: -webkit-fill-available;
   max-width: 480px;
   margin: 0 auto;
   background: var(--surface);
@@ -122,6 +125,31 @@ body {
   background: var(--red-dim);
   color: var(--red);
   border-color: var(--red);
+}
+
+/* PWA install button */
+.btn-instalar {
+  background: var(--accent, #1A3A6E);
+  border: none;
+  border-radius: 8px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  margin-right: 6px;
+  transition: opacity 0.15s;
+}
+.btn-instalar:hover { opacity: 0.85; }
+
+/* iOS install banner */
+.aviso-ios {
+  background: var(--accent-soft, #e8edf7);
+  color: var(--text, #1a1a2e);
+  font-size: 12px;
+  text-align: center;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 /* ============================================

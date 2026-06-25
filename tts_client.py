@@ -62,6 +62,15 @@ def _ruta_mp3(texto_voz: str) -> pathlib.Path:
 # API publica
 # ---------------------------------------------------------------------------
 
+def ruta_mp3_esperada(respuesta: str) -> Optional[str]:
+    """Ruta del mp3 que generaria `respuesta`, SIN generarlo ni llamar a la API.
+    Permite devolver audio_url al instante (el archivo puede no existir todavia)."""
+    texto_voz = _preparar_texto_voz(respuesta)
+    if not texto_voz:
+        return None
+    return str(_ruta_mp3(texto_voz))
+
+
 def generar_audio(respuesta: str, api_key: str) -> Optional[str]:
     """
     Genera el MP3 para `respuesta` usando TTS-1 de OpenAI.

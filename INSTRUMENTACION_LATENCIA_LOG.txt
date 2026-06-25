@@ -1,0 +1,91 @@
+INSTRUMENTACION DE LATENCIA — LOG_LATENCIA (listo para aplicar con Sonnet)
+==========================================================================
+OBJETIVO: ver los segundos REALES de cada etapa en PRODUCCION (Railway), incluido
+cold-start y red, haciendo UNA query de texto. $0 extra (la query la harias igual).
+
+Todo va detras del flag de entorno LOG_LATENCIA. Si no esta seteado, NO imprime nada
+(cero ruido, cero riesgo). Para activar: en Railway -> Service -> Variables, agregar
+LOG_LATENCIA=1, redeploy, hacer 1-2 queries, leer logs, y luego BORRAR la variable.
+
+--------------------------------------------------------------------------
+CAMBIO 1 — api.py: tiempo TOTAL de cada request + marca de cache_hit
+--------------------------------------------------------------------------
+En la funcion `def consulta(...)` (api.py ~458). Al PRINCIPIO del cuerpo agregar:
+
+    import time as _t
+    _req_t0 = _t.perf_counter()
+
+Y JUSTO ANTES de `return respuesta_obj` (api.py ~489) agregar:
+
+    if os.environ.get("LOG_LATENCIA"):
+        print(f"[LAT] /consulta TOTAL={_t.perf_counter()-_req_t0:.2f}s "
+              f"cache_hit={respuesta_obj.cache_hit} via=texto", flush=True)
+
+(Opcional, mismo patron en `consulta_voz` ~492 si quieres medir voz.)
+
+--------------------------------------------------------------------------
+CAMBIO 2 — search.py: marcar el COLD-START (carga del modelo la 1a vez)
+--------------------------------------------------------------------------
+En `_get_modelo` (search.py ~902). Envolver la carga:
+
+    def _get_modelo(modelo_nombre: str):
+        if modelo_nombre not in _MODELO_EMBEDDING_CACHE:
+            import time as _t, os as _os
+            _t0 = _t.perf_counter()
+            from sentence_transformers import SentenceTransformer
+            _MODELO_EMBEDDING_CACHE[modelo_nombre] = SentenceTransformer(modelo_nombre)
+            if _os.environ.get("LOG_LATENCIA"):
+                print(f"[LAT] COLD-START carga_modelo={_t.perf_counter()-_t0:.2f}s", flush=True)
+        return _MODELO_EMBEDDING_CACHE[modelo_nombre]
+
+(NOTA: confirmar con grep el cuerpo real de _get_modelo antes de editar; respetar la
+logica existente, solo agregar el cronometro y el print.)
+
+--------------------------------------------------------------------------
+CAMBIO 3 — api.py: desglose RECUPERACION vs GENERACION vs TTS en _procesar_query
+--------------------------------------------------------------------------
+En `_procesar_query` (api.py ~261). Cronometrar los 3 bloques grandes.
+
+  a) Antes de `resultados, meta_loop = _recuperar(query, ciudad)` (~304):
+        import time as _t
+        _t_recup = _t.perf_counter()
+
+  b) Despues de esa linea:
+        if os.environ.get("LOG_LATENCIA"):
+            print(f"[LAT]   recuperacion={_t.perf_counter()-_t_recup:.2f}s", flush=True)
+
+  c) Antes de `respuesta, uso = search_mod.generar_respuesta(` (~318):
+        _t_gen = _t.perf_counter()
+
+  d) Despues del cierre de esa llamada (~324):
+        if os.environ.get("LOG_LATENCIA"):
+            print(f"[LAT]   generacion(Sonnet+haiku)={_t.perf_counter()-_t_gen:.2f}s", flush=True)
+
+  e) IMPORTANTE — medir el TTS. Esto SOLO sirve para confirmar cuanto pesa el TTS
+     ANTES de aplicar BUG 1 (TTS async). Envolver la llamada generar_audio en api.py:333:
+        _t_tts = _t.perf_counter()
+        mp3_path = generar_audio(respuesta, _OPENAI_KEY)
+        if os.environ.get("LOG_LATENCIA"):
+            print(f"[LAT]   TTS_bloqueante={_t.perf_counter()-_t_tts:.2f}s", flush=True)
+     (Tras aplicar BUG 1 el TTS ya no estara aqui; este print desaparece o marca ~0s.)
+
+--------------------------------------------------------------------------
+COMO LEER EL RESULTADO
+--------------------------------------------------------------------------
+En Railway -> Service -> Deployments -> View Logs. Buscar lineas [LAT]. Ejemplo esperado:
+
+    [LAT] COLD-START carga_modelo=11.20s      <- SOLO en la 1a query tras deploy
+    [LAT]   recuperacion=3.40s                <- incluye Router Haiku
+    [LAT]   generacion(Sonnet+haiku)=12.10s   <- Sonnet + self-check
+    [LAT]   TTS_bloqueante=7.30s              <- el sospechoso del path critico
+    [LAT] /consulta TOTAL=34.10s cache_hit=False via=texto
+
+Interpretacion:
+- Si COLD-START aparece SOLO en la 1a query y las siguientes NO lo tienen -> cold-start
+  no es el dolor recurrente (coincide con el dato q2>q1).
+- Si TTS_bloqueante es 5-10s -> confirma que BUG 1 (TTS async) es la mayor ganancia.
+- generacion = costo intrinseco de Sonnet -> atacar con streaming (percepcion) o
+  recortando el contexto de entrada (toca cerebro -> harness).
+
+ACORDARSE: quitar LOG_LATENCIA=1 de Railway tras medir (para no llenar los logs).
+Los cambios de codigo pueden quedarse (no hacen nada sin la variable).

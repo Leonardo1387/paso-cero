@@ -384,6 +384,10 @@ export default function App() {
   const [mostrarPlanes, setMostrarPlanes] = useState(false)
   const [toastPago, setToastPago] = useState(null)  // 'ok' | 'fail' | 'pending' | null
 
+  // --- PWA install ---
+  const [installPrompt, setInstallPrompt] = useState(null)
+  const [esIOS, setEsIOS] = useState(false)
+
   // --- Chat state ---
   const [ciudad,   setCiudad]   = useState('CDMX')
   const [mensajes, setMensajes] = useState([])
@@ -475,7 +479,32 @@ export default function App() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [mensajes])
 
+  // --- PWA install prompt ---
+  useEffect(() => {
+    const onBIP = (e) => { e.preventDefault(); setInstallPrompt(e) }
+    window.addEventListener('beforeinstallprompt', onBIP)
+    const ua = navigator.userAgent || ''
+    const iOS = /iphone|ipad|ipod/i.test(ua) && !/crios|fxios/i.test(ua)
+    const standalone = window.navigator.standalone === true ||
+                       window.matchMedia('(display-mode: standalone)').matches
+    if (iOS && !standalone) setEsIOS(true)
+    return () => window.removeEventListener('beforeinstallprompt', onBIP)
+  }, [])
+
   // --- Envio ---
+  // Polling: esperar hasta que el mp3 exista en /audio/<hash>.mp3
+  async function esperarAudio(url, intentos = 8, esperaMs = 1500) {
+    const full = url.startsWith('http') ? url : `${url}`
+    for (let i = 0; i < intentos; i++) {
+      try {
+        const r = await fetch(full, { method: 'HEAD' })
+        if (r.ok) return true
+      } catch (_) {}
+      await new Promise(res => setTimeout(res, esperaMs))
+    }
+    return false
+  }
+
   async function enviarTexto(e) {
     e.preventDefault()
     const q = texto.trim()
@@ -511,7 +540,12 @@ export default function App() {
       }
       const botId = ++idRef.current
       setMensajes(prev => [...prev, { tipo: 'bot', _id: botId, ...data }])
-      if (data.audio_url) reproducir(botId, data.audio_url)
+      if (data.audio_url) {
+        // Polling: el mp3 se genera en background; esperar hasta que exista, luego reproducir
+        esperarAudio(data.audio_url).then(ok => {
+          if (ok) reproducir(botId, data.audio_url)
+        })
+      }
       if (!data.cache_hit) refrescarEstado()
     } catch (err) {
       const msg = MENSAJES_ERROR[err.status] || err.message || 'Error inesperado.'
@@ -568,6 +602,13 @@ export default function App() {
             <span className="quota-num">{restantes}</span>
             <span className="quota-label"> consultas</span>
           </div>
+          {installPrompt && (
+            <button className="btn-instalar" onClick={async () => {
+              installPrompt.prompt()
+              await installPrompt.userChoice
+              setInstallPrompt(null)
+            }}>Instalar app</button>
+          )}
           <button
             className="header-logout"
             onClick={cerrarSesion}
@@ -578,6 +619,13 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* ---- Aviso iOS install ---- */}
+      {esIOS && (
+        <div className="aviso-ios">
+          En iPhone: toca Compartir &#x2197; y luego "Agregar a pantalla de inicio".
+        </div>
+      )}
 
       {/* ---- Selector de ciudad ---- */}
       <div className="city-row">
