@@ -755,6 +755,8 @@ _MP_WEBHOOK_SECRET = os.environ.get("MP_WEBHOOK_SECRET", "")
 _CUPOS_TOTAL = 333  # primeros compradores de basico_3m y basico_6m
 
 _PRECIOS = {
+    # TEMPORAL: plan de prueba tecnica de pago — QUITAR tras verificar flujo end-to-end
+    "prueba_20": {"monto": 20.00, "consultas": 1, "duracion_meses": 1, "titulo": "Plan Prueba - 1 consulta (prueba tecnica)", "familia": "basico", "has_cupos": False},
     "basico_1m": {"monto": 100.00, "consultas":  12, "duracion_meses": 1, "titulo": "Plan Basico - 12 consultas (valido 1 mes)",  "familia": "basico", "has_cupos": True},
     "basico_3m": {"monto": 189.00, "consultas":  25, "duracion_meses": 3, "titulo": "Plan Basico - 25 consultas (valido 3 meses)","familia": "basico", "has_cupos": True},
     "basico_6m": {"monto": 299.00, "consultas":  50, "duracion_meses": 6, "titulo": "Plan Basico - 50 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
