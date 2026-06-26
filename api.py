@@ -459,6 +459,10 @@ def salud():
         "modelo":      _LLM_MODELO,
         "estrategia":  _ESTRATEGIA,
         "auth_bypass": auth.MODO_BYPASS,
+        "debug_env":   {
+            "SUPABASE_URL_len":  len(os.environ.get("SUPABASE_URL", "")),
+            "SUPABASE_KEY_len":  len(os.environ.get("SUPABASE_SERVICE_KEY", "")),
+        },
         "cache_ram":   search_mod.cache_stats(),
         "cache_disco": cache_db.stats(),
     }
