@@ -496,8 +496,10 @@ export default function App() {
 
   // --- Envio ---
   // Polling: esperar hasta que el mp3 exista en /audio/<hash>.mp3
-  async function esperarAudio(url, intentos = 8, esperaMs = 1500) {
+  async function esperarAudio(url, intentos = 25, esperaMs = 400) {
     const full = url.startsWith('http') ? url : `${url}`
+    // Primer intento a los 800ms (TTS necesita al menos ~2s), luego cada 400ms
+    await new Promise(res => setTimeout(res, 800))
     for (let i = 0; i < intentos; i++) {
       try {
         const r = await fetch(full, { method: 'HEAD' })
