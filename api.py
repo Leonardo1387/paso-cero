@@ -37,11 +37,12 @@ os.environ.setdefault("TQDM_DISABLE", "1")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
 import time
+import json
 from collections import defaultdict
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -147,12 +148,22 @@ def _montar_frontend():
 
 @app.on_event("startup")
 def _startup():
-    """Carga cache SQLite al arrancar. torch+FAISS se cargan lazy en el primer request."""
+    """Carga cache SQLite al arrancar y precarga el modelo de embeddings
+    para eliminar el cold-start (~10s) en la primera consulta."""
     n = cache_db.inicializar()
     print(f"[api] startup: {n} entradas de cache cargadas")
     # Reducir footprint de torch cuando se cargue
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("MKL_NUM_THREADS", "1")
+    # Precargar modelo de embeddings: el Dockerfile ya lo descarga en build time,
+    # aqui solo lo carga en RAM para que la 1a query no pague el cold-start.
+    # Viable en Railway Hobby (8 GB RAM; el modelo ocupa ~600 MB-1 GB).
+    try:
+        import search as _s
+        _s._get_modelo(_s.EMBEDDING_MODEL)
+        print("[api] startup: modelo de embeddings precargado OK", flush=True)
+    except Exception as _e:
+        print(f"[api] startup: no se pudo precargar modelo: {_e}", flush=True)
 
 
 @app.get("/healthz", include_in_schema=False)
@@ -239,13 +250,13 @@ def _recuperar(query: str, ciudad: str):
 
 
 def _audio_url(mp3_path: Optional[str]) -> Optional[str]:
-    """Convierte ruta absoluta a URL relativa servible."""
+    """Convierte ruta absoluta a URL relativa servible.
+    No verifica p.exists(): el TTS se genera en background y el frontend
+    hace polling con esperarAudio() hasta que el archivo este listo."""
     if not mp3_path:
         return None
     p = Path(mp3_path)
-    if p.exists():
-        return f"/audio/{p.name}"
-    return None
+    return f"/audio/{p.name}"
 
 
 def _confianza(meta: dict) -> Optional[str]:
@@ -498,6 +509,179 @@ def consulta(
     return respuesta_obj
 
 
+@app.post("/consulta/stream", tags=["rag"])
+async def consulta_stream(
+    req: ConsultaRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """
+    Streaming SSE de la respuesta RAG.
+    Primero corre todo el pipeline de recuperacion (retrieval, reranking, evaluacion),
+    luego streama los tokens de Sonnet en tiempo real via Server-Sent Events.
+
+    Eventos SSE emitidos:
+      data: {"type": "meta",  "cache_hit": bool, "confianza": str, ...}
+      data: {"type": "delta", "text": "trozo..."}
+      data: {"type": "done",  "audio_url": str|null, "costo_usd": float}
+      data: {"type": "error", "detail": "mensaje"}
+
+    El frontend dibuja el texto a medida que llegan los deltas.
+    """
+    if not _ANTHROPIC_KEY:
+        raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY no configurada.")
+
+    usuario = _autorizar_identidad(authorization)
+    _moderar_query(req.query)
+
+    from router import ciudades as _ci
+    ciudad = _ci.normalizar(req.ciudad)
+
+    # Helper para serializar un evento SSE
+    def _sse(data: dict) -> str:
+        return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+    async def _generar():
+        # 1 — Cache hit: streamear directamente el texto guardado
+        hit = search_mod.cache_buscar(req.query, ciudad) if _CACHE_MODO != "off" else None
+        if hit:
+            entrada  = hit["entrada"]
+            mp3_path = entrada.get("mp3_path")
+            if not mp3_path and _OPENAI_KEY:
+                mp3_path = tts_client.ruta_mp3_esperada(entrada["respuesta"])
+                if mp3_path:
+                    threading.Thread(
+                        target=generar_audio, args=(entrada["respuesta"], _OPENAI_KEY), daemon=True
+                    ).start()
+            respuesta_cache = entrada["respuesta"]
+            yield _sse({"type": "meta", "cache_hit": True, "cache_sim": round(hit["similitud"], 4),
+                        "confianza": _confianza(entrada.get("meta", {}))})
+            # Streamear el texto del cache en trozos para que el frontend lo vea aparecer
+            chunk_size = 40
+            for i in range(0, len(respuesta_cache), chunk_size):
+                yield _sse({"type": "delta", "text": respuesta_cache[i:i+chunk_size]})
+            yield _sse({"type": "done", "audio_url": _audio_url(mp3_path), "costo_usd": 0.0})
+            logger_consultas.registrar(
+                req.query, ciudad, "texto_stream", respuesta_obj=None, chunks=[],
+                meta_loop=entrada.get("meta", {}), uso=entrada.get("uso", {}), cache_hit=True,
+            )
+            return
+
+        # 2 — Miss: verificar cuota ANTES de gastar tokens
+        try:
+            _verificar_cuota(usuario)
+        except HTTPException as e:
+            yield _sse({"type": "error", "detail": e.detail, "status": e.status_code})
+            return
+
+        # 3 — Recuperacion (retrieval + reranking + evaluacion agéntica — sin LLM generador)
+        yield _sse({"type": "meta", "cache_hit": False, "confianza": None})
+        resultados, meta_loop = _recuperar(req.query, ciudad)
+
+        if meta_loop.get("bloqueado"):
+            yield _sse({"type": "error", "detail": "Sin evidencia suficiente en el reglamento.", "status": 422})
+            return
+
+        # 4 — Streaming de Sonnet: preparar el mismo contexto que generar_respuesta()
+        #    pero llamar a client.messages.create(..., stream=True) directamente.
+        import anthropic as _ant
+        from router import ciudades as _ci2
+        _ciudad_gen = (meta_loop or {}).get("ciudad", ciudad)
+        chunks_gen = search_mod._seleccionar_chunks_para_generador(resultados, _ciudad_gen)
+        if not chunks_gen:
+            chunks_gen = resultados[:search_mod.MAX_CHUNKS_LLM]
+
+        # Reordenamiento anti-Lost in the Middle (mismo que generar_respuesta)
+        TERMINOS_SANCION = ("multa", "sancion", "sancionara", "remision", "deposito",
+                            "inmoviliz", "arrastre", "amonestacion", "penalidad")
+        def _sc(item):
+            try: return float(item.get("rerank_score", 0) or 0)
+            except: return 0.0
+        def _san(item):
+            return any(t in item.get("chunk", {}).get("texto", "").lower() for t in TERMINOS_SANCION)
+        c_alta = [c for c in chunks_gen if _sc(c) >= search_mod.MIN_RERANK_SCORE]
+        c_san  = [c for c in chunks_gen if _san(c) and c not in c_alta]
+        c_mid  = [c for c in chunks_gen if c not in c_alta and c not in c_san]
+        chunks_ord = (c_alta + c_mid + c_san) or chunks_gen
+
+        partes = []
+        for i, item in enumerate(chunks_ord, 1):
+            reg = item.get("chunk", {})
+            rr  = item.get("rerank_score", "")
+            sc_str = (f" | Relevancia={rr:.1f}/10" if rr != "" else "")
+            partes.append(
+                f"[Fragmento {i} | Ciudad: {reg.get('ciudad','')} | Doc: {reg.get('documento','')} "
+                f"| Art: {reg.get('articulo','?')}, Frac: {reg.get('fraccion','-')}{sc_str}]\n"
+                f"{search_mod._recortar_preservando_sancion(reg.get('texto',''), 1200)}"
+            )
+        contexto = "CONTEXTO DEL REGLAMENTO:\n\n" + "\n\n".join(partes)
+        user_message = (
+            contexto + "\n\nCONSULTA: " + req.query +
+            "\n\nResponde en el formato EXACTO indicado en el sistema:\n"
+            "Línea 1 — veredicto\nLíneas 2-4 — detalle (solo lo imprescindible)\n"
+            "Última línea — FUENTE: Art. X[, Fracc. X]\n"
+            "STOP. Una sola respuesta. No repitas."
+        )
+
+        client_ant = _ant.Anthropic(api_key=_ANTHROPIC_KEY, max_retries=0)
+        texto_completo = []
+        inp_tokens = out_tokens = 0
+
+        try:
+            with client_ant.messages.stream(
+                model=_LLM_MODELO or "claude-sonnet-4-6",
+                temperature=0.0,
+                max_tokens=search_mod.MAX_TOKENS_GENERADOR,
+                system=search_mod.SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": user_message}],
+                timeout=55.0,
+            ) as stream:
+                for delta_text in stream.text_stream:
+                    texto_completo.append(delta_text)
+                    yield _sse({"type": "delta", "text": delta_text})
+                msg = stream.get_final_message()
+                inp_tokens = msg.usage.input_tokens
+                out_tokens = msg.usage.output_tokens
+        except Exception as e:
+            yield _sse({"type": "error", "detail": f"Error en generacion: {e}", "status": 500})
+            return
+
+        respuesta = "".join(texto_completo).strip()
+        costo = (inp_tokens * 3 + out_tokens * 15) / 1_000_000
+
+        # Descontar query
+        auth.descontar_query(usuario.id)
+
+        # TTS en background
+        mp3_path = None
+        guardrail = False
+        if _OPENAI_KEY and respuesta:
+            mp3_path = tts_client.ruta_mp3_esperada(respuesta)
+            threading.Thread(
+                target=generar_audio, args=(respuesta, _OPENAI_KEY), daemon=True
+            ).start()
+
+        # Guardar en cache
+        uso = {"input_tokens": inp_tokens, "output_tokens": out_tokens, "costo_usd": costo,
+               "guardrail_interceptado": False}
+        if _CACHE_MODO != "off":
+            cache_db.guardar(req.query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
+
+        yield _sse({"type": "done", "audio_url": _audio_url(mp3_path), "costo_usd": costo,
+                    "confianza": _confianza(meta_loop), "iteraciones": meta_loop.get("iteraciones", 1)})
+
+        telemetria_cobertura.registrar(
+            req.query,
+            ConsultaResponse(respuesta=respuesta, audio_url=_audio_url(mp3_path),
+                             cache_hit=False, confianza=_confianza(meta_loop),
+                             guardrail=False, costo_usd=costo,
+                             iteraciones=meta_loop.get("iteraciones", 1)),
+            ciudad,
+        )
+
+    return StreamingResponse(_generar(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @app.post("/consulta/voz", response_model=ConsultaResponse, tags=["rag"])
 async def consulta_voz(
     audio: UploadFile = File(..., description="Archivo de audio WAV/MP3/M4A del usuario"),
@@ -573,7 +757,7 @@ _CUPOS_TOTAL = 333  # primeros compradores de basico_3m y basico_6m
 _PRECIOS = {
     "basico_1m": {"monto": 100.00, "consultas":  12, "duracion_meses": 1, "titulo": "Plan Basico - 12 consultas (valido 1 mes)",  "familia": "basico", "has_cupos": True},
     "basico_3m": {"monto": 189.00, "consultas":  25, "duracion_meses": 3, "titulo": "Plan Basico - 25 consultas (valido 3 meses)","familia": "basico", "has_cupos": True},
-    "basico_6m": {"monto": 299.00, "consultas":  45, "duracion_meses": 6, "titulo": "Plan Basico - 45 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
+    "basico_6m": {"monto": 299.00, "consultas":  50, "duracion_meses": 6, "titulo": "Plan Basico - 50 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
     "pro_3m":    {"monto": 550.00, "consultas": 150, "duracion_meses": 3, "titulo": "Plan Pro - 150 consultas (valido 3 meses)",   "familia": "pro",    "has_cupos": False},
 }
 

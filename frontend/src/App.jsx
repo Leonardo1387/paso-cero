@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { consultarTexto, consultarVoz, obtenerEstadoUsuario } from './api'
+import { consultarTexto, consultarTextoStream, consultarVoz, obtenerEstadoUsuario } from './api'
 import { iniciarSesion, registrarse, cerrarSesion, obtenerSesion, onAuthCambio } from './auth'
 import PlanesModal from './PlanesModal'
 import './App.css'
@@ -144,10 +144,13 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
   const endRef = useRef(null)
 
   const fullText      = msg.respuesta || ''
+  const esStreaming   = msg.streaming === true   // recibiendo deltas en tiempo real
   const sinMovimiento = _prefiereSinMovimiento()
 
-  const [revelado, setRevelado] = useState(sinMovimiento ? fullText.length : 0)
-  const completo = revelado >= fullText.length
+  // En modo streaming mostramos todo el texto recibido directamente (el delta ya anima).
+  // En modo normal usamos el typewriter (revelado).
+  const [revelado, setRevelado] = useState(sinMovimiento || esStreaming ? fullText.length : 0)
+  const completo = esStreaming ? !esStreaming : (revelado >= fullText.length)
 
   const cpsRef      = useRef(TW_CPS_DEFAULT)
   const rafRef      = useRef(null)
@@ -525,9 +528,9 @@ export default function App() {
     setMensajes(prev => [...prev, userMsg])
 
     try {
-      let data
       if (audioBlob) {
-        data = await consultarVoz(audioBlob, ciudad)
+        // --- Voz: sin streaming (STT primero, luego respuesta completa) ---
+        const data = await consultarVoz(audioBlob, ciudad)
         if (data.query_texto) {
           setMensajes(prev => {
             const copia = [...prev]
@@ -535,21 +538,85 @@ export default function App() {
             return copia
           })
         }
+        const botId = ++idRef.current
+        setMensajes(prev => [...prev, { tipo: 'bot', _id: botId, ...data }])
+        if (data.audio_url) {
+          esperarAudio(data.audio_url).then(ok => {
+            if (ok) reproducir(botId, data.audio_url)
+          })
+        }
+        if (!data.cache_hit) refrescarEstado()
+
       } else {
-        data = await consultarTexto(query, ciudad)
-      }
-      const botId = ++idRef.current
-      setMensajes(prev => [...prev, { tipo: 'bot', _id: botId, ...data }])
-      if (data.audio_url) {
-        // Polling: el mp3 se genera en background; esperar hasta que exista, luego reproducir
-        esperarAudio(data.audio_url).then(ok => {
-          if (ok) reproducir(botId, data.audio_url)
+        // --- Texto: streaming SSE — el texto aparece en ~2-3s ---
+        const botId = ++idRef.current
+        // Insertar burbuja vacía con streaming=true para mostrar cursor/progreso
+        setMensajes(prev => [...prev, { tipo: 'bot', _id: botId, respuesta: '', streaming: true }])
+
+        let textoBuf = ''
+        let metaInfo = {}
+
+        await consultarTextoStream(query, ciudad, {
+          onMeta: (evt) => {
+            metaInfo = evt
+          },
+          onDelta: (txt) => {
+            textoBuf += txt
+            // Actualizar la burbuja bot con el texto acumulado en tiempo real
+            setMensajes(prev => {
+              const copia = [...prev]
+              const idx   = copia.findIndex(m => m._id === botId)
+              if (idx !== -1) copia[idx] = { ...copia[idx], respuesta: textoBuf }
+              return copia
+            })
+          },
+          onDone: (evt) => {
+            // Finalizar burbuja con todos los metadatos
+            setMensajes(prev => {
+              const copia = [...prev]
+              const idx   = copia.findIndex(m => m._id === botId)
+              if (idx !== -1) copia[idx] = {
+                ...copia[idx],
+                respuesta:   textoBuf,
+                audio_url:   evt.audio_url || null,
+                cache_hit:   metaInfo.cache_hit ?? false,
+                cache_sim:   metaInfo.cache_sim ?? null,
+                confianza:   evt.confianza ?? metaInfo.confianza ?? null,
+                costo_usd:   evt.costo_usd ?? null,
+                iteraciones: evt.iteraciones ?? 1,
+                streaming:   false,
+              }
+              return copia
+            })
+            if (evt.audio_url) {
+              esperarAudio(evt.audio_url).then(ok => {
+                if (ok) reproducir(botId, evt.audio_url)
+              })
+            }
+            if (!metaInfo.cache_hit) refrescarEstado()
+          },
+          onError: (evt) => {
+            const msg = MENSAJES_ERROR[evt.status] || evt.detail || 'Error inesperado.'
+            setMensajes(prev => {
+              // Reemplazar la burbuja de streaming por un error
+              const copia = [...prev]
+              const idx   = copia.findIndex(m => m._id === botId)
+              if (idx !== -1) copia[idx] = { tipo: 'error', _id: botId, status: evt.status, msg }
+              return copia
+            })
+          },
         })
       }
-      if (!data.cache_hit) refrescarEstado()
     } catch (err) {
       const msg = MENSAJES_ERROR[err.status] || err.message || 'Error inesperado.'
-      setMensajes(prev => [...prev, { tipo: 'error', _id: ++idRef.current, status: err.status, msg }])
+      setMensajes(prev => {
+        // Si ya hay burbuja de streaming, reemplazarla; si no, agregar error nuevo
+        const copia = [...prev]
+        const idx   = copia.findIndex(m => m.streaming)
+        if (idx !== -1) copia[idx] = { tipo: 'error', _id: copia[idx]._id, status: err.status, msg }
+        else copia.push({ tipo: 'error', _id: ++idRef.current, status: err.status, msg })
+        return copia
+      })
     } finally {
       setLoading(false)
     }

@@ -94,6 +94,60 @@ export async function obtenerEstadoUsuario() {
 }
 
 /**
+ * Consulta el cerebro RAG con texto via streaming SSE.
+ * Llama al endpoint /consulta/stream y emite eventos:
+ *   onDelta(text)          — trozo de texto Sonnet recibido
+ *   onMeta({cache_hit, confianza, cache_sim?})
+ *   onDone({audio_url, costo_usd, confianza, iteraciones})
+ *   onError({detail, status})
+ *
+ * Retorna una Promise que resuelve cuando el stream termina.
+ * Lanza Error si el fetch falla (ej. 401, 402).
+ */
+export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, onMeta, onDone, onError } = {}) {
+  const token = await _token()
+  const res = await fetch(`${BASE}/consulta/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type':  'application/json',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: JSON.stringify({ query, ciudad }),
+  })
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ detail: `Error ${res.status}` }))
+    const err  = new Error(body.detail || `Error ${res.status}`)
+    err.status = res.status
+    throw err
+  }
+
+  const reader  = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buf = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buf += decoder.decode(value, { stream: true })
+    // Los eventos SSE terminan con \n\n; procesar todos los que haya en el buffer
+    const partes = buf.split('\n\n')
+    buf = partes.pop() // el último puede estar incompleto
+    for (const parte of partes) {
+      const linea = parte.trim()
+      if (!linea.startsWith('data:')) continue
+      try {
+        const evento = JSON.parse(linea.slice(5).trim())
+        if (evento.type === 'delta')  onDelta?.(evento.text)
+        else if (evento.type === 'meta')  onMeta?.(evento)
+        else if (evento.type === 'done')  onDone?.(evento)
+        else if (evento.type === 'error') onError?.(evento)
+      } catch (_) { /* línea SSE mal formada, ignorar */ }
+    }
+  }
+}
+
+/**
  * Healthcheck rapido.
  * @returns {Promise<object>}
  */
