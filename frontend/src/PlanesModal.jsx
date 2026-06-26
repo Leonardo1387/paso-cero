@@ -39,7 +39,7 @@ const FAMILIAS = [
       {
         id:        'basico_6m',
         duracion:  '6 meses',
-        consultas: 45,
+        consultas: 50,
         precio:    '$299',
         tachado:   '$499',
         nota:      'Expira en 6 meses o al agotar consultas',
