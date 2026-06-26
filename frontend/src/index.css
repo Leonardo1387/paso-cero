@@ -1,3 +1,10 @@
 /* Reset global minimo — el resto esta en App.css */
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; }
+
+/* Blindaje anti-scroll-horizontal: la pantalla nunca debe poder
+   moverse de lado en el telefono, pase lo que pase con el contenido. */
+html, body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
