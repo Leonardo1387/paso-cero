@@ -797,9 +797,9 @@ def crear_preferencia(
     result = sdk.preference().create({
         "items": [{"title": precio["titulo"], "quantity": 1, "unit_price": precio["monto"], "currency_id": "MXN"}],
         "metadata": {"user_id": str(usuario.id), "plan_id": body.plan, "familia": precio["familia"], "consultas": precio["consultas"], "duracion_meses": precio["duracion_meses"]},
-        "back_urls": {"success": os.environ.get("MP_BACK_SUCCESS", "http://localhost:5173/?pago=ok"), "failure": os.environ.get("MP_BACK_FAILURE", "http://localhost:5173/?pago=fail"), "pending": os.environ.get("MP_BACK_PENDING", "http://localhost:5173/?pago=pending")},
+        "back_urls": {"success": os.environ.get("MP_BACK_SUCCESS", "https://www.abogadovial.app/?pago=ok"), "failure": os.environ.get("MP_BACK_FAILURE", "https://www.abogadovial.app/?pago=fail"), "pending": os.environ.get("MP_BACK_PENDING", "https://www.abogadovial.app/?pago=pending")},
         "auto_return": "approved",
-        "notification_url": os.environ.get("MP_WEBHOOK_URL", ""),
+        "notification_url": os.environ.get("MP_WEBHOOK_URL", "https://abogado-vial-production.up.railway.app/pagos/mercadopago/webhook"),
     })
     pref = result.get("response", {})
     if result.get("status", 0) not in (200, 201) or "id" not in pref:
