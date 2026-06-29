@@ -857,11 +857,15 @@ body {
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
+  max-width: 100%;
+  min-width: 0;
   gap: 8px;
 }
 
 .text-input {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg);
   border: 1.5px solid var(--border);
   border-radius: 20px;
