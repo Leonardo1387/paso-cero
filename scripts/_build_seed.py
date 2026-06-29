@@ -5,6 +5,35 @@ $0: NO llama a Sonnet. Usa respuestas YA generadas y verificadas (28/30 PASS
 del harness de produccion, tanda de 30 casos). Solo sembramos lo BLINDADO:
 se EXCLUYEN Q9 y Q17 (FAIL/guardrail interceptado — no son respuestas validas).
 
+====================================================================
+*** NOTA PENDIENTE (abierta en handoff #26) — RE-EDITAR ESTE SEED ***
+====================================================================
+Estas 28 respuestas se blindaron ANTES de integrar al pipeline de prod:
+  - "Constitucion Politica" como su propio reglamento, y
+  - "Derechos Ciudadanos" dentro de los reglamentos de transito
+    (CDMX y Carreteras Federales).
+Hoy esos indices viven en el repo pero estan INERTES en prod (no afectan
+el retrieval que sirve estas respuestas). Por eso el seed actual sigue
+siendo valido y se deployo tal cual (FASE C, /salud cache_disco=28).
+
+CUANDO se corran las PROBES de esa integracion, el retrieval traera
+FUENTES NUEVAS y las respuestas correctas PUEDEN CAMBIAR. En ese momento
+ES OBLIGATORIO re-editar este seed para que el cache no sirva respuestas
+viejas/incompletas. Pasos ($0 salvo lo que diga GASTA):
+
+  1) Identificar que FAQ del dict RESPUESTAS cambian con las fuentes nuevas.
+  2) Re-generar/curar SOLO esas respuestas hasta que pasen el harness
+     (si se generan con el cerebro = GASTA Sonnet -> pedir OK con conteo).
+  3) Pegar el texto BLINDADO nuevo (verbatim) en el dict RESPUESTAS de abajo.
+  4) Correr:    ./venv/bin/python scripts/_build_seed.py
+  5) Verificar: ./venv/bin/python scripts/_verify_seed.py    ($0, DB temporal)
+  6) Commit + push -> Railway rebuild -> confirmar /salud cache_disco.
+
+REGLAS: NO sembrar respuestas que no pasen el harness. NO bajar el umbral
+(CACHE_THRESHOLD=0.95) sin pruebas. INSERT OR REPLACE por (ciudad|query_norm)
+hace que el seed re-editado pise al viejo en el siguiente arranque.
+====================================================================
+
 Las QUERIES se toman VERBATIM del GOLD de tests/harness_produccion.py (misma
 pregunta exacta que el harness valido), para garantizar que la clave de cache
 coincida con lo que se probo. Las RESPUESTAS son el texto blindado verbatim.
@@ -318,6 +347,11 @@ def main():
     print(f"[OK] {len(seed)} entradas -> {out}")
     print(f"     por ciudad: {by_city}")
     print(f"     EXCLUIDOS (FAIL/guardrail): Q9_acotamiento_descompostura_legal, Q17_federal_fuerza_mayor_ruta_NO_exime")
+    print("")
+    print("     *** RECORDATORIO (handoff #26): estas respuestas se blindaron ANTES de")
+    print("         integrar Constitucion Politica + Derechos Ciudadanos al retrieval de prod.")
+    print("         Tras las PROBES de esa integracion, RE-EDITAR las respuestas que cambien")
+    print("         (ver NOTA PENDIENTE en el encabezado de este archivo).")
 
 
 if __name__ == "__main__":

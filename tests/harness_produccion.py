@@ -533,8 +533,11 @@ def main():
     import search as s
     from router import verificador_caso as vc
 
-    # Replica EXACTA del despachador de app.py (_recuperar), sin Streamlit ni cache.
-    def recuperar(query, ciudad):
+    # Replica EXACTA del despachador de app.py/api.py (_recuperar), sin Streamlit ni cache.
+    # _base = aeropuerto/servicios/router/hibrido ; luego respaldo DERECHOS-CIUDADANOS
+    # gateado (paridad con api.py._recuperar). Sin esto, las 30 GOLD NO probarian la
+    # integracion de derechos.
+    def _recuperar_base(query, ciudad):
         try:
             from router import aeropuerto as _aero
             if ciudad.upper().startswith("CARRETERAS-FEDERAL") and _aero.gate(query) and _aero.existe():
@@ -555,6 +558,20 @@ def main():
         except Exception as e:
             print(f"  [router fallo: {type(e).__name__}: {e}; fallback hibrido]")
         return s.buscar_con_evaluacion(query=query, top_k=12, filtro_ciudad=ciudad, verbose=False, api_key=api_key)
+
+    def recuperar(query, ciudad):
+        chunks, meta = _recuperar_base(query, ciudad)
+        try:
+            from router import derechos as _der
+            ya_aumentado = bool(meta.get("aeropuerto_gate")) or \
+                           ("servicios" in str(meta.get("estrategia", "")) or
+                            "servaux" in str(meta.get("estrategia", "")))
+            if (not ya_aumentado and _der.aplica(ciudad) and _der.existe()
+                    and _der.gate(query)):
+                chunks, meta = _der.aumentar(query, chunks, meta, api_key=api_key, ciudad=ciudad)
+        except Exception as e:
+            print(f"  [derechos fallo: {type(e).__name__}: {e}; sigo sin aumentar]")
+        return chunks, meta
 
     costo_total = 0.0
     n_pass = 0

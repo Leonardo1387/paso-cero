@@ -247,7 +247,29 @@ class ConsultaResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 def _recuperar(query: str, ciudad: str):
-    """Despacha recuperacion igual que app.py._recuperar()."""
+    """Recuperacion base + respaldo constitucional (derechos_ciudadanos) gateado.
+    Paridad EXACTA con app.py._recuperar(): el respaldo DERECHOS-CIUDADANOS se
+    fusiona con TODOS los reglamentos de transito menos la Constitucion y las
+    colecciones internas (router/derechos._EXCLUIDAS). NO se aplica si ya disparo
+    aeropuerto/servicios (flujos Uber/corralon ya afinados) para no perturbarlos.
+    Aislado: si el modulo o la coleccion no existen, retorna la base sin tocar nada."""
+    chunks, meta = _recuperar_base(query, ciudad)
+    try:
+        from router import derechos as _der
+        ya_aumentado = bool(meta.get("aeropuerto_gate")) or \
+                       ("servicios" in str(meta.get("estrategia", "")) or
+                        "servaux" in str(meta.get("estrategia", "")))
+        if (not ya_aumentado and _der.aplica(ciudad) and _der.existe()
+                and _der.gate(query)):
+            chunks, meta = _der.aumentar(query, chunks, meta,
+                                         api_key=_ANTHROPIC_KEY, ciudad=ciudad)
+    except Exception as e:
+        print(f"[api] derechos fallo ({type(e).__name__}: {e}); sigo sin aumentar")
+    return chunks, meta
+
+
+def _recuperar_base(query: str, ciudad: str):
+    """Despacha recuperacion igual que app.py._recuperar_base()."""
     # --- Gate aeropuerto (escudo legal Uber) — paridad con app.py + harness ---
     # Sin esto, una consulta federal "soy conductor de uber..." NUNCA consultaba la
     # coleccion del amparo. Aislado: si modulo/coleccion no existen, sigue flujo normal.
