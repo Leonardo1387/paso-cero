@@ -147,10 +147,11 @@ def ciudades_disponibles() -> List[str]:
                 continue
             nombre = sub.name.upper()
             if nombre in ("EMBEDDINGS", "INPUT", "HYBRID-SEARCH",
-                          "CARRETERAS-FEDERAL-AEROPUERTO"):
+                          "CARRETERAS-FEDERAL-AEROPUERTO", "DERECHOS-CIUDADANOS"):
                 continue  # carpetas internas del pipeline, no son ciudades
-                          # (CARRETERAS-FEDERAL-AEROPUERTO es interna: la usa el
-                          #  augmentador gateado, no la elige el usuario)
+                          # (CARRETERAS-FEDERAL-AEROPUERTO y DERECHOS-CIUDADANOS son
+                          #  internas: las usan los augmentadores gateados, no las
+                          #  elige el usuario)
             if nombre in out:
                 continue
             if (sub / "metadata.json").exists():

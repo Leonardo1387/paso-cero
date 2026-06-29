@@ -37,6 +37,7 @@ GARANTIAS
 
 import hashlib
 import json
+import math
 import os
 import re
 from datetime import datetime
@@ -76,6 +77,18 @@ def _id_corto(query: str, ciudad: str) -> str:
     """Hash corto y estable de la consulta (sirve para agrupar repeticiones)."""
     clave = f"{(ciudad or '').strip().upper()}|{(query or '').strip().lower()}"
     return hashlib.sha256(clave.encode("utf-8")).hexdigest()[:12]
+
+
+def _redondear(x, ndig: int = 2):
+    """Redondea un numero a ndig decimales para el log de latencia. Si el valor
+    es None o no es numerico, devuelve None (degradacion segura: el campo queda
+    null y nunca rompe el registro)."""
+    try:
+        if x is None:
+            return None
+        return round(float(x), ndig)
+    except Exception:
+        return None
 
 
 def _extraer_fuentes(texto: str):
@@ -205,6 +218,9 @@ def registrar(
     uso=None,
     cache_hit: bool = False,
     bloqueado: bool = False,
+    latencia_seg: Optional[float] = None,
+    latencia_recuperacion: Optional[float] = None,
+    latencia_generacion: Optional[float] = None,
 ) -> dict:
     """
     Escribe una linea JSON auditable. Devuelve el registro (util en tests).
@@ -215,6 +231,12 @@ def registrar(
       chunks        : lista de items {'chunk': {...}} recuperados (vacia en cache hit).
       meta_loop     : meta del pipeline (iteraciones, etc.).
       uso           : dict de uso/tokens del generador (costo_usd, guardrail...).
+      latencia_seg  : tiempo TOTAL de la consulta en segundos (perf_counter), o None.
+      latencia_recuperacion : segundos solo de _recuperar (retrieval+rerank+eval), o None.
+      latencia_generacion   : segundos solo de la generacion Sonnet (stream), o None.
+        AUDITOR DE LATENCIA (HANDOFF #17 §2.3): estos 3 campos dan visibilidad
+        permanente e historica del tiempo de respuesta por consulta. Opcionales:
+        si no se pasan quedan null y el registro funciona igual que antes.
     """
     if not _activo():
         return {}
@@ -260,6 +282,11 @@ def registrar(
                                              meta_loop.get("iteraciones", meta_loop.get("intento", None))),
             "costo_usd":              _campo(respuesta_obj, "costo_usd", uso.get("costo_usd", None)),
             "modelo":                 _MODELO_DEFAULT,
+            # AUDITOR DE LATENCIA ($0, HANDOFF #17 §2.3): tiempo de respuesta por
+            # consulta. null cuando el call site no cronometro (degradacion segura).
+            "latencia_seg":           _redondear(latencia_seg),
+            "latencia_recuperacion":  _redondear(latencia_recuperacion),
+            "latencia_generacion":    _redondear(latencia_generacion),
             # Campos que se llenan en la Etapa 2 (verificacion):
             "veredicto":              None,   # "correcta" | "incorrecta" | "dudosa"
             "veredicto_nota":         None,
@@ -273,6 +300,26 @@ def registrar(
         return registro
     except Exception:
         return {}  # el logger nunca debe romper el flujo principal
+
+
+def _percentil(valores, p: float):
+    """Percentil p (0-100) de una lista de numeros, por interpolacion lineal.
+    Devuelve None si la lista esta vacia. Replicado local (sin numpy) para que el
+    logger no dependa de imports pesados y nunca rompa."""
+    try:
+        xs = sorted(float(v) for v in valores if v is not None)
+        if not xs:
+            return None
+        if len(xs) == 1:
+            return round(xs[0], 2)
+        k = (len(xs) - 1) * (p / 100.0)
+        lo = math.floor(k)
+        hi = math.ceil(k)
+        if lo == hi:
+            return round(xs[int(k)], 2)
+        return round(xs[lo] + (xs[hi] - xs[lo]) * (k - lo), 2)
+    except Exception:
+        return None
 
 
 def resumen(dia: Optional[str] = None) -> dict:
@@ -289,7 +336,16 @@ def resumen(dia: Optional[str] = None) -> dict:
         "verificadas": 0, "pendientes": 0,
         "veredictos": {"correcta": 0, "incorrecta": 0, "dudosa": 0, "null": 0},
         "por_reglamento": {},
+        # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): p50/p95/max del tiempo total de
+        # respuesta del dia, y el desglose hit vs miss (un hit es ~0s, un miss paga
+        # el pipeline completo: separarlos evita que el cache "disfrace" la latencia).
+        "latencia": {
+            "muestras": 0, "p50": None, "p95": None, "max": None,
+            "p50_miss": None, "p95_miss": None, "max_miss": None,
+            "p50_hit": None, "max_hit": None,
+        },
     }
+    _lat_all, _lat_miss, _lat_hit = [], [], []
     try:
         if not ruta.exists():
             return out
@@ -322,6 +378,32 @@ def resumen(dia: Optional[str] = None) -> dict:
                 else:
                     out["veredictos"]["null"] += 1
                     out["pendientes"] += 1
+                # Latencia total de la consulta (si el registro la trae). Se separa
+                # en hit vs miss para no mezclar ~0s de cache con el pipeline completo.
+                lat = r.get("latencia_seg")
+                if isinstance(lat, (int, float)):
+                    _lat_all.append(lat)
+                    if r.get("cache_hit"):
+                        _lat_hit.append(lat)
+                    else:
+                        _lat_miss.append(lat)
+    except Exception:
+        pass
+    # Agregados de latencia ($0, en memoria). p50/p95/max global + desglose hit/miss.
+    try:
+        L = out["latencia"]
+        L["muestras"] = len(_lat_all)
+        if _lat_all:
+            L["p50"] = _percentil(_lat_all, 50)
+            L["p95"] = _percentil(_lat_all, 95)
+            L["max"] = round(max(_lat_all), 2)
+        if _lat_miss:
+            L["p50_miss"] = _percentil(_lat_miss, 50)
+            L["p95_miss"] = _percentil(_lat_miss, 95)
+            L["max_miss"] = round(max(_lat_miss), 2)
+        if _lat_hit:
+            L["p50_hit"] = _percentil(_lat_hit, 50)
+            L["max_hit"] = round(max(_lat_hit), 2)
     except Exception:
         pass
     return out

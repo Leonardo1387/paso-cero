@@ -286,6 +286,8 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
     # consulta de otra ciudad nunca hallaba su propio cache (MISS -> pago LLM).
     from router import ciudades as _ci
     ciudad = _ci.normalizar(ciudad)
+    # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): cronometro total de la consulta.
+    _t0 = time.perf_counter()
     # 1 — Cache hit?  (solo si el cache esta ACTIVO; en modo pruebas se salta)
     hit = search_mod.cache_buscar(query, ciudad) if _CACHE_MODO != "off" else None
     if hit:
@@ -313,11 +315,14 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
             query, ciudad, via, respuesta_obj=resp_hit, chunks=[],
             meta_loop=entrada.get("meta", {}), uso=entrada.get("uso", {}),
             cache_hit=True,
+            latencia_seg=time.perf_counter() - _t0,
         )
         return resp_hit
 
     # 2 — Miss: pipeline completo
+    _t_recup0 = time.perf_counter()
     resultados, meta_loop = _recuperar(query, ciudad)
+    _lat_recup = time.perf_counter() - _t_recup0
 
     if meta_loop.get("bloqueado"):
         # Registrar la consulta bloqueada en el documento auditable ANTES de salir,
@@ -325,12 +330,15 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
         logger_consultas.registrar(
             query, ciudad, via, respuesta_obj=None, chunks=resultados,
             meta_loop=meta_loop, uso={}, bloqueado=True,
+            latencia_seg=time.perf_counter() - _t0,
+            latencia_recuperacion=_lat_recup,
         )
         raise HTTPException(
             status_code=422,
             detail="Sin evidencia suficiente en el reglamento para responder esta consulta."
         )
 
+    _t_gen0 = time.perf_counter()
     respuesta, uso = search_mod.generar_respuesta(
         query      = query,
         chunks     = resultados,
@@ -338,6 +346,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
         modelo_llm = _LLM_MODELO,
         meta_loop  = meta_loop,
     )
+    _lat_gen = time.perf_counter() - _t_gen0
 
     guardrail = uso.get("guardrail_interceptado", False)
 
@@ -368,6 +377,9 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
     logger_consultas.registrar(
         query, ciudad, via, respuesta_obj=resp_miss, chunks=resultados,
         meta_loop=meta_loop, uso=uso, cache_hit=False,
+        latencia_seg=time.perf_counter() - _t0,
+        latencia_recuperacion=_lat_recup,
+        latencia_generacion=_lat_gen,
     )
     return resp_miss
 
@@ -399,23 +411,41 @@ def _autorizar_identidad(authorization: Optional[str]) -> auth.Usuario:
 def _moderar_query(query: str) -> None:
     """
     Llama a la API de moderacion de OpenAI (GRATUITA, no consume creditos).
-    Si el texto viola las politicas, lanza 400 antes de gastar tokens de Anthropic.
-    Falla silenciosa: si OpenAI no responde o la key no esta configurada, deja pasar
-    (el sistema RAG jamas respondera contenido peligroso de todas formas).
+    Si el texto viola politicas REALMENTE peligrosas, lanza 400 antes de gastar
+    tokens de Anthropic.
+    Falla silenciosa: si OpenAI no responde o la key no esta configurada, deja pasar.
+
+    OJO (dominio vial-legal): describir accidentes de transito —atropellar a un
+    ciclista, chocar, lesiones, homicidio culposo— dispara la categoria 'violence'
+    de OpenAI como FALSO POSITIVO. Esas categorias son inherentes al dominio y NO
+    deben bloquear. Solo bloqueamos categorias genuinamente fuera de dominio y
+    peligrosas. 'violence', 'violence_graphic', 'harassment' e 'illicit' (a secas)
+    se EXCLUYEN a proposito.
     """
     if not _OPENAI_KEY:
         return
+    # Lista blanca de BLOQUEO: solo estas categorias ameritan rechazar la consulta.
+    # Nombres con guion bajo = claves que devuelve vars(categories) del SDK de OpenAI.
+    _CATS_BLOQUEO = {
+        "sexual", "sexual_minors",
+        "self_harm", "self_harm_intent", "self_harm_instructions",
+        "hate", "hate_threatening",
+        "harassment_threatening",
+        "illicit_violent",
+    }
     try:
         import openai as _oai
         client = _oai.OpenAI(api_key=_OPENAI_KEY)
         result = client.moderations.create(input=query, model="omni-moderation-latest")
         if result.results and result.results[0].flagged:
             cats = result.results[0].categories
-            flagged = [k for k, v in vars(cats).items() if v]
-            raise HTTPException(
-                status_code=400,
-                detail="Consulta bloqueada: el contenido no esta relacionado con dudas viales."
-            )
+            flagged = {k for k, v in vars(cats).items() if v}
+            peligrosas = flagged & _CATS_BLOQUEO
+            if peligrosas:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Consulta bloqueada por moderacion de contenido."
+                )
     except HTTPException:
         raise
     except Exception:
@@ -473,6 +503,15 @@ def salud():
         "cache_ram":   search_mod.cache_stats(),
         "cache_disco": cache_db.stats(),
     }
+
+
+@app.get("/metricas", tags=["infra"])
+def metricas(dia: Optional[str] = None):
+    """AUDITOR DE LATENCIA (HANDOFF #17 §2.3): resumen del documento auditable del
+    dia ($0, solo lee el JSONL local). Incluye total, via, cache_hit, bloqueadas,
+    desglose por reglamento y los percentiles de latencia (p50/p95/max, global y
+    separados hit vs miss). Param opcional ?dia=AAAA-MM-DD (default: hoy)."""
+    return logger_consultas.resumen(dia)
 
 
 @app.post("/consulta", response_model=ConsultaResponse, tags=["rag"])
@@ -541,6 +580,8 @@ async def consulta_stream(
         return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
     async def _generar():
+        # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): cronometro total del stream.
+        _t0 = time.perf_counter()
         # 1 — Cache hit: streamear directamente el texto guardado
         hit = search_mod.cache_buscar(req.query, ciudad) if _CACHE_MODO != "off" else None
         if hit:
@@ -563,6 +604,7 @@ async def consulta_stream(
             logger_consultas.registrar(
                 req.query, ciudad, "texto_stream", respuesta_obj=None, chunks=[],
                 meta_loop=entrada.get("meta", {}), uso=entrada.get("uso", {}), cache_hit=True,
+                latencia_seg=time.perf_counter() - _t0,
             )
             return
 
@@ -575,9 +617,19 @@ async def consulta_stream(
 
         # 3 — Recuperacion (retrieval + reranking + evaluacion agéntica — sin LLM generador)
         yield _sse({"type": "meta", "cache_hit": False, "confianza": None})
+        _t_recup0 = time.perf_counter()
         resultados, meta_loop = _recuperar(req.query, ciudad)
+        _lat_recup = time.perf_counter() - _t_recup0
 
         if meta_loop.get("bloqueado"):
+            # Registrar la consulta bloqueada en el auditor (antes NO se registraba
+            # en el stream: el auditor quedaba ciego a los bloqueos por esta ruta).
+            logger_consultas.registrar(
+                req.query, ciudad, "texto_stream", respuesta_obj=None, chunks=resultados,
+                meta_loop=meta_loop, uso={}, bloqueado=True,
+                latencia_seg=time.perf_counter() - _t0,
+                latencia_recuperacion=_lat_recup,
+            )
             yield _sse({"type": "error", "detail": "Sin evidencia suficiente en el reglamento.", "status": 422})
             return
 
@@ -625,6 +677,7 @@ async def consulta_stream(
         client_ant = _ant.Anthropic(api_key=_ANTHROPIC_KEY, max_retries=0)
         texto_completo = []
         inp_tokens = out_tokens = 0
+        _t_gen0 = time.perf_counter()
 
         try:
             with client_ant.messages.stream(
@@ -646,6 +699,7 @@ async def consulta_stream(
             return
 
         respuesta = "".join(texto_completo).strip()
+        _lat_gen = time.perf_counter() - _t_gen0
         costo = (inp_tokens * 3 + out_tokens * 15) / 1_000_000
 
         # Descontar query
@@ -676,6 +730,22 @@ async def consulta_stream(
                              guardrail=False, costo_usd=costo,
                              iteraciones=meta_loop.get("iteraciones", 1)),
             ciudad,
+        )
+
+        # AUDITOR: registrar el MISS del stream en el documento auditable. Antes esta
+        # ruta (la principal de texto en produccion) NO se registraba en miss: el
+        # auditor solo veia cache hits. Ahora cada consulta real queda con su latencia.
+        logger_consultas.registrar(
+            req.query, ciudad, "texto_stream",
+            respuesta_obj=ConsultaResponse(
+                respuesta=respuesta, audio_url=_audio_url(mp3_path),
+                cache_hit=False, confianza=_confianza(meta_loop),
+                guardrail=False, costo_usd=costo,
+                iteraciones=meta_loop.get("iteraciones", 1)),
+            chunks=resultados, meta_loop=meta_loop, uso=uso, cache_hit=False,
+            latencia_seg=time.perf_counter() - _t0,
+            latencia_recuperacion=_lat_recup,
+            latencia_generacion=_lat_gen,
         )
 
     return StreamingResponse(_generar(), media_type="text/event-stream",

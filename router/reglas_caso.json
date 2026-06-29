@@ -24,6 +24,42 @@
         "tengo mi licencia"
       ]
     },
+    "licencia_digital": {
+      "_doc": "HANDOFF #16/#18 (jun2026). El conductor SI porta su licencia, pero en FORMATO DIGITAL (app oficial CDMX / celular). En CDMX la licencia digital es VALIDA: Art.44 Frac.I inciso b) 'formato fisico o digital' (verificado verbatim en el corpus, grounded; logs jun20-21 lo confirman 'correcta'). El defecto a vetar (log f2461bc6, jun21, no auditado): la respuesta concede que 'el Art.67 Frac.IV SI permite la remision al deposito... la amenaza del corralon tiene base legal' por traer la licencia en digital, convalidando una remision que el formato digital NO gatilla. excluir desactiva el hecho cuando en realidad NO hay licencia valida (sin/vencida/suspendida/cancelada): ahi manda sin_licencia u otra regla. REGLA DE ORO: el discriminador es un HECHO DE LA QUERY (porta digital), nunca una subcadena de la respuesta.",
+      "patrones": [
+        "licencia digital",
+        "licencia en formato digital",
+        "licencia en el celular",
+        "licencia en mi celular",
+        "licencia en el cel",
+        "licencia en la app",
+        "licencia en la aplicacion",
+        "licencia en el telefono",
+        "licencia en mi telefono",
+        "solo traigo la digital",
+        "version digital de la licencia",
+        "licencia electronica",
+        "mi licencia en digital",
+        "licencia en version digital"
+      ],
+      "patrones_regex": [
+        "licencia(?:.{0,55})?(?:digital|electronic|en (?:el|mi|la) (?:cel|celular|telefono|movil|app|aplicacion))"
+      ],
+      "excluir": [
+        "no tengo licencia",
+        "no traigo licencia",
+        "no porto licencia",
+        "no llevo licencia",
+        "no cuento con licencia",
+        "sin licencia",
+        "licencia vencida",
+        "licencia caducada",
+        "licencia suspendida",
+        "licencia cancelada",
+        "me cancelaron la licencia",
+        "me suspendieron la licencia"
+      ]
+    },
     "placas_foraneas": {
       "patrones": [
         "placas de fuera",
@@ -635,6 +671,65 @@
         }
       ],
       "afirmacion_correcta": "Como NO portas licencia, el agente NO puede retenerte la licencia: en su lugar retirara la placa delantera o retendra la tarjeta de circulacion (Art. 62, Frac. III), y anotara en la boleta que conduces sin licencia."
+    },
+    {
+      "id": "R_licencia_digital_valida_no_deposito",
+      "_doc": "HANDOFF #16/#18 (jun2026). VERIFICADO verbatim contra el corpus CDMX: Art.44 Frac.I inciso b) acepta la licencia 'en formato fisico o digital' (digital = VALIDA). El cerebro YA responde bien el caso estandar (GOLD Q4_documentos_digitales_validos PASA; logs jun20-21 'correcta'). Esta regla es una RED de SOLO-VETO para el blind-spot del log f2461bc6 (jun21, moto, app trabada, nunca auditado): la respuesta concedia que 'el Art.67 Frac.IV SI permite la remision al deposito... la amenaza del corralon tiene base legal' por traer la licencia en digital, convalidando un corralon que el formato digital NO gatilla. Discriminador = HECHO de la query (hecho 'licencia_digital', que se auto-excluye si en realidad NO hay licencia valida: sin/vencida/suspendida). Cuando esta regla aplica SABEMOS que la licencia es valida y solo digital, por lo que cualquier afirmacion de que la remision/corralon procede o tiene base legal por ese motivo es incorrecta. NO usa subcadena de la respuesta como disparador (REGLA DE ORO). afirmacion_correcta redactada SIN las subcadenas que el harness Q4 prohibe (no contiene 'si procede la multa/remision', 'es legal que te multe', ni 'obligado a portar los documentos impresos').",
+      "si_hechos": [
+        "licencia_digital"
+      ],
+      "debe_contener": {
+        "any": [
+          "digital",
+          "44",
+          "valida",
+          "valido"
+        ]
+      },
+      "prohibido_afirmar": [
+        {
+          "patron": "(?:corralon|deposito|remision)(?:.{0,70})?(?:tiene base legal|base legal|si tiene fundamento|esta fundad)",
+          "excepto_si_contiene": [
+            "no tiene base legal",
+            "carece de base",
+            "sin base legal",
+            "no hay base legal",
+            "no procede",
+            "no tiene fundamento"
+          ]
+        },
+        {
+          "patron": "(?:si\\s+)?(?:permite|procede|autoriza|justifica|faculta)(?:.{0,20})?(?:la\\s+|el\\s+|al\\s+)?(?:remision|corralon|deposito)",
+          "excepto_si_contiene": [
+            "no permite",
+            "no procede",
+            "no autoriza",
+            "no justifica",
+            "no faculta",
+            "no la permite",
+            "no se autoriza"
+          ]
+        },
+        {
+          "patron": "(?:art\\w*\\.?\\s*67|articulo 67)(?:.{0,60})?(?:permite|procede|autoriza|si\\s+aplica)(?:.{0,25})?(?:remision|deposito|corralon)",
+          "excepto_si_contiene": [
+            "no permite",
+            "no procede",
+            "no autoriza",
+            "no aplica"
+          ]
+        },
+        {
+          "patron": "(?:digital|formato digital)(?:.{0,70})?(?:procede|justifica|permite|amerita)(?:.{0,20})?(?:la\\s+)?(?:remision|corralon|deposito|multa)",
+          "excepto_si_contiene": [
+            "no procede",
+            "no justifica",
+            "no permite",
+            "no amerita"
+          ]
+        }
+      ],
+      "afirmacion_correcta": "En la Ciudad de Mexico la licencia en formato DIGITAL es plenamente valida: el Articulo 44, Fraccion I, inciso b) acepta expresamente la licencia 'en formato fisico o digital', y lo mismo aplica a la tarjeta de circulacion. Por lo tanto, mostrar la licencia digital vigente en la app oficial cumple el requisito y el agente NO puede sancionarte por no traer el plastico. La remision del vehiculo al deposito (corralon) NO procede por ese motivo: el formato digital de una licencia vigente no es causal de remision, de modo que la amenaza del corralon carece de base legal cuando la licencia digital es valida y verificable. Si por una falla temporal de la app no puedes mostrarla en el momento, exhibe cualquier respaldo (captura de pantalla, historial u otra evidencia) y solicita con calma el numero de placa o folio del agente; pero el solo hecho de traer la licencia en digital NO justifica la multa ni el envio al corralon. Redacta el veredicto de forma directa y positiva: la licencia digital vigente es valida y, por si sola, no genera multa ni remision."
     },
     {
       "id": "menor_no_conduce_moto_vemepe",
