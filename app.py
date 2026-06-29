@@ -74,6 +74,27 @@ ESTRATEGIA_RAG = os.environ.get("ESTRATEGIA_RAG", "router").strip().lower()
 
 
 def _recuperar(search_mod, query, top_k, ciudad, api_key):
+    """Recuperacion base + respaldo constitucional (derechos_ciudadanos) gateado.
+    El respaldo aplica a TODOS los reglamentos menos la Constitucion y las
+    colecciones internas. NO se aplica si ya disparo aeropuerto/servicios (flujos
+    Uber/corralon ya afinados) para no perturbarlos."""
+    chunks, meta = _recuperar_base(search_mod, query, top_k, ciudad, api_key)
+    try:
+        if str(BASE_DIR) not in sys.path:
+            sys.path.insert(0, str(BASE_DIR))
+        from router import derechos as _der
+        ya_aumentado = bool(meta.get("aeropuerto_gate")) or \
+                       ("servicios" in str(meta.get("estrategia", "")))
+        if (not ya_aumentado and _der.aplica(ciudad) and _der.existe()
+                and _der.gate(query)):
+            chunks, meta = _der.aumentar(query, chunks, meta,
+                                         api_key=api_key, ciudad=ciudad)
+    except Exception as e:
+        print(f"[despachador] derechos fallo ({type(e).__name__}: {e}); sigo sin aumentar")
+    return chunks, meta
+
+
+def _recuperar_base(search_mod, query, top_k, ciudad, api_key):
     """Despacha la recuperacion segun ESTRATEGIA_RAG. Retorna (chunks, meta).
 
     Firma y forma de retorno identicas a search.buscar_con_evaluacion(), de modo
