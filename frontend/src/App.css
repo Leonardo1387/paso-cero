@@ -288,7 +288,8 @@ body {
   border: 1.5px solid var(--border);
   border-radius: 10px;
   padding: 9px 13px;
-  font-size: 14px;
+  /* 16px MINIMO: evita el auto-zoom de iOS Safari al enfocar (descuadre movil). */
+  font-size: 16px;
   color: var(--navy);
   font-family: var(--font);
   outline: none;
@@ -854,7 +855,9 @@ body {
   border: 1.5px solid var(--border);
   border-radius: 20px;
   padding: 10px 14px;
-  font-size: 14px;
+  /* 16px MINIMO: evita el auto-zoom de iOS Safari al enfocar el campo,
+     que descuadraba la pantalla y forzaba scroll horizontal en iPhone. */
+  font-size: 16px;
   font-family: var(--font);
   color: var(--text);
   outline: none;

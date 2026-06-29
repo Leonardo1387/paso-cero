@@ -12,6 +12,7 @@ const SILENT_WAV =
 const CIUDADES = [
   { value: 'CDMX',               label: '🏙️ Ciudad de México (CDMX)' },
   { value: 'CARRETERAS-FEDERAL', label: '🛣️ Carreteras y Puentes Federales' },
+  { value: 'CONSTITUCION',       label: '📜 Constitución Política (CPEUM)' },
 ]
 
 const MENSAJES_ERROR = {
