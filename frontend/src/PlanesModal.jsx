@@ -18,16 +18,6 @@ const FAMILIAS = [
     desc:   'Para el conductor que quiere estar cubierto',
     tiers: [
       {
-        // TEMPORAL: plan de prueba tecnica — QUITAR tras verificar flujo end-to-end
-        id:        'prueba_20',
-        duracion:  'Prueba',
-        consultas: 1,
-        precio:    '$20',
-        tachado:   null,
-        nota:      '⚠️ Plan de prueba tecnica — temporal',
-        cupos:     false,
-      },
-      {
         id:        'basico_1m',
         duracion:  '1 mes',
         consultas: 12,
