@@ -108,6 +108,29 @@ class _RateLimitMiddleware(BaseHTTPMiddleware):
 
 app.add_middleware(_RateLimitMiddleware)
 
+# Headers de seguridad (FASE D.4). Se agregan a TODAS las respuestas. $0, sin deps.
+# Se usa setdefault para NO pisar ningun header que ya venga de otra capa.
+# Revertir: borrar esta clase + su add_middleware.
+_HSTS_MAX_AGE = os.environ.get("HSTS_MAX_AGE", "31536000")  # 1 anio en segundos
+
+class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        # Forzar HTTPS en el navegador (incl. subdominios) durante 1 anio.
+        response.headers.setdefault(
+            "Strict-Transport-Security", f"max-age={_HSTS_MAX_AGE}; includeSubDomains"
+        )
+        # No adivinar el content-type (evita MIME-sniffing).
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        # No permitir embeber la pagina en iframes (anti-clickjacking).
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+        # No filtrar la URL completa como referer hacia terceros.
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
+
+app.add_middleware(_SecurityHeadersMiddleware)
+
 # Servir los MP3 del cache como archivos estaticos
 _AUDIO_DIR = _BASE / "data" / "cache_audio"
 _AUDIO_DIR.mkdir(parents=True, exist_ok=True)
