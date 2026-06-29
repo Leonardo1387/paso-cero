@@ -38,6 +38,8 @@ os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
 import time
 import json
+import hmac
+import hashlib
 from collections import defaultdict
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Header
@@ -851,6 +853,59 @@ async def consulta_voz(
 _MP_ACCESS_TOKEN = os.environ.get("MP_ACCESS_TOKEN", "")
 _MP_WEBHOOK_SECRET = os.environ.get("MP_WEBHOOK_SECRET", "")
 
+
+# FASE D.3 — validacion de firma del webhook de MercadoPago.
+# MP firma cada notificacion con HMAC-SHA256 sobre el "manifest":
+#     id:<data.id>;request-id:<x-request-id>;ts:<ts>;
+# y manda el header  x-signature: ts=<ts>,v1=<hash_hex>
+# Se recalcula el HMAC con el secret (panel MP > la app > Webhooks > clave secreta)
+# y se compara contra v1 en tiempo constante.
+# NUCLEO PURO (sin Request) para poder testearlo $0 sin red.
+def _firma_mp_valida(x_signature: str, x_request_id: str, data_id: str, secret: str) -> Optional[bool]:
+    """Retorna:
+       None  -> secret no configurado: NO se valida (fail-open controlado; el caller decide).
+       True  -> firma valida.
+       False -> firma invalida o ausente (el caller debe rechazar).
+    """
+    if not secret:
+        return None  # sin secret en el entorno: no se exige firma todavia
+    ts = ""
+    v1 = ""
+    for parte in (x_signature or "").split(","):
+        parte = parte.strip()
+        if parte.startswith("ts="):
+            ts = parte[3:]
+        elif parte.startswith("v1="):
+            v1 = parte[3:]
+    if not ts or not v1:
+        return False
+    did = data_id or ""
+    # MP indica pasar el id a minusculas si es alfanumerico.
+    if did and did.isalnum():
+        did = did.lower()
+    # MP permite omitir las partes opcionales ausentes (id / request-id).
+    partes = []
+    if did:
+        partes.append(f"id:{did};")
+    if x_request_id:
+        partes.append(f"request-id:{x_request_id};")
+    partes.append(f"ts:{ts};")
+    manifest = "".join(partes)
+    calculado = hmac.new(secret.encode(), manifest.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(calculado, v1)
+
+
+def _verificar_firma_mp(request: Request, data_id: str) -> Optional[bool]:
+    """Wrapper que extrae los datos del Request. data.id se toma de la query string
+    (lo que MP usa para firmar) y, si falta, del data_id ya parseado del body."""
+    did_query = request.query_params.get("data.id")
+    return _firma_mp_valida(
+        request.headers.get("x-signature", ""),
+        request.headers.get("x-request-id", ""),
+        did_query or data_id or "",
+        _MP_WEBHOOK_SECRET,
+    )
+
 _CUPOS_TOTAL = 333  # primeros compradores de basico_3m y basico_6m
 
 _PRECIOS = {
@@ -926,6 +981,13 @@ async def webhook_mercadopago(request: Request):
         return {"ok": True, "ignorado": tipo}
     if not data_id:
         return {"ok": True, "ignorado": "sin data.id"}
+    # FASE D.3: validar firma HMAC de MP. Si MP_WEBHOOK_SECRET esta seteado y la
+    # firma no cuadra (o falta), rechazar 401 ANTES de consultar el pago. Si el
+    # secret NO esta seteado (_verificar_firma_mp -> None) se mantiene el
+    # comportamiento actual (no se exige firma) para no romper prod en caliente.
+    firma_ok = _verificar_firma_mp(request, data_id)
+    if firma_ok is False:
+        raise HTTPException(status_code=401, detail="Firma de webhook invalida.")
     import mercadopago as _mp
     sdk     = _mp.SDK(_MP_ACCESS_TOKEN)
     pago    = sdk.payment().get(data_id).get("response", {})
