@@ -540,8 +540,12 @@ def consulta(
     respuesta_obj = _procesar_query(req.query, req.ciudad, via="texto")
     telemetria_cobertura.registrar(req.query, respuesta_obj, req.ciudad)
 
-    # 3 — Solo si es MISS: verificar cuota y descontar
-    if not respuesta_obj.cache_hit:
+    # 3 — Solo si es MISS y NO fue vetado por guardrail: verificar cuota y descontar.
+    #     B-1 (FASE B): el usuario solo paga por una respuesta legal valida. Si el
+    #     guardrail intercepto/veto la respuesta (guardrail_interceptado=True) NO se
+    #     verifica cuota NI se descuenta. Cache hit y 422 ya no cobran (correcto).
+    #     Una correccion exitosa del cerebro SI cobra (guardrail=False => respuesta valida).
+    if not respuesta_obj.cache_hit and not respuesta_obj.guardrail:
         _verificar_cuota(usuario)
         auth.descontar_query(usuario.id)
 
@@ -808,8 +812,10 @@ async def consulta_voz(
     respuesta_obj = _procesar_query(query_texto, ciudad, via="voz")
     telemetria_cobertura.registrar(query_texto, respuesta_obj, ciudad)
 
-    # 4 — Solo si es MISS: verificar cuota y descontar
-    if not respuesta_obj.cache_hit:
+    # 4 — Solo si es MISS y NO fue vetado por guardrail: verificar cuota y descontar.
+    #     B-1 (FASE B): mismo criterio que /consulta. Si el guardrail veto la respuesta
+    #     (guardrail_interceptado=True) NO se cobra. Correccion exitosa SI cobra.
+    if not respuesta_obj.cache_hit and not respuesta_obj.guardrail:
         _verificar_cuota(usuario)
         auth.descontar_query(usuario.id)
 
