@@ -116,14 +116,14 @@ FUENTE: Art. 10, Fracc. VI; Art. 16 — Reglamento de Tránsito CDMX""",
 
 FUENTE: Art. 44, Fracc. I — Reglamento de Tránsito CDMX""",
 
-"Q5_alcohol_acompanante_sobrio_AUTO": """VEREDICTO: Tu vehículo será remitido al depósito vehicular y tú serás presentado ante el Juez Cívico; el acompañante sobrio no puede evitar el corralón.
+"Q5_alcohol_acompanante_sobrio_AUTO": """VEREDICTO: Tu vehículo será remitido al depósito; el reglamento no obliga al agente a entregarlo a tu acompañante sobrio, aunque sí prevé que espere a que llegue otra persona responsable antes de proceder al arrastre.
 
-- Tu nivel (0.5 mg/L en aire espirado) supera el límite legal (0.4 mg/L), por lo que se confirma la infracción al Art. 50.
-- La excepción de "esperar a otro conductor" del Art. 68 aplica exclusivamente a vehículos con sustancias tóxicas/peligrosas o con distintivo oficial de discapacidad; un automóvil particular no cae en ese supuesto, por lo que el acompañante sobrio no tiene derecho a retirar el vehículo.
-- La sanción incluye arresto administrativo inconmutable de 20 a 36 horas y seis puntos de penalización a tu licencia; además deberás cubrir derechos de arrastre y almacenaje.
-- Mantén la calma, trata al oficial con respeto y, si lo consideras necesario, registra los datos del agente (nombre y número de placa) de forma serena para respaldar tu caso.
+- Tu nivel (0.5 mg/L aire espirado) supera el límite legal (0.4 mg/L), por lo que la infracción al Art. 50 está acreditada y procede remisión al depósito.
+- El Art. 68 establece que el agente "esperará a que llegue otro conductor o persona responsable" antes de remitir el vehículo, pero eso aplica para vehículos de transporte de perecederos; para vehículo particular, el texto no impone esa obligación de espera ni de entrega al acompañante.
+- La sanción incluye arresto administrativo inconmutable de 20 a 36 horas y 6 puntos de penalización a tu licencia; el vehículo va al corralón y deberás cubrir derechos de arrastre y almacenaje.
+- Con calma, solicita al agente su nombre y número de placa, y registra discretamente los datos del procedimiento para respaldar tu caso.
 
-FUENTE: Art. 50; Art. 52; Art. 67, Fracc. VI; Art. 68 — Reglamento de Tránsito CDMX""",
+FUENTE: Art. 50; Art. 52, Fracc. e) y f); Art. 68 — Reglamento de Tránsito CDMX""",
 
 "Q6_uber_amparo_juzgado_fecha": """VEREDICTO: Únicamente si eres conductor de Uber — el oficial NO puede multarte, exigirte permiso federal ni remitir tu vehículo; la Suspensión Definitiva del Amparo 1202/2025 lo prohíbe expresamente y su incumplimiento ya fue declarado desacato judicial.
 
@@ -247,13 +247,14 @@ FUENTE: Art. 1; Art. 4, Fracc. IX — Reglamento de Tránsito en Carreteras y Pu
 
 FUENTE: Art. 4, Fracc. I, II y IV; Art. 90 — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal""",
 
-"Q23_federal_GN_query_no_flip_a_PF": """VEREDICTO: El reglamento federal de tránsito confirma que resistirse a órdenes de la Guardia Nacional activa tu presentación ante el Ministerio Público por desobediencia, pero ese reglamento NO regula facultades aduanales ni ruptura de sellos.
+"Q23_federal_GN_query_no_flip_a_PF": """VEREDICTO: El reglamento federal de carreteras sí permite que la Guardia Nacional te presente al Ministerio Público si te resistes a sus órdenes, pero sus facultades aduanales para romper sellos sin orden están fuera del alcance de este reglamento.
 
-- Resistencia a órdenes de agentes federales en vía federal → detención inmediata y presentación ante el Ministerio Público conforme al Código Penal Federal (desobediencia), sin multa administrativa previa.
-- Las facultades para romper sellos aduanales corresponden a otra ley (Ley Aduanera / SAT), que este reglamento de tránsito NO contempla: el reglamento indexado no contiene ese dato específico.
-- Qué hacer ahora: mantén la calma, no te opongas físicamente, pide con respeto el nombre y número de placa del agente, y solicita que asienten por escrito la orden y su fundamento legal antes de actuar; puedes registrar los datos de forma serena y discreta.
+- El reglamento establece que oponerse a órdenes de la Guardia Nacional activa presentación inmediata ante el Ministerio Público por probable delito de desobediencia (Código Penal Federal, sin número de artículo citado en el fragmento).
+- El reglamento NO regula facultades aduanales ni autoriza expresamente romper sellos: ese acto corresponde a otra ley (Ley Aduanera), que no está en el contexto indexado.
+- Mantén la calma; solicita con respeto el número de identificación del agente y el fundamento legal escrito de la revisión (Art. 16 Constitucional exige mandamiento escrito fundado y motivado); puedes registrar los datos de forma serena y discreta.
+- No te opongas físicamente: acepta bajo protesta, deja constancia verbal de que no consientes, y exige el acta por escrito.
 
-FUENTE: Art. 201, Fracc. I — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal""",
+FUENTE: Art. 201, Fracc. I — Reglamento de Tránsito en Carreteras y Puentes de Jurisdicción Federal; Art. CPEUM-16 — Constitución Política de los Estados Unidos Mexicanos""",
 
 "Q24_federal_amoniaco_142_detencion_tasada": """VEREDICTO: El reglamento federal solo permite detener o restringir tu tránsito por causas taxativas; si el único motivo es infraccionar sin fundamento en esas causas, la orden carece de base legal.
 
