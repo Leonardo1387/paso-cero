@@ -175,6 +175,16 @@ def _montar_frontend():
 def _startup():
     """Carga cache SQLite al arrancar y precarga el modelo de embeddings
     para eliminar el cold-start (~10s) en la primera consulta."""
+    # FASE C — Seed del cache: sembrar respuestas BLINDADAS desde data/cache_seed.json
+    # ANTES de inicializar(), para que inicializar las cargue a RAM (recalculando
+    # vectores) junto con el resto. Idempotente ($0, no llama a Sonnet). Se salta
+    # si el cache esta apagado (CACHE_MODO=off) para no contaminar el modo pruebas.
+    if os.environ.get("CACHE_MODO", "on").strip().lower() != "off":
+        try:
+            ns = cache_db.sembrar_seed()
+            print(f"[api] startup: {ns} entradas de seed sembradas", flush=True)
+        except Exception as _e:
+            print(f"[api] startup: seed fallo (no critico): {_e}", flush=True)
     n = cache_db.inicializar()
     print(f"[api] startup: {n} entradas de cache cargadas")
     # Reducir footprint de torch cuando se cargue

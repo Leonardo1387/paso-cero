@@ -299,3 +299,92 @@ def purgar_version(version: str) -> int:
     except Exception as e:
         print(f"[CACHE_DB] Error en purgar_version: {e}")
         return 0
+
+
+# ---------------------------------------------------------------------------
+# Seed del cache (FASE C) — siembra respuestas YA BLINDADAS desde disco
+# ---------------------------------------------------------------------------
+
+_SEED_PATH = _BASE / "data" / "cache_seed.json"
+
+
+def sembrar_seed(path: Optional[Path] = None) -> int:
+    """
+    Siembra el cache SQLite con respuestas VERIFICADAS/BLINDADAS leidas de
+    data/cache_seed.json (generado a mano con _build_seed.py a partir de la
+    salida del harness — $0, NO llama a Sonnet).
+
+    DISENO (ver HANDOFF FASE C, peligro central H2):
+      - SOLO se siembran respuestas que pasaron el blindaje del CEREBRO. El JSON
+        de seed nunca debe contener la salida cruda del /consulta/stream.
+      - Escribe DIRECTO a SQLite (no toca RAM ni necesita el modelo de embeddings).
+        Debe llamarse ANTES de inicializar(); inicializar() recalcula los vectores
+        y carga estas entradas a RAM como cualquier otra.
+      - INSERT OR REPLACE por la clave (ciudad|query_norm): garantiza que estas
+        preguntas SIEMPRE tengan la version blindada, aunque un MISS previo del
+        stream las hubiera poblado con texto crudo (H2). Es idempotente: el mismo
+        JSON produce siempre el mismo contenido (solo se resetea hits a 0).
+      - uso={"costo_usd":0,"guardrail_interceptado":False,"origen":"seed"} ->
+        un cache_hit sobre estas entradas devuelve costo 0 y guardrail False
+        (no veta) tal como espera api.py (_procesar_query :318, stream :616).
+
+    El JSON viaja en la imagen Docker (data/cache_seed.json NO esta en
+    .dockerignore), asi que sobrevive cada rebuild de Railway aunque data/cache.db
+    este gitignored y nazca vacio. Retorna el numero de entradas sembradas.
+    """
+    p = Path(path) if path else _SEED_PATH
+    if not p.exists():
+        print(f"[CACHE_DB] seed: no existe {p.name}, nada que sembrar")
+        return 0
+    try:
+        seed = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"[CACHE_DB] seed: error leyendo {p.name}: {e}")
+        return 0
+    if not isinstance(seed, list) or not seed:
+        print(f"[CACHE_DB] seed: {p.name} vacio o invalido")
+        return 0
+
+    sembradas = 0
+    for item in seed:
+        try:
+            query     = (item.get("query") or "").strip()
+            respuesta = (item.get("respuesta") or "").strip()
+            ciudad    = _norm_ciudad(item.get("ciudad", ""))
+            if not query or not respuesta:
+                continue
+            query_norm = _normalizar(query)
+            entry_id   = _entry_id(query_norm, ciudad)
+            meta = {
+                "iteraciones": 1,
+                "origen": "seed",
+                "seed_id": item.get("id", ""),
+            }
+            uso = {
+                "costo_usd": 0,
+                "guardrail_interceptado": False,
+                "origen": "seed",
+            }
+            _conn.execute("""
+                INSERT OR REPLACE INTO cache_entries
+                  (id, ciudad, reg_version, query_norm, query_orig, respuesta,
+                   mp3_path, meta_json, uso_json, hits, ts, version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)
+            """, (
+                entry_id,
+                ciudad,
+                REG_VERSION,
+                query_norm,
+                query,
+                respuesta,
+                None,
+                json.dumps(meta, ensure_ascii=False),
+                json.dumps(uso,  ensure_ascii=False),
+                int(time.time()),
+            ))
+            sembradas += 1
+        except Exception as e:
+            print(f"[CACHE_DB] seed: error en entrada {item.get('id','?')}: {e}")
+    _conn.commit()
+    print(f"[CACHE_DB] seed: {sembradas}/{len(seed)} entradas sembradas (version={REG_VERSION})")
+    return sembradas
