@@ -30,6 +30,8 @@ html, body, #root {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 body {
@@ -49,9 +51,11 @@ body {
   height: 100dvh;
   min-height: -webkit-fill-available;
   max-width: 480px;
+  width: 100%;
   margin: 0 auto;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
+  overflow-x: hidden;
 }
 
 /* ---- Header ---- */
@@ -302,12 +306,14 @@ body {
 .chat-zone {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   background: var(--bg);
   -webkit-overflow-scrolling: touch;
+  min-width: 0;
 }
 
 /* Estado vacio */
@@ -331,6 +337,8 @@ body {
   max-width: 82%;
   line-height: 1.5;
   box-shadow: var(--shadow-sm);
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 /* ---- Bubbles del bot ---- */
@@ -348,6 +356,9 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  min-width: 0;
 }
 
 .bot-bubble--error {
