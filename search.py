@@ -3755,17 +3755,56 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
 
         guard = validar_groundedness(query, chunks_seguros, respuesta_texto, api_key, arts_garantizados=_arts_garantizados)
         if not guard.get("grounded", True):
-            texto_bloqueado = (
-                "Guardrail interceptó la respuesta: " +
-                guard.get("razon", "sin cita valida")
-            )
+            # OPCION 2 (Jun 2026) — MENSAJE SEGURO PARA EL USUARIO FINAL ($0, sin LLM).
+            # El usuario NUNCA debe ver jerga ("Guardrail interceptó..."). En su lugar:
+            #   (a) ALCOHOL (metodo=anti_no_remision_alcohol_local): la respuesta de Sonnet
+            #       contenia la salvedad PELIGROSA ("el copiloto sobrio se lleva el coche").
+            #       NO se muestra ese texto crudo: se sustituye por la VERDAD legal fija.
+            #   (b) Otros bloqueos: mensaje humano de "falta confirmar este punto, verificalo
+            #       en el/los Art. X" usando los articulos REALES de los chunks recuperados.
+            # Determinista, idempotente, no toca corpus ni SYSTEM_PROMPT. py_compile basta.
+            _metodo_guard = guard.get("metodo", "")
+            # Cosechar articulos reales de los fragmentos recuperados (fuente verificable).
+            _arts_fuente = []
+            for _it in chunks_seguros:
+                _a = str(_it.get("chunk", {}).get("articulo", "")).strip()
+                if _a and _a not in _arts_fuente:
+                    _arts_fuente.append(_a)
+            if _arts_fuente:
+                _arts_orden = sorted(_arts_fuente, key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else 0, x))
+                if len(_arts_orden) == 1:
+                    _cita_fuente = "el Art. " + _arts_orden[0]
+                else:
+                    _cita_fuente = "los Art. " + ", ".join(_arts_orden[:-1]) + " y " + _arts_orden[-1]
+            else:
+                _cita_fuente = "el Reglamento de Tránsito vigente"
+
+            if _metodo_guard == "anti_no_remision_alcohol_local":
+                texto_bloqueado = (
+                    "Aunque tu acompañante esté sobrio y con licencia, el vehículo SÍ se remite "
+                    "al depósito vehicular (corralón). La ley NO contempla la excepción de "
+                    "\"copiloto sobrio\" para conducción bajo influencia del alcohol. Además, el "
+                    "conductor recibe arresto administrativo inconmutable de 20 a 36 horas ante "
+                    "el Juez Cívico, y 6 puntos de sanción en la licencia.\n\n"
+                    "FUENTE: Art. 67 (remisión al depósito) y Art. 50 (límite de alcohol) — "
+                    "Reglamento de Tránsito de la CDMX."
+                )
+            else:
+                texto_bloqueado = (
+                    "Sobre este punto me falta información para confirmártelo con total certeza "
+                    "a partir de la fuente disponible, así que prefiero no afirmar algo que "
+                    "pueda no ser exacto. Te recomiendo verificarlo directamente en "
+                    + _cita_fuente + " del Reglamento de Tránsito, o consultarlo con la "
+                    "autoridad correspondiente antes de actuar."
+                )
             USO_GUARDRAIL = {
                 "input_tokens":           0,
                 "output_tokens":          0,
                 "costo_usd":              0.0,
                 "guardrail_interceptado": True,
                 "guardrail_razon":        guard.get("razon", "sin cita valida"),
-                "metodo":                 guard.get("metodo", ""),
+                "metodo":                 _metodo_guard,
+                "respuesta_segura":       True,
             }
             return texto_bloqueado, USO_GUARDRAIL
 
