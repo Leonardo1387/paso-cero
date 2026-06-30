@@ -985,53 +985,43 @@ if st.session_state.query_pendiente and ciudad_activa:
     respuesta    = ""
     uso          = {}
 
-    with st.status("Buscando en el reglamento...", expanded=True) as status:
+    with st.status("Analizando tu consulta...", expanded=True) as status:
 
         # FASE 7.3 — Check de caché semántico (antes de cualquier LLM)
-        status.write("⚡ **Paso 0/5** — Verificando caché semántico...")
+        status.write("🔎 Consultando respuestas previas…")
         hit_cache = search_mod.cache_buscar(query, ciudad_activa)
         if hit_cache:
             sim = hit_cache["similitud"]
             entrada = hit_cache["entrada"]
-            status.write(f"  ↳ 🎯 **Cache HIT** (similitud={sim:.3f} ≥ 0.95) — respuesta instantánea")
-            status.update(label=f"⚡ Cache hit · sim={sim:.3f}", state="complete", expanded=False)
+            status.write("  ↳ Encontré una respuesta lista para tu caso")
+            status.update(label="Respuesta lista", state="complete", expanded=False)
             meta_loop = {**entrada["meta"], "cache_hit": True, "cache_sim": round(sim, 4)}
             respuesta = entrada["respuesta"]
             uso       = {**entrada.get("uso", {}), "cache_hit": True}
             resultados = entrada["chunks"]
         else:
-            status.write("  ↳ Cache miss — ejecutando pipeline completo")
+            status.write("  ↳ Preparando una respuesta nueva…")
 
             # Paso 1 — Step-Back + HyDE (internos al pipeline, sin llamadas extra aqui)
-            status.write("🔍 **Paso 1/5** — Traducción jurídica + Step-Back + HyDE (Haiku)...")
+            status.write("⚖️ Traduciendo a lenguaje legal…")
 
             # Paso 2 — Búsqueda híbrida triple + enriquecimiento + loop agéntico
-            status.write("⚡ **Paso 2/5** — FAISS×3 + BM25 + RRF + Vecinos + Ensamblaje...")
+            status.write("📚 Buscando entre los artículos…")
             resultados, meta_loop = _recuperar(
                 search_mod, query=query, top_k=top_k, ciudad=ciudad_activa, api_key=api_key
             )
             iteraciones = meta_loop.get("iteraciones", meta_loop.get("intento", 1))
-            status.write(f"  ↳ {len(resultados)} fragmentos al salir del pipeline")
 
             # Paso 3 — Loop agéntico (while, máx 3 iteraciones)
             if meta_loop.get("bloqueado"):
-                status.write("⛔ **Paso 3/5** — Loop agéntico: sin evidencia suficiente tras todos los intentos")
+                status.write("⚠️ No encontré información suficiente en el reglamento")
             elif iteraciones > 1:
-                status.write(
-                    f"🔄 **Paso 3/5** — Loop agéntico: **{iteraciones} intentos** "
-                    f"(Reintento Autónomo activado)"
-                )
-                for paso in meta_loop.get("historial", [])[1:]:
-                    seg = paso.get("segunda_busqueda", "")[:70]
-                    if seg:
-                        status.write(f"  ↳ it={paso['intento']} Retry → `{seg}`")
+                status.write("🔁 Afinando la búsqueda…")
             else:
-                status.write("✅ **Paso 3/5** — Loop agéntico: contexto suficiente en 1 intento")
+                status.write("✅ Encontré los artículos relevantes")
 
             # Paso 4 — Generación con Claude Sonnet
-            status.write("✍️ **Paso 4/5** — Generando respuesta (Claude Sonnet)...")
-            n_chunks_llm = min(len(resultados), search_mod.MAX_CHUNKS_LLM)
-            status.write(f"  ↳ Enviando **{n_chunks_llm}/{len(resultados)}** fragmentos (límite duro: {search_mod.MAX_CHUNKS_LLM})")
+            status.write("✍️ Redactando tu respuesta…")
             respuesta, uso = search_mod.generar_respuesta(
                 query=query,
                 chunks=resultados,
@@ -1042,10 +1032,9 @@ if st.session_state.query_pendiente and ciudad_activa:
 
             # Paso 5 — Guardrail (resultado)
             if uso.get("guardrail_interceptado"):
-                status.write(f"🛡️ **Paso 5/5** — Guardrail: respuesta INTERCEPTADA")
-                status.write(f"  ↳ Razón: {uso.get('guardrail_razon','')}")
+                status.write("🛡️ Esta respuesta no superó la revisión de seguridad")
             else:
-                status.write("🛡️ **Paso 5/5** — Guardrail: respuesta APROBADA")
+                status.write("🛡️ Revisando que todo esté correcto…")
 
             # Guardar en caché si válida
             if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado"):
@@ -1053,17 +1042,14 @@ if st.session_state.query_pendiente and ciudad_activa:
                 openai_key = st.session_state.get("openai_api_key", "")
                 mp3_path = generar_audio(respuesta, openai_key) if openai_key else None
                 if mp3_path:
-                    status.write("  ↳ 🔊 Audio TTS generado")
+                    status.write("  ↳ 🔊 Audio listo")
                 search_mod.cache_guardar(query, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
-                status.write("  ↳ Guardado en caché semántico")
 
             # Estado final del status widget
             if meta_loop.get("bloqueado"):
-                status.update(label="⛔ Sin evidencia suficiente", state="error", expanded=False)
+                status.update(label="⚠️ No encontré información suficiente", state="error", expanded=False)
             elif uso.get("guardrail_interceptado"):
-                status.update(label="🛡️ Guardrail interceptó la respuesta", state="error", expanded=False)
-            elif iteraciones > 1:
-                status.update(label=f"🔄 Respuesta lista · {iteraciones} intentos", state="complete", expanded=False)
+                status.update(label="🛡️ Respuesta no disponible por seguridad", state="error", expanded=False)
             else:
                 status.update(label="✅ Respuesta lista", state="complete", expanded=False)
 
