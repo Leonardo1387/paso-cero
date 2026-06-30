@@ -520,6 +520,83 @@ def _limpiar_prefijos_coleccion(respuesta: str) -> str:
     return out
 
 
+# ---------------------------------------------------------------------------
+# PRIORIDAD 2 (#34) — Memoria conversacional intra-sesion (Opcion 2).
+# Clasificador DETERMINISTA ($0, sin LLM) de follow-ups deicticos + armado del
+# contexto del turno anterior. Si el clasificador NO dispara, el flujo de hoy
+# corre sin cambios (garantia de cero regresion para consultas normales).
+# ---------------------------------------------------------------------------
+_RE_FOLLOWUP = re.compile(
+    r"(?:\b(?:el|ese|dicho|este|esa|esta|la|los|las)\s+"
+    r"(?:articul|fracc|seccion|inciso|ley|reglamento|norma|art\b|num))"
+    r"|cita(?:me|r|melo|mela)?\b"
+    r"|le(?:e|er)(?:sela|selo|le|me)?\b"
+    r"|al\s+oficial"
+    r"|textual|verbatim|literal"
+    r"|\by\s+(?:si|que\s+pasa\s+si|ademas|tambien|entonces)\b"
+    r"|mas\s+detalle|expli(?:ca|came)\s+(?:eso|mas)"
+    r"|^(?:y\s+)?(?:eso|esto|aquello)\b",
+    re.IGNORECASE,
+)
+
+
+def _es_followup(query: str, historial: list) -> bool:
+    """True si la query nueva es un follow-up que depende del turno anterior.
+    Requiere (1) al menos un turno 'bot' previo en el historial y (2) que la
+    query contenga deicticos/anafora (regex). Conservador: ante la duda, False
+    -> flujo normal sin cambios."""
+    if not historial:
+        return False
+    if not any(e.get("rol") == "bot" for e in historial):
+        return False
+    q = (query or "").strip()
+    if not q:
+        return False
+    return bool(_RE_FOLLOWUP.search(q))
+
+
+def _contexto_turno_anterior(historial: list) -> str:
+    """Arma un resumen compacto del ULTIMO turno bot: la pregunta original del
+    usuario + los articulos/fracciones citados (de los chunks ligeros) + un
+    extracto de la respuesta. Usado para reescribir el follow-up y para la nota
+    de continuidad. $0 (solo lee session_state)."""
+    if not historial:
+        return ""
+    # ultimo bot y el user inmediatamente anterior
+    idx_bot = None
+    for i in range(len(historial) - 1, -1, -1):
+        if historial[i].get("rol") == "bot":
+            idx_bot = i
+            break
+    if idx_bot is None:
+        return ""
+    bot = historial[idx_bot]
+    pregunta_prev = ""
+    for j in range(idx_bot - 1, -1, -1):
+        if historial[j].get("rol") == "user":
+            pregunta_prev = historial[j].get("texto", "")
+            break
+    arts = []
+    for item in bot.get("chunks", []):
+        reg = item.get("chunk", {})
+        a = reg.get("articulo", "")
+        f = reg.get("fraccion", "")
+        if a:
+            etiqueta = f"Art. {a}" + (f", Frac. {f}" if f and f != "-" else "")
+            if etiqueta not in arts:
+                arts.append(etiqueta)
+    arts_str = "; ".join(arts[:8])
+    resp_extracto = (bot.get("texto", "") or "")[:500]
+    partes = []
+    if pregunta_prev:
+        partes.append(f"Pregunta previa del usuario: {pregunta_prev.strip()}")
+    if arts_str:
+        partes.append(f"Articulos/fracciones citados: {arts_str}")
+    if resp_extracto:
+        partes.append(f"Respuesta previa (extracto): {resp_extracto.strip()}")
+    return "\n".join(partes)
+
+
 def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
     """
     Pipeline agéntico completo con Caché Semántico.
@@ -958,6 +1035,15 @@ if st.session_state.query_pendiente and ciudad_activa:
     # Limpiar ANTES de buscar para que el rerun final no reprocese
     st.session_state.query_pendiente = ""
 
+    # PRIORIDAD 2 (#34) — Memoria conversacional intra-sesion (Opcion 2).
+    # Se evalua el clasificador DETERMINISTA ($0) usando el historial ANTES de
+    # agregar el turno user actual. Si dispara, se reescribe la query con el
+    # contexto del turno anterior (1 Haiku ~$0.0005) y se SALTA el cache.
+    _hist_previo = list(st.session_state.historial)
+    es_followup = _es_followup(query, _hist_previo)
+    contexto_previo = _contexto_turno_anterior(_hist_previo) if es_followup else ""
+    query_original_usuario = query  # lo que el usuario escribio (para mostrar/historial)
+
     # Agregar pregunta del usuario al historial
     st.session_state.historial.append({
         "rol":    "user",
@@ -980,16 +1066,28 @@ if st.session_state.query_pendiente and ciudad_activa:
     api_key = st.session_state.get("llm_api_key", "")
     llm_mod = st.session_state.get("llm_modelo", "claude-sonnet-4-6")
 
+    # PRIORIDAD 2 (#34) — si es follow-up, reescribir la query con el contexto del
+    # turno anterior (Haiku, ~$0.0005) para que el pipeline busque la pregunta
+    # autonoma. Fallback seguro: si falla, reescribir_query_con_contexto retorna
+    # la query original. El cache se SALTA para follow-ups (acuerdo del usuario).
+    if es_followup:
+        query = search_mod.reescribir_query_con_contexto(
+            query_original_usuario, contexto_previo, api_key
+        )
+
     resultados   = []
     meta_loop    = {}
     respuesta    = ""
     uso          = {}
+    _mp3_followup = None  # PRIORIDAD 2 (#34): mp3 del follow-up (no se cachea)
 
     with st.status("Analizando tu consulta...", expanded=True) as status:
 
         # FASE 7.3 — Check de caché semántico (antes de cualquier LLM)
+        # PRIORIDAD 2 (#34): los follow-ups NO consultan el cache (query generica
+        # "citame el articulo" contaminaria el cache semantico entre casos).
         status.write("🔎 Consultando respuestas previas…")
-        hit_cache = search_mod.cache_buscar(query, ciudad_activa)
+        hit_cache = None if es_followup else search_mod.cache_buscar(query, ciudad_activa)
         if hit_cache:
             sim = hit_cache["similitud"]
             entrada = hit_cache["entrada"]
@@ -1028,6 +1126,7 @@ if st.session_state.query_pendiente and ciudad_activa:
                 api_key=api_key,
                 modelo_llm=llm_mod,
                 meta_loop=meta_loop,
+                contexto_previo=contexto_previo,
             )
 
             # Paso 5 — Guardrail (resultado)
@@ -1043,7 +1142,13 @@ if st.session_state.query_pendiente and ciudad_activa:
                 mp3_path = generar_audio(respuesta, openai_key) if openai_key else None
                 if mp3_path:
                     status.write("  ↳ 🔊 Audio listo")
-                search_mod.cache_guardar(query, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
+                # PRIORIDAD 2 (#34): los follow-ups NO se cachean (acuerdo del
+                # usuario): la query reescrita es especifica del hilo y la query
+                # generica del usuario contaminaria el cache entre casos.
+                if not es_followup:
+                    search_mod.cache_guardar(query, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
+                else:
+                    _mp3_followup = mp3_path  # se reproduce abajo sin pasar por cache
 
             # Estado final del status widget
             if meta_loop.get("bloqueado"):
@@ -1066,6 +1171,10 @@ if st.session_state.query_pendiente and ciudad_activa:
         _hit_ref = search_mod.cache_buscar(query, ciudad_activa)
         if _hit_ref:
             _mp3_para_reproducir = _hit_ref["entrada"].get("mp3_path")
+    elif es_followup:
+        # PRIORIDAD 2 (#34): el follow-up no se cachea -> usar el mp3 capturado
+        # en vivo (no leer _CACHE_SEMANTICO[-1], que seria de otro turno).
+        _mp3_para_reproducir = _mp3_followup
     else:
         # MISS: tomar mp3_path del ultimo elemento guardado en cache
         _stats = search_mod.cache_stats()

@@ -1377,6 +1377,66 @@ def _generar_documento_hyde(query: str, api_key: str) -> str:
         _registrar_error_api("hyde", exc)
         return query
 
+
+# ---------------------------------------------------------------------------
+# PRIORIDAD 2 (#34) — Memoria conversacional intra-sesion (Opcion 2: query
+# rewriting con contexto). Reescribe un follow-up deictico ("citame el articulo
+# para el oficial") en una query AUTONOMA que incorpora el contexto del turno
+# anterior, para que el router/pipeline sepa a que articulo se refiere.
+# Costo: ~$0.0005 por llamada (Haiku, max_tokens=200). Fallback seguro: si no
+# hay API key o falla, retorna la query nueva tal cual (degrada al flujo de hoy).
+# ---------------------------------------------------------------------------
+REESCRITURA_SYSTEM_PROMPT = (
+    "Eres un reescritor de consultas para un sistema legal de transito. "
+    "Recibes el CONTEXTO de la respuesta anterior (que articulos/fracciones se "
+    "citaron y de que caso trataban) y una NUEVA consulta del usuario que es un "
+    "seguimiento (usa referencias como 'el articulo', 'eso', 'la fraccion', "
+    "'citamelo'). Tu trabajo es reescribir la nueva consulta en UNA sola pregunta "
+    "autonoma en espanol que incorpore el contexto necesario, de modo que se pueda "
+    "buscar sin haber visto el turno anterior. NO inventes articulos ni datos que "
+    "no esten en el contexto. NO respondas la pregunta. Devuelve SOLO la consulta "
+    "reescrita, sin comillas ni explicacion."
+)
+REESCRITURA_USER_TEMPLATE = (
+    "CONTEXTO DEL TURNO ANTERIOR:\n{contexto}\n\n"
+    "NUEVA CONSULTA DEL USUARIO:\n{query}\n\n"
+    "Consulta reescrita autonoma:"
+)
+
+
+def reescribir_query_con_contexto(query: str, contexto_previo: str, api_key: str = "") -> str:
+    """Reescribe un follow-up en una query autonoma usando el contexto del turno
+    anterior (Haiku). Fallback seguro: retorna `query` sin cambios si no hay API
+    key, no hay contexto, o la llamada falla."""
+    if not contexto_previo or not contexto_previo.strip():
+        return query
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        return query
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+
+        def _llamar_reescritura():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                temperature=0.0,
+                max_tokens=200,
+                system=REESCRITURA_SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": REESCRITURA_USER_TEMPLATE.format(
+                    contexto=contexto_previo.strip()[:1500], query=query.strip(),
+                )}],
+                timeout=15.0,
+            )
+
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_reescritura)).result(timeout=18.0)
+        reescrita = response.content[0].text.strip()
+        return reescrita if reescrita and len(reescrita) > 5 else query
+    except Exception as exc:
+        _registrar_error_api("reescritura_contexto", exc)
+        return query
+
 def _traducir_query_a_juridico(query: str, api_key: str) -> str:
     """ Traduce la consulta coloquial del ciudadano al vocabulario jurídico del Reglamento de Tránsito usando Claude Haiku.
     Esta es la primera transformación del pipeline — ocurre ANTES de
@@ -3484,7 +3544,7 @@ def _normalizar_a_vinetas(texto: str) -> str:
     return resultado
 
 
-def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: str = "claude-sonnet-4-6", meta_loop: Optional[dict] = None) -> Tuple[str, dict]:
+def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: str = "claude-sonnet-4-6", meta_loop: Optional[dict] = None, contexto_previo: str = "") -> Tuple[str, dict]:
     """ Genera la respuesta final con Claude Sonnet como abogado vial experto. Retorna (texto: str, uso: dict). """
     USO_VACIO = {"input_tokens": 0, "output_tokens": 0, "costo_usd": 0.0}
 
@@ -3585,8 +3645,21 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         )
     contexto = "CONTEXTO DEL REGLAMENTO:\n\n" + "\n\n".join(contexto_partes)
 
+    # PRIORIDAD 2 (#34) — continuidad conversacional: si viene contexto del turno
+    # anterior, se antepone como NOTA para que la redaccion mantenga coherencia
+    # ("como te mencione, el Art. 67..."). El GROUNDING NO se afecta: la cita
+    # verbatim SIEMPRE sale de los chunks recuperados, nunca del historial.
+    _nota_continuidad = ""
+    if contexto_previo and contexto_previo.strip():
+        _nota_continuidad = (
+            "NOTA DE CONTINUIDAD (turno anterior de esta conversacion, solo para "
+            "coherencia de redaccion; la cita textual debe venir SIEMPRE del "
+            "CONTEXTO DEL REGLAMENTO de arriba, no de esta nota):\n"
+            + contexto_previo.strip()[:1200] + "\n\n"
+        )
+
     user_message = (
-        contexto + "\n\nCONSULTA: " + query +
+        contexto + "\n\n" + _nota_continuidad + "CONSULTA: " + query +
         "\n\nResponde en el formato EXACTO indicado en el sistema:\n"
         "Línea 1 — veredicto\nLíneas 2-4 — detalle (solo lo imprescindible)\n"
         "Última línea — FUENTE: Art. X[, Fracc. X]\n"
