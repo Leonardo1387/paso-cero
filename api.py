@@ -957,9 +957,9 @@ def _verificar_firma_mp(request: Request, data_id: str) -> Optional[bool]:
 _CUPOS_TOTAL = 333  # primeros compradores de basico_3m y basico_6m
 
 _PRECIOS = {
-    "basico_1m": {"monto": 100.00, "consultas":  12, "duracion_meses": 1, "titulo": "Plan Basico - 12 consultas (valido 1 mes)",  "familia": "basico", "has_cupos": True},
-    "basico_3m": {"monto": 189.00, "consultas":  25, "duracion_meses": 3, "titulo": "Plan Basico - 25 consultas (valido 3 meses)","familia": "basico", "has_cupos": True},
-    "basico_6m": {"monto": 299.00, "consultas":  50, "duracion_meses": 6, "titulo": "Plan Basico - 50 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
+    "basico_1m": {"monto":  89.00, "consultas":   7, "duracion_meses": 1, "titulo": "Plan Basico - 7 consultas (valido 1 mes)",   "familia": "basico", "has_cupos": True},
+    "basico_3m": {"monto": 169.00, "consultas":  25, "duracion_meses": 3, "titulo": "Plan Basico - 25 consultas (valido 3 meses)","familia": "basico", "has_cupos": True},
+    "basico_6m": {"monto": 245.00, "consultas":  45, "duracion_meses": 6, "titulo": "Plan Basico - 45 consultas (valido 6 meses)","familia": "basico", "has_cupos": True},
     "pro_3m":    {"monto": 550.00, "consultas": 150, "duracion_meses": 3, "titulo": "Plan Pro - 150 consultas (valido 3 meses)",   "familia": "pro",    "has_cupos": False},
 }
 

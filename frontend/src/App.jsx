@@ -133,6 +133,12 @@ function PantallaAuth({ onAuth }) {
               : modo === 'login' ? 'Entrar' : 'Crear cuenta'}
           </button>
         </form>
+
+        <div className="auth-install">
+          <p className="auth-install-title">📲 Ingresa a la app desde tu pantalla de inicio</p>
+          <p className="auth-install-os"><b>iPhone:</b> Compartir → Agregar a pantalla de inicio</p>
+          <p className="auth-install-os"><b>Android:</b> ⋮ (3 puntos) → Agregar a pantalla de inicio</p>
+        </div>
       </div>
     </div>
   )

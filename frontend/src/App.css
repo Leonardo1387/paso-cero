@@ -278,6 +278,24 @@ body {
 .auth-submit:hover:not(:disabled) { background: var(--navy-light); }
 .auth-submit:disabled { opacity: 0.55; cursor: not-allowed; }
 
+/* ---- Instrucciones PWA en pantalla de registro ---- */
+.auth-install {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.auth-install-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin: 0 0 6px 0;
+}
+.auth-install-os {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin: 0 0 4px 0;
+}
+
 /* ---- Selector de ciudad ---- */
 .city-row {
   flex-shrink: 0;
