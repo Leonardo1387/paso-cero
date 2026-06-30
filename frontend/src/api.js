@@ -104,7 +104,7 @@ export async function obtenerEstadoUsuario() {
  * Retorna una Promise que resuelve cuando el stream termina.
  * Lanza Error si el fetch falla (ej. 401, 402).
  */
-export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, onMeta, onDone, onError } = {}) {
+export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, onMeta, onStage, onDone, onError } = {}) {
   const token = await _token()
   const res = await fetch(`${BASE}/consulta/stream`, {
     method: 'POST',
@@ -140,6 +140,7 @@ export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, on
         const evento = JSON.parse(linea.slice(5).trim())
         if (evento.type === 'delta')  onDelta?.(evento.text)
         else if (evento.type === 'meta')  onMeta?.(evento)
+        else if (evento.type === 'stage') onStage?.(evento.text)
         else if (evento.type === 'done')  onDone?.(evento)
         else if (evento.type === 'error') onError?.(evento)
       } catch (_) { /* línea SSE mal formada, ignorar */ }

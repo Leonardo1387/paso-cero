@@ -621,6 +621,7 @@ async def consulta_stream(
 
     Eventos SSE emitidos:
       data: {"type": "meta",  "cache_hit": bool, "confianza": str, ...}
+      data: {"type": "stage", "text": "📚 Buscando entre los artículos…"}
       data: {"type": "delta", "text": "trozo..."}
       data: {"type": "done",  "audio_url": str|null, "costo_usd": float}
       data: {"type": "error", "detail": "mensaje"}
@@ -643,6 +644,8 @@ async def consulta_stream(
     async def _generar():
         # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): cronometro total del stream.
         _t0 = time.perf_counter()
+        # Flujo visible inicial (NO gasta tokens): primer mensaje del "escribiendo".
+        yield _sse({"type": "stage", "text": "🔎 Consultando respuestas previas…"})
         # 1 — Cache hit: streamear directamente el texto guardado
         hit = search_mod.cache_buscar(req.query, ciudad) if _CACHE_MODO != "off" else None
         if hit:
@@ -655,6 +658,7 @@ async def consulta_stream(
                         target=generar_audio, args=(entrada["respuesta"], _OPENAI_KEY), daemon=True
                     ).start()
             respuesta_cache = entrada["respuesta"]
+            yield _sse({"type": "stage", "text": "  ↳ Encontré una respuesta lista para tu caso"})
             yield _sse({"type": "meta", "cache_hit": True, "cache_sim": round(hit["similitud"], 4),
                         "confianza": _confianza(entrada.get("meta", {}))})
             # Streamear el texto del cache en trozos para que el frontend lo vea aparecer
@@ -678,6 +682,10 @@ async def consulta_stream(
 
         # 3 — Recuperacion (retrieval + reranking + evaluacion agéntica — sin LLM generador)
         yield _sse({"type": "meta", "cache_hit": False, "confianza": None})
+        # Flujo visible para el usuario (mismo lenguaje humano que el panel interno).
+        # Son eventos puramente informativos: el frontend los muestra en la burbuja
+        # de "escribiendo" en lugar de los 3 puntos estaticos. NO gastan tokens.
+        yield _sse({"type": "stage", "text": "📚 Buscando entre los artículos…"})
         _t_recup0 = time.perf_counter()
         resultados, meta_loop = _recuperar(req.query, ciudad)
         _lat_recup = time.perf_counter() - _t_recup0
@@ -693,6 +701,14 @@ async def consulta_stream(
             )
             yield _sse({"type": "error", "detail": "Sin evidencia suficiente en el reglamento.", "status": 422})
             return
+
+        # Flujo visible: resultado de la recuperacion + transicion a la redaccion.
+        _iter = (meta_loop or {}).get("iteraciones", (meta_loop or {}).get("intento", 1))
+        if _iter and _iter > 1:
+            yield _sse({"type": "stage", "text": "🔁 Afinando la búsqueda…"})
+        else:
+            yield _sse({"type": "stage", "text": "✅ Encontré los artículos relevantes"})
+        yield _sse({"type": "stage", "text": "✍️ Redactando tu respuesta…"})
 
         # 4 — Streaming de Sonnet: preparar el mismo contexto que generar_respuesta()
         #    pero llamar a client.messages.create(..., stream=True) directamente.

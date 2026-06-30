@@ -373,6 +373,20 @@ body {
 /* Typing indicator */
 .bot-bubble--typing {
   padding: 14px 18px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.typing-stage {
+  color: var(--navy);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  animation: stageFade 0.25s ease;
+}
+@keyframes stageFade {
+  from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 .typing-dots {
   display: flex;

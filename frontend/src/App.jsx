@@ -396,6 +396,7 @@ export default function App() {
   const [ciudad,   setCiudad]   = useState('CDMX')
   const [mensajes, setMensajes] = useState([])
   const [loading,  setLoading]  = useState(false)
+  const [etapa,    setEtapa]    = useState('')   // texto del flujo visible mientras "escribe"
   const [texto,    setTexto]    = useState('')
   const chatEndRef = useRef(null)
   const idRef      = useRef(0)
@@ -526,6 +527,7 @@ export default function App() {
   async function procesar(query, audioBlob) {
     desbloquearAudio()
     setLoading(true)
+    setEtapa('')
 
     const userMsg = { tipo: 'user', _id: ++idRef.current, texto: query || '🎙️ Consulta por voz...' }
     setMensajes(prev => [...prev, userMsg])
@@ -558,12 +560,19 @@ export default function App() {
 
         let textoBuf = ''
         let metaInfo = {}
+        let etapaActiva = true   // mientras true, aún mostramos el flujo de etapas
 
         await consultarTextoStream(query, ciudad, {
           onMeta: (evt) => {
             metaInfo = evt
           },
+          onStage: (txt) => {
+            // Flujo visible: actualiza el texto de la burbuja "escribiendo".
+            if (etapaActiva) setEtapa(txt)
+          },
           onDelta: (txt) => {
+            // En cuanto llega texto real, el flujo de etapas termina.
+            if (etapaActiva) { etapaActiva = false; setEtapa('') }
             textoBuf += txt
             // Actualizar la burbuja bot con el texto acumulado en tiempo real
             setMensajes(prev => {
@@ -622,6 +631,7 @@ export default function App() {
       })
     } finally {
       setLoading(false)
+      setEtapa('')
     }
   }
 
@@ -761,6 +771,7 @@ export default function App() {
 
         {loading && (
           <div className="bot-bubble bot-bubble--typing" aria-label="Procesando...">
+            {etapa && <div className="typing-stage">{etapa}</div>}
             <div className="typing-dots">
               <span /><span /><span />
             </div>
