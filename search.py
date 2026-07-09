@@ -869,6 +869,87 @@ def _inyectar_por_categoria(query: str, registros: list, pool: list) -> Tuple[li
     return pool_ampliado, categorias[0]
 
 
+# ---------------------------------------------------------------------------
+# Injector CELULAR/AUDIFONOS — city-agnostic, por CONTENIDO de texto.
+# ---------------------------------------------------------------------------
+# Problema (jul 2026): la prohibicion de usar celular/audifonos al conducir vive
+# en un articulo DISTINTO por ciudad (CDMX art 11, Cuernavaca art 23 frac XVIII,
+# etc.), y BM25 la pierde por mismatch de plural ("celular" query vs "celulares"
+# corpus, sin stemming). FAISS la trae en pos #1 pero RRF (peso BM25 x2) la hunde
+# fuera del pool -> el generador concluye erroneamente "la norma no existe".
+#
+# Fix quirurgico: identificar el chunk de la prohibicion por su TEXTO verbatim
+# (contiene un termino-dispositivo Y un termino-conduccion), NO por numero de
+# articulo. Asi funciona en cualquier ciudad presente o futura sin config. Se
+# marca _inyectado_keyword para que SOBREVIVA al reranker (que lo ve fuera de
+# contexto y lo descartaria). Es UNION pura: solo dispara con queries de celular
+# y solo AÑADE un chunk que ya esta en el corpus -> no puede regresar casos verdes.
+_INJ_CELULAR_TRIGGERS = (
+    "celular", "telefon", "movil", "whatsapp", "mensaje",
+    "audifono", "auricular", "distra", "pantalla", "dispositivo",
+)
+# Terminos-dispositivo INEQUIVOCOS (no ubicuos en un reglamento).
+_INJ_CELULAR_FUERTE = (
+    "celular", "telefon", "audifono", "auricular", "radiocomunic",
+)
+# Cap de chunks inyectados: la prohibicion pura es corta; los tabuladores de
+# multas (que tambien mencionan "usar audifonos al conducir") son largos. Al
+# ordenar por longitud ascendente y capear, priorizamos la norma sobre el ruido.
+_INJ_CELULAR_MAX = 2
+
+
+def _inyectar_celular(query: str, query_juridica: str, registros: list, pool: list) -> list:
+    """Inyecta el/los chunk(s) de la prohibicion de celular/audifonos al conducir,
+    identificandolos por CONTENIDO (city-agnostic). Marca _inyectado_keyword.
+    Retorna el pool (mutado in-place y devuelto por conveniencia).
+
+    Criterio de match de chunk: contiene un termino-dispositivo INEQUIVOCO
+    (celular/telefono/audifono/...) Y ademas un marcador de que es una PROHIBICION
+    de uso al conducir ("distra..." o "prohib..." junto a conduc/manej/volante).
+    Esto excluye chunks donde "telefono" aparece en un acta/registro/domicilio.
+    Se toman los _INJ_CELULAR_MAX chunks mas CORTOS (la norma pura vs tabuladores).
+    """
+    check = _normalizar_para_match(query) + " " + _normalizar_para_match(query_juridica or "")
+    if not any(t in check for t in _INJ_CELULAR_TRIGGERS):
+        return pool
+
+    candidatos = []
+    for reg in registros:
+        texto_norm = _normalizar_para_match(reg.get("texto", ""))
+        if not any(f in texto_norm for f in _INJ_CELULAR_FUERTE):
+            continue
+        es_prohibicion = (
+            "distra" in texto_norm
+            or ("prohib" in texto_norm
+                and ("conduc" in texto_norm or "manej" in texto_norm or "volante" in texto_norm))
+        )
+        if not es_prohibicion:
+            continue
+        candidatos.append(reg)
+
+    # Priorizar los chunks mas cortos (norma pura) sobre tabuladores largos.
+    candidatos.sort(key=lambda r: len(r.get("texto", "")))
+    candidatos = candidatos[:_INJ_CELULAR_MAX]
+
+    ids_en_pool = {item.get("chunk", {}).get("id", "") for item in pool}
+    for reg in candidatos:
+        rid = reg.get("id", "")
+        if rid and rid not in ids_en_pool:
+            ids_en_pool.add(rid)
+            pool.append({
+                "rank":               0,
+                "score":              0.95,
+                "chunk":              reg,
+                "_inyectado_keyword": "celular",
+            })
+        elif rid:
+            for existing in pool:
+                if existing.get("chunk", {}).get("id", "") == rid:
+                    existing.setdefault("_inyectado_keyword", "celular")
+                    break
+    return pool
+
+
 def agregar_arco_estatico(origen: str, destinos) -> None:
     """ Agrega arcos a _ARCOS_ESTATICOS en tiempo de ejecucion e invalida el cache del grafo para que la proxima busqueda use el grafo actualizado.
     Args:
@@ -1902,17 +1983,24 @@ def _bm25_search(query_expandida: str, registros: list, indices_validos: list, t
     return [(indices_validos[pos], float(sc)) for pos, sc in ranked[:top_k]
             if sc > 0]
 
-def _rrf_fusion_multi(listas_faiss: list, listas_bm25: list, k: int = 60) -> List[Tuple[int, float]]:
-    """ Fusion RRF ponderada sobre multiples listas de FAISS y BM25. Peso FAISS = 1x | Peso BM25 = 2x Retorna lista de (idx_global, rrf_score) ordenada desc. """
+_RRF_PESO_BM25 = 1.0  # FIX B (handoff #48): BM25 x2 -> x1. Diagnostico global $0
+                      # (scripts/_probe_global_fusion.py, 24 queries GDL/Cuernavaca/
+                      # Monterrey) mostro que con x2 el ruido lexico de BM25 hundia el
+                      # FAISS#1 correcto fuera del Top-12 en 12/24; con x1 se rescatan
+                      # 12/12 sin hundir ninguno nuevo. Reversible: volver a 2.0 restaura
+                      # el comportamiento previo al fix. Ver docs/diagnostico_global_resultado_2026-07-07.md
+def _rrf_fusion_multi(listas_faiss: list, listas_bm25: list, k: int = 60,
+                      peso_bm25: float = _RRF_PESO_BM25) -> List[Tuple[int, float]]:
+    """ Fusion RRF ponderada sobre multiples listas de FAISS y BM25. Peso FAISS = 1x | Peso BM25 = peso_bm25 (default 1x tras FIX B). Retorna lista de (idx_global, rrf_score) ordenada desc. """
     rrf: Dict[int, float] = {}
     # FAISS: peso 1x
     for lista in listas_faiss:
         for rank, (idx, _) in enumerate(lista, start=1):
             rrf[idx] = rrf.get(idx, 0.0) + 1.0 / (k + rank)
-    # BM25: peso 2x
+    # BM25: peso peso_bm25 (FIX B: 1x, antes 2x)
     for lista in listas_bm25:
         for rank, (idx, _) in enumerate(lista, start=1):
-            rrf[idx] = rrf.get(idx, 0.0) + 2.0 / (k + rank)
+            rrf[idx] = rrf.get(idx, 0.0) + peso_bm25 / (k + rank)
     return sorted(rrf.items(), key=lambda x: x[1], reverse=True)
 
 def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_tokens: int = 0, _max_retries: int = 0, _silenciar_flag: bool = False) -> list:
@@ -3078,6 +3166,16 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         if verbose and _cat_detectada:
             _n_cat = sum(1 for i in pool if i.get("_categoria_directa"))
             print(f"  [OPT2] categoria='{_cat_detectada}' -> +{_n_cat} chunks obligatorios en pool")
+
+        # INJECTOR CELULAR/AUDIFONOS — city-agnostic, por contenido de texto.
+        # Garantiza que la prohibicion de dispositivos al conducir llegue al
+        # generador aunque BM25 la pierda por plural y RRF la hunda. $0, UNION pura.
+        _n_antes_cel = len(pool)
+        pool = _inyectar_celular(query, query_juridica_loop, registros, pool)
+        if verbose:
+            _n_cel = sum(1 for i in pool if i.get("_inyectado_keyword") == "celular")
+            if _n_cel:
+                print(f"  [INJ celular] +{len(pool) - _n_antes_cel} chunks nuevos (marcados _inyectado_keyword)")
         # Accion C: KEYWORDS_* hardcodeados eliminados.
         # El traductor juridico (TRADUCCION_SYSTEM_PROMPT) cubre todo el vocabulario
         # coloq->juridico. FAISS + BM25 recuperan los chunks correctos a partir de la
@@ -3753,7 +3851,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
                 for _a in re.findall(r"art(?:[ií]culo)?\.?\s*(\d+)", _c, re.I):
                     _arts_garantizados.add(_a)
 
-        guard = validar_groundedness(query, chunks_seguros, respuesta_texto, api_key, arts_garantizados=_arts_garantizados)
+        guard = validar_groundedness(query, chunks_seguros, respuesta_texto, api_key, arts_garantizados=_arts_garantizados, ciudad=_ciudad)
         if not guard.get("grounded", True):
             # OPCION 2 (Jun 2026) — MENSAJE SEGURO PARA EL USUARIO FINAL ($0, sin LLM).
             # El usuario NUNCA debe ver jerga ("Guardrail interceptó..."). En su lugar:
@@ -3779,7 +3877,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             else:
                 _cita_fuente = "el Reglamento de Tránsito vigente"
 
-            if _metodo_guard == "anti_no_remision_alcohol_local":
+            if _metodo_guard == "anti_no_remision_alcohol_local" and _ciudad in ("", "CDMX"):
                 texto_bloqueado = (
                     "Aunque tu acompañante esté sobrio y con licencia, el vehículo SÍ se remite "
                     "al depósito vehicular (corralón). La ley NO contempla la excepción de "
@@ -4131,7 +4229,7 @@ def _self_check_haiku(
         return ""
 
 
-def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str, arts_garantizados: Optional[set] = None) -> Dict:
+def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str, arts_garantizados: Optional[set] = None, ciudad: str = "") -> Dict:
     """ Guardrail final en dos capas (Cambio 1 — Fase 11.2).
 
     arts_garantizados: articulos cuya cita esta RESPALDADA por una correccion
