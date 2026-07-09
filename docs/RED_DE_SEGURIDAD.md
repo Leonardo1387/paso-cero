@@ -38,6 +38,56 @@ antes de correrlo (regla de presupuesto: evals/Sonnet gastan).
 
 (Se actualiza con cada corrida fechada. La mas reciente manda.)
 
+### Cambio 2026-07-08 #52+#53 (fix guardrail alcohol CDMX + deploy GDL/CVA/MTY) — CERTIFICADO 29/30 PASS
+
+- **BASELINE VIGENTE.** Corrida completa `tests/harness_produccion.py --si` 2026-07-08:
+  29/30 PASS (Q1..Q30 salvo Q16 flaky pre-existente documentado), costo real $0.9337.
+  Q16 esta excluido del canary a proposito (linea 532 harness) — no es regresion.
+- **CAMBIO (quirurgico, $0, no toca cerebro/recuperacion):**
+  - `search.py` `validar_groundedness()`: nuevo parametro `ciudad=""`.
+  - `search.py` `generar_respuesta()`: pasa `_ciudad` al guardrail.
+  - Texto hardcodeado Art.67/Art.50 CDMX ahora condicional `ciudad in ("", "CDMX")`.
+    Causa raiz CVA-11: guardrail R3 alcohol disparaba en CUERNAVACA devolviendo respuesta
+    CDMX (costo $0.0 = USO_GUARDRAIL). NO era cache semantico.
+- **CIUDADES ADITIVAS INTEGRADAS** (evidencia: termometros #50/#51, 15/15 gates OK c/u):
+  - GUADALAJARA BASE + overlay GUADALAJARA-MUNICIPAL.
+  - CUERNAVACA (9 archivos, fix plazo-recurso CVA-15).
+  - MONTERREY (9 archivos, fix araña Art.66 MTY).
+  Selector: ['CDMX','CARRETERAS-FEDERAL','CONSTITUCION','CUERNAVACA','GUADALAJARA','MONTERREY','ZAPOPAN'].
+- **COMMIT:** acd5f79  |  **PUSH:** master -> GitHub  |  **DEPLOY:** Railway en curso.
+
+### Cambio 2026-07-07 #48-49 (FIX B: peso BM25 x2->x1 en RRF) — CERTIFICADO 16/16 PASS
+- **BASELINE VIGENTE.** Corrida `tests/harness_produccion.py --primeros 15 --si`:
+  16/16 PASS (Q1..Q15 + Q20 canary), costo real $0.5537. Canary pre-fix habia dado
+  5/5 ($0.1693). CERO regresiones en CDMX/CARRETERAS-FEDERAL tras tocar el peso RRF.
+- **CAMBIO (determinista, reversible, $0/query):**
+  - `search.py` `_rrf_fusion_multi`: peso BM25 pasa de 2.0 a 1.0 via nueva constante
+    `_RRF_PESO_BM25 = 1.0` (parametro `peso_bm25`, default 1.0). FAISS sigue en 1x.
+    Revertir = poner `_RRF_PESO_BM25 = 2.0` (un valor).
+  - `tests/harness_produccion.py`: nuevo flag `--primeros N` (aditivo, NO toca cerebro):
+    corre Q1..QN + canary sin duplicar. `--primeros 15` = 16 casos unicos.
+- **MOTIVO:** diagnostico global $0 (`scripts/_probe_global_fusion.py`, 24 queries
+  GDL/Cuernavaca/Monterrey) mostro que con peso x2 el ruido lexico de BM25 hundia el
+  FAISS#1 correcto fuera del Top-12 en 12/24 casos; con x1 se rescatan 12/12 sin hundir
+  ninguno nuevo. Ver `docs/diagnostico_global_resultado_2026-07-07.md`.
+- **CAVEAT:** el harness prueba NO-REGRESION en CDMX/federal (donde estan los 30 GOLD),
+  NO mide la MEJORA en las 3 ciudades nuevas (eso es el eval E2E de las 24, pendiente).
+  "FAISS#1 rescatado" del probe $0 es proxy de desplazamiento, no de correctness E2E.
+- **PENDIENTE:** eval E2E de un puñado de las 24 (GDL/Cuernavaca/Monterrey) con Sonnet
+  para confirmar la MEJORA real, no solo la ausencia de regresion. Pedir OK (gasta).
+
+### Lista PASS 2026-07-07 #48-49
+```
+✅ Q1_velocidad_secundaria_40       ✅ Q9_acotamiento_descompostura_legal
+✅ Q2_estacionar_sentido_contrario  ✅ Q10_cubre_asientos_15_20
+✅ Q3_semaforo_rojo_nocturno        ✅ Q11_tabulador_deposito_auto_065
+✅ Q4_documentos_digitales_validos  ✅ Q12_cansancio_25_50_inhabilitacion
+✅ Q5_alcohol_acompanante_sobrio    ✅ Q13_carga_lona_30_60_duplica
+✅ Q6_uber_amparo_juzgado_fecha     ✅ Q14_humo_silenciador_escape
+✅ Q7_uber_equipaje_prohibido       ✅ Q15_alcohol_carga_federal_cero
+✅ Q8_uber_sirse_cobro_improcedente ✅ Q20_federal_licencia_suspendida_NO_retiro
+```
+
 ### Cambio 2026-06-21 #25 (Fix A autoridad GN + Fix B salvedades #18/#14 + harness 18->30) — CERTIFICADO 30/30 PASS (2026-06-21, costo real $1.0224)
 - **BASELINE VIGENTE.** El usuario certifico la corrida `tests/harness_produccion.py --si`:
   30/30 PASS, costo real total $1.0224 (Q1..Q30, ver detalle al pie del handoff #25). Sobre
