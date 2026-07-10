@@ -73,12 +73,12 @@ PYTHON   = str(BASE_DIR / "venv" / "bin" / "python")
 ESTRATEGIA_RAG = os.environ.get("ESTRATEGIA_RAG", "router").strip().lower()
 
 
-def _recuperar(search_mod, query, top_k, ciudad, api_key):
+def _recuperar(search_mod, query, top_k, ciudad, api_key, es_b2b=False):
     """Recuperacion base + respaldo constitucional (derechos_ciudadanos) gateado.
     El respaldo aplica a TODOS los reglamentos menos la Constitucion y las
     colecciones internas. NO se aplica si ya disparo aeropuerto/servicios (flujos
     Uber/corralon ya afinados) para no perturbarlos."""
-    chunks, meta = _recuperar_base(search_mod, query, top_k, ciudad, api_key)
+    chunks, meta = _recuperar_base(search_mod, query, top_k, ciudad, api_key, es_b2b=es_b2b)
     try:
         if str(BASE_DIR) not in sys.path:
             sys.path.insert(0, str(BASE_DIR))
@@ -94,12 +94,26 @@ def _recuperar(search_mod, query, top_k, ciudad, api_key):
     return chunks, meta
 
 
-def _recuperar_base(search_mod, query, top_k, ciudad, api_key):
+def _recuperar_base(search_mod, query, top_k, ciudad, api_key, es_b2b=False):
     """Despacha la recuperacion segun ESTRATEGIA_RAG. Retorna (chunks, meta).
 
     Firma y forma de retorno identicas a search.buscar_con_evaluacion(), de modo
     que los call sites no necesitan saber que estrategia corrio.
     """
+    # --- Gate federal B2B (NOMs + SICT): DOBLE CANDADO ciudad federal AND es_b2b ---
+    # A diferencia de aeropuerto, el gate NO evalua vocabulario (federal_b2b.gate() es
+    # SIEMPRE True): si el cliente B2B tiene CARRETERAS-FEDERAL seleccionado, las
+    # NOMs+SICT van IMPLICITAS. El UNICO candado es el entitlement es_b2b. Va ANTES de
+    # aeropuerto por ser el producto premium. Aislado: no-op si modulo/coleccion no existen.
+    try:
+        from router import federal_b2b as _b2b
+        if es_b2b and ciudad and ciudad.strip().upper().startswith("CARRETERAS-FEDERAL") \
+           and _b2b.gate(query) and _b2b.existe():
+            return _b2b.recuperar_aumentado(query, api_key=api_key, ciudad=ciudad, top_k=top_k)
+    except Exception as e:
+        print(f"[despachador] federal_b2b fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- fin gate federal B2B ---
+
     # --- Gate aeropuerto (Uber): aumenta con escudo legal + tabulador SOLO si dispara ---
     # Aislado: si el modulo o la coleccion no existen, cae al flujo normal sin tocar nada.
     try:
@@ -110,6 +124,32 @@ def _recuperar_base(search_mod, query, top_k, ciudad, api_key):
     except Exception as e:
         print(f"[despachador] aeropuerto fallo ({type(e).__name__}: {e}); sigo flujo normal")
     # --- fin gate aeropuerto ---
+
+    # --- Gate Guadalajara municipal (overlay nicho: parquimetro/valet/araña/etc.) ---
+    # La ciudad GUADALAJARA cae por defecto en la Ley de Jalisco (base grounded); el
+    # overlay municipal SOLO se activa cuando el gate de vocabulario dispara. Aislado:
+    # no-op si el modulo o la coleccion no existen.
+    try:
+        from router import guadalajara as _gdl
+        if ciudad and ciudad.strip().upper().startswith("GUADALAJARA") \
+           and _gdl.gate(query) and _gdl.existe():
+            return _gdl.recuperar_aumentado(query, api_key=api_key, ciudad=ciudad, top_k=top_k)
+    except Exception as e:
+        print(f"[despachador] guadalajara fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- fin gate Guadalajara municipal ---
+
+    # --- Gate Zapopan municipal (overlay nicho: guardianes viales/inmovilizador/etc.) ---
+    # La ciudad ZAPOPAN cae por defecto en la Ley de Jalisco (base grounded); el
+    # overlay municipal SOLO se activa cuando el gate de vocabulario dispara. Aislado:
+    # no-op si el modulo o la coleccion no existen.
+    try:
+        from router import zapopan as _zap
+        if ciudad and ciudad.strip().upper().startswith("ZAPOPAN") \
+           and _zap.gate(query) and _zap.existe():
+            return _zap.recuperar_aumentado(query, api_key=api_key, ciudad=ciudad, top_k=top_k)
+    except Exception as e:
+        print(f"[despachador] zapopan fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- fin gate Zapopan municipal ---
 
     # --- Gate servicios auxiliares (costos de corralon/grua/deposito) ---
     # Decision de negocio (Q7): el tabulador de costos + improcedencia de cobro del
@@ -126,6 +166,19 @@ def _recuperar_base(search_mod, query, top_k, ciudad, api_key):
         print(f"[despachador] servicios_auxiliares fallo ({type(e).__name__}: {e}); sigo flujo normal")
     # --- fin gate servicios auxiliares ---
 
+    # --- Gate autoridad_multa (Acuerdo 30/2026 SSC CDMX): lookup determinista $0 ---
+    # SOLO CDMX. Verifica si un oficial (por nombre o placa) esta autorizado a multar,
+    # contra data/acuerdo_30_2026.json (717+570 registros estructurados -> NO FAISS).
+    # recuperar_directo() devuelve (chunks, meta) con meta["respuesta_directa"] ya
+    # redactada ($0): el call site la entrega SIN llamar a Sonnet. Va ANTES del bloque
+    # router/hibrido. Aislado: no-op si modulo/JSON no existen o el gate no dispara.
+    try:
+        from router import autoridad_multa as _am
+        if _am.aplica(ciudad) and _am.existe() and _am.es_query_autoridad(query):
+            return _am.recuperar_directo(query, api_key=api_key, ciudad=ciudad, top_k=top_k)
+    except Exception as e:
+        print(f"[despachador] autoridad_multa fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- fin gate autoridad_multa ---
 
     if ESTRATEGIA_RAG == "router":
         try:
@@ -613,8 +666,15 @@ def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
     api_key = st.session_state.get("llm_api_key", "")
     llm_mod = st.session_state.get("llm_modelo", "claude-sonnet-4-6")
 
-    # FASE 7.3 — Cache Semantico: check antes de llamar al pipeline pesado
-    hit = search_mod.cache_buscar(query, ciudad)
+    # FASE 7.3 — Cache Semantico: check antes de llamar al pipeline pesado.
+    # SALTO: las consultas de autoridad de oficial (Acuerdo 30/2026) NUNCA usan
+    # cache (cada oficial/placa es distinto; frases parecidas se cruzarian).
+    try:
+        from router import autoridad_multa as _am_c
+        _saltar_cache = _am_c.saltar_cache(ciudad, query)
+    except Exception:
+        _saltar_cache = False
+    hit = None if _saltar_cache else search_mod.cache_buscar(query, ciudad)
     if hit:
         entrada = hit["entrada"]
         meta_cache = {**entrada["meta"], "cache_hit": True, "cache_sim": round(hit["similitud"], 4)}
@@ -623,17 +683,24 @@ def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
 
     # Pipeline agéntico completo (despachado segun ESTRATEGIA_RAG)
     resultados, meta_loop = _recuperar(
-        search_mod, query=query, top_k=top_k, ciudad=ciudad, api_key=api_key
+        search_mod, query=query, top_k=top_k, ciudad=ciudad, api_key=api_key,
+        es_b2b=st.session_state.get("es_b2b", False),
     )
 
-    # Generacion final con Claude Sonnet + Guardrail interceptor
-    respuesta, uso = search_mod.generar_respuesta(
-        query=query,
-        chunks=resultados,
-        api_key=api_key,
-        modelo_llm=llm_mod,
-        meta_loop=meta_loop,
-    )
+    # Generacion final con Claude Sonnet + Guardrail interceptor.
+    # BYPASS $0: si un fast-path determinista (autoridad_multa) ya redacto la
+    # respuesta, se entrega tal cual SIN llamar a Sonnet.
+    if meta_loop.get("respuesta_directa"):
+        respuesta = meta_loop["respuesta_directa"]
+        uso = {"costo_usd": 0.0, "input_tokens": 0, "output_tokens": 0}
+    else:
+        respuesta, uso = search_mod.generar_respuesta(
+            query=query,
+            chunks=resultados,
+            api_key=api_key,
+            modelo_llm=llm_mod,
+            meta_loop=meta_loop,
+        )
 
     # COSMETICO: limpiar prefijos internos de coleccion (AERO-/SA-) en la respuesta
     # que ve el usuario. Esos prefijos son IDs internos para evitar colisiones de
@@ -642,7 +709,9 @@ def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
     respuesta = _limpiar_prefijos_coleccion(respuesta)
 
     # Guardar en cache solo si la respuesta es valida (no bloqueada por guardrail)
-    if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado"):
+    # y NO es un fast-path directo (autoridad_multa nunca se cachea).
+    if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado") \
+       and not meta_loop.get("respuesta_directa"):
         from tts_client import generar_audio
         openai_key = st.session_state.get("openai_api_key", "")
         mp3_path = generar_audio(respuesta, openai_key) if openai_key else None
@@ -680,6 +749,13 @@ def transcribir_audio(audio_bytes: bytes) -> str:
 # ---------------------------------------------------------------------------
 if "historial" not in st.session_state:
     st.session_state.historial = []  # [{rol: "user"|"bot", texto, chunks}]
+
+# es_b2b: entitlement del overlay federal-B2B (NOMs+SICT). En este UI de desarrollo
+# (Streamlit, sin auth Supabase) default True para poder probar el overlay, en paridad
+# con auth.MODO_BYPASS. En produccion el flag viene de auth.obtener_usuario (columna
+# es_b2b) via la API; este Streamlit es solo la consola interna de dev/demo.
+if "es_b2b" not in st.session_state:
+    st.session_state.es_b2b = os.environ.get("DEV_ES_B2B", "1").strip().lower() not in ("0", "false", "no")
 
 if "llm_api_key" not in st.session_state or not st.session_state.llm_api_key:
     st.session_state.llm_api_key = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -1087,7 +1163,13 @@ if st.session_state.query_pendiente and ciudad_activa:
         # PRIORIDAD 2 (#34): los follow-ups NO consultan el cache (query generica
         # "citame el articulo" contaminaria el cache semantico entre casos).
         status.write("🔎 Consultando respuestas previas…")
-        hit_cache = None if es_followup else search_mod.cache_buscar(query, ciudad_activa)
+        # SALTO: consultas de autoridad de oficial (Acuerdo 30/2026) nunca usan cache.
+        try:
+            from router import autoridad_multa as _am_c
+            _saltar_cache = _am_c.saltar_cache(ciudad_activa, query)
+        except Exception:
+            _saltar_cache = False
+        hit_cache = None if (es_followup or _saltar_cache) else search_mod.cache_buscar(query, ciudad_activa)
         if hit_cache:
             sim = hit_cache["similitud"]
             entrada = hit_cache["entrada"]
@@ -1106,7 +1188,8 @@ if st.session_state.query_pendiente and ciudad_activa:
             # Paso 2 — Búsqueda híbrida triple + enriquecimiento + loop agéntico
             status.write("📚 Buscando entre los artículos…")
             resultados, meta_loop = _recuperar(
-                search_mod, query=query, top_k=top_k, ciudad=ciudad_activa, api_key=api_key
+                search_mod, query=query, top_k=top_k, ciudad=ciudad_activa, api_key=api_key,
+                es_b2b=st.session_state.get("es_b2b", False),
             )
             iteraciones = meta_loop.get("iteraciones", meta_loop.get("intento", 1))
 
@@ -1118,16 +1201,20 @@ if st.session_state.query_pendiente and ciudad_activa:
             else:
                 status.write("✅ Encontré los artículos relevantes")
 
-            # Paso 4 — Generación con Claude Sonnet
+            # Paso 4 — Generación con Claude Sonnet (o BYPASS $0 si fast-path directo)
             status.write("✍️ Redactando tu respuesta…")
-            respuesta, uso = search_mod.generar_respuesta(
-                query=query,
-                chunks=resultados,
-                api_key=api_key,
-                modelo_llm=llm_mod,
-                meta_loop=meta_loop,
-                contexto_previo=contexto_previo,
-            )
+            if meta_loop.get("respuesta_directa"):
+                respuesta = meta_loop["respuesta_directa"]
+                uso = {"costo_usd": 0.0, "input_tokens": 0, "output_tokens": 0}
+            else:
+                respuesta, uso = search_mod.generar_respuesta(
+                    query=query,
+                    chunks=resultados,
+                    api_key=api_key,
+                    modelo_llm=llm_mod,
+                    meta_loop=meta_loop,
+                    contexto_previo=contexto_previo,
+                )
 
             # Paso 5 — Guardrail (resultado)
             if uso.get("guardrail_interceptado"):
@@ -1136,7 +1223,8 @@ if st.session_state.query_pendiente and ciudad_activa:
                 status.write("🛡️ Revisando que todo esté correcto…")
 
             # Guardar en caché si válida
-            if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado"):
+            if not uso.get("guardrail_interceptado") and not meta_loop.get("bloqueado") \
+               and not meta_loop.get("respuesta_directa"):
                 from tts_client import generar_audio
                 openai_key = st.session_state.get("openai_api_key", "")
                 mp3_path = generar_audio(respuesta, openai_key) if openai_key else None

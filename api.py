@@ -325,6 +325,16 @@ def _recuperar_base(query: str, ciudad: str, es_b2b: bool = False):
             return _sa.recuperar_aumentado(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=12)
     except Exception as e:
         print(f"[api] servicios_auxiliares fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- Gate autoridad_multa (Acuerdo 30/2026 SSC CDMX): lookup determinista $0 ---
+    # SOLO CDMX. Paridad con app.py._recuperar_base(). recuperar_directo() devuelve
+    # (chunks, meta) con meta["respuesta_directa"] ya redactada ($0): el call site la
+    # entrega SIN Sonnet. Aislado: no-op si modulo/JSON no existen o el gate no dispara.
+    try:
+        from router import autoridad_multa as _am
+        if _am.aplica(ciudad) and _am.existe() and _am.es_query_autoridad(query):
+            return _am.recuperar_directo(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=12)
+    except Exception as e:
+        print(f"[api] autoridad_multa fallo ({type(e).__name__}: {e}); sigo flujo normal")
 
     if _ESTRATEGIA == "router":
         try:
@@ -382,8 +392,15 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
     ciudad = _ci.normalizar(ciudad)
     # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): cronometro total de la consulta.
     _t0 = time.perf_counter()
-    # 1 — Cache hit?  (solo si el cache esta ACTIVO; en modo pruebas se salta)
-    hit = search_mod.cache_buscar(query, ciudad) if _CACHE_MODO != "off" else None
+    # 1 — Cache hit?  (solo si el cache esta ACTIVO; en modo pruebas se salta).
+    #     SALTO extra: consultas de autoridad de oficial (Acuerdo 30/2026) nunca
+    #     usan cache (cada oficial/placa es distinto; frases parecidas se cruzarian).
+    try:
+        from router import autoridad_multa as _am_c
+        _saltar_cache = _am_c.saltar_cache(ciudad, query)
+    except Exception:
+        _saltar_cache = False
+    hit = search_mod.cache_buscar(query, ciudad) if (_CACHE_MODO != "off" and not _saltar_cache) else None
     if hit:
         entrada  = hit["entrada"]
         mp3_path = entrada.get("mp3_path")
@@ -433,13 +450,18 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
         )
 
     _t_gen0 = time.perf_counter()
-    respuesta, uso = search_mod.generar_respuesta(
-        query      = query,
-        chunks     = resultados,
-        api_key    = _ANTHROPIC_KEY,
-        modelo_llm = _LLM_MODELO,
-        meta_loop  = meta_loop,
-    )
+    if meta_loop.get("respuesta_directa"):
+        # BYPASS $0: fast-path determinista (autoridad_multa) ya redacto la respuesta.
+        respuesta = meta_loop["respuesta_directa"]
+        uso = {"costo_usd": 0.0, "input_tokens": 0, "output_tokens": 0}
+    else:
+        respuesta, uso = search_mod.generar_respuesta(
+            query      = query,
+            chunks     = resultados,
+            api_key    = _ANTHROPIC_KEY,
+            modelo_llm = _LLM_MODELO,
+            meta_loop  = meta_loop,
+        )
     _lat_gen = time.perf_counter() - _t_gen0
 
     guardrail = uso.get("guardrail_interceptado", False)
@@ -454,7 +476,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
             threading.Thread(
                 target=generar_audio, args=(respuesta, _OPENAI_KEY), daemon=True
             ).start()
-        if _CACHE_MODO != "off":
+        if _CACHE_MODO != "off" and not meta_loop.get("respuesta_directa"):
             cache_db.guardar(
                 query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
             )
@@ -718,8 +740,14 @@ async def consulta_stream(
         _t0 = time.perf_counter()
         # Flujo visible inicial (NO gasta tokens): primer mensaje del "escribiendo".
         yield _sse({"type": "stage", "text": "🔎 Consultando respuestas previas…"})
-        # 1 — Cache hit: streamear directamente el texto guardado
-        hit = search_mod.cache_buscar(req.query, ciudad) if _CACHE_MODO != "off" else None
+        # 1 — Cache hit: streamear directamente el texto guardado.
+        #     SALTO: consultas de autoridad de oficial (Acuerdo 30/2026) no cachean.
+        try:
+            from router import autoridad_multa as _am_c
+            _saltar_cache = _am_c.saltar_cache(ciudad, req.query)
+        except Exception:
+            _saltar_cache = False
+        hit = search_mod.cache_buscar(req.query, ciudad) if (_CACHE_MODO != "off" and not _saltar_cache) else None
         if hit:
             entrada  = hit["entrada"]
             mp3_path = entrada.get("mp3_path")
@@ -781,6 +809,41 @@ async def consulta_stream(
         else:
             yield _sse({"type": "stage", "text": "✅ Encontré los artículos relevantes"})
         yield _sse({"type": "stage", "text": "✍️ Redactando tu respuesta…"})
+
+        # BYPASS $0: si un fast-path determinista (autoridad_multa) ya redacto la
+        # respuesta, se streamea el texto tal cual SIN llamar a Sonnet.
+        if meta_loop.get("respuesta_directa"):
+            respuesta = meta_loop["respuesta_directa"]
+            _lat_gen = 0.0
+            auth.descontar_query(usuario.id)
+            mp3_path = None
+            if _OPENAI_KEY and respuesta:
+                mp3_path = tts_client.ruta_mp3_esperada(respuesta)
+                threading.Thread(
+                    target=generar_audio, args=(respuesta, _OPENAI_KEY), daemon=True
+                ).start()
+            chunk_size = 40
+            for i in range(0, len(respuesta), chunk_size):
+                yield _sse({"type": "delta", "text": respuesta[i:i+chunk_size]})
+            uso = {"input_tokens": 0, "output_tokens": 0, "costo_usd": 0.0,
+                   "guardrail_interceptado": False}
+            # NO se cachea: cada oficial/placa es una consulta distinta; el cache
+            # semantico podria cruzar respuestas entre oficiales con frase parecida.
+            yield _sse({"type": "done", "audio_url": _audio_url(mp3_path), "costo_usd": 0.0,
+                        "confianza": _confianza(meta_loop), "iteraciones": meta_loop.get("iteraciones", 1)})
+            logger_consultas.registrar(
+                req.query, ciudad, "texto_stream",
+                respuesta_obj=ConsultaResponse(
+                    respuesta=respuesta, audio_url=_audio_url(mp3_path),
+                    cache_hit=False, confianza=_confianza(meta_loop),
+                    guardrail=False, costo_usd=0.0,
+                    iteraciones=meta_loop.get("iteraciones", 1)),
+                chunks=resultados, meta_loop=meta_loop, uso=uso, cache_hit=False,
+                latencia_seg=time.perf_counter() - _t0,
+                latencia_recuperacion=_lat_recup,
+                latencia_generacion=_lat_gen,
+            )
+            return
 
         # 4 — Streaming de Sonnet: preparar el mismo contexto que generar_respuesta()
         #    pero llamar a client.messages.create(..., stream=True) directamente.
