@@ -9,7 +9,10 @@ const BASE_API = import.meta.env.VITE_API_URL || ''
 const SILENT_WAV =
   'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='
 
-const CIUDADES = [
+// CIUDADES se carga dinamicamente desde /ciudades al arrancar la app.
+// Al agregar una ciudad nueva en el backend (07-index/<CIUDAD>/) aparece
+// aqui automaticamente sin rebuild del frontend.
+const CIUDADES_FALLBACK = [
   { value: 'CDMX',               label: '🏙️ Ciudad de México (CDMX)' },
   { value: 'CARRETERAS-FEDERAL', label: '🛣️ Carreteras y Puentes Federales' },
   { value: 'CONSTITUCION',       label: '📜 Constitución Política (CPEUM)' },
@@ -399,7 +402,8 @@ export default function App() {
   const [esIOS, setEsIOS] = useState(false)
 
   // --- Chat state ---
-  const [ciudad,   setCiudad]   = useState('CDMX')
+  const [ciudad,       setCiudad]       = useState('CDMX')
+  const [ciudadesOpts, setCiudadesOpts] = useState(CIUDADES_FALLBACK)
   const [mensajes, setMensajes] = useState([])
   const [loading,  setLoading]  = useState(false)
   const [etapa,    setEtapa]    = useState('')   // texto del flujo visible mientras "escribe"
@@ -417,6 +421,14 @@ export default function App() {
     obtenerSesion().then(s => setSesion(s ?? null))
     const unsub = onAuthCambio(s => setSesion(s ?? null))
     return unsub
+  }, [])
+
+  // Cargar ciudades disponibles desde el backend (dinamico: no requiere rebuild del frontend)
+  useEffect(() => {
+    fetch(`${BASE_API}/ciudades`)
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data && data.length) setCiudadesOpts(data) })
+      .catch(() => { /* si falla, quedamos con CIUDADES_FALLBACK */ })
   }, [])
 
   // Detectar retorno desde MercadoPago (?pago=ok)
@@ -722,7 +734,7 @@ export default function App() {
           disabled={loading}
           aria-label="Selecciona tu ciudad"
         >
-          {CIUDADES.map(c => (
+          {ciudadesOpts.map(c => (
             <option key={c.value} value={c.value}>{c.label}</option>
           ))}
         </select>

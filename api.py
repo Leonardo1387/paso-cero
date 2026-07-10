@@ -246,14 +246,14 @@ class ConsultaResponse(BaseModel):
 # Helpers internos
 # ---------------------------------------------------------------------------
 
-def _recuperar(query: str, ciudad: str):
+def _recuperar(query: str, ciudad: str, es_b2b: bool = False):
     """Recuperacion base + respaldo constitucional (derechos_ciudadanos) gateado.
     Paridad EXACTA con app.py._recuperar(): el respaldo DERECHOS-CIUDADANOS se
     fusiona con TODOS los reglamentos de transito menos la Constitucion y las
     colecciones internas (router/derechos._EXCLUIDAS). NO se aplica si ya disparo
     aeropuerto/servicios (flujos Uber/corralon ya afinados) para no perturbarlos.
     Aislado: si el modulo o la coleccion no existen, retorna la base sin tocar nada."""
-    chunks, meta = _recuperar_base(query, ciudad)
+    chunks, meta = _recuperar_base(query, ciudad, es_b2b=es_b2b)
     try:
         from router import derechos as _der
         ya_aumentado = bool(meta.get("aeropuerto_gate")) or \
@@ -268,8 +268,23 @@ def _recuperar(query: str, ciudad: str):
     return chunks, meta
 
 
-def _recuperar_base(query: str, ciudad: str):
+def _recuperar_base(query: str, ciudad: str, es_b2b: bool = False):
     """Despacha recuperacion igual que app.py._recuperar_base()."""
+    # --- Gate federal B2B (NOMs + SICT) — DOBLE CANDADO: ciudad federal AND es_b2b ---
+    # A diferencia de aeropuerto, el gate NO evalua vocabulario (federal_b2b.gate() es
+    # SIEMPRE True): si el cliente B2B tiene CARRETERAS-FEDERAL seleccionado, las
+    # NOMs+SICT van IMPLICITAS. El UNICO candado es el entitlement es_b2b. Sin es_b2b,
+    # el usuario nunca ve el overlay (flujo federal normal). Va ANTES de aeropuerto por
+    # ser el producto premium; como aeropuerto solo dispara con 'uber'/'aeropuerto' y
+    # B2B con es_b2b, rara vez colisionan. Aislado: si modulo/coleccion no existen,
+    # sigue flujo normal.
+    try:
+        from router import federal_b2b as _b2b
+        if es_b2b and ciudad and ciudad.strip().upper().startswith("CARRETERAS-FEDERAL") \
+           and _b2b.gate(query) and _b2b.existe():
+            return _b2b.recuperar_aumentado(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=16)
+    except Exception as e:
+        print(f"[api] federal_b2b fallo ({type(e).__name__}: {e}); sigo flujo normal")
     # --- Gate aeropuerto (escudo legal Uber) — paridad con app.py + harness ---
     # Sin esto, una consulta federal "soy conductor de uber..." NUNCA consultaba la
     # coleccion del amparo. Aislado: si modulo/coleccion no existen, sigue flujo normal.
@@ -280,6 +295,28 @@ def _recuperar_base(query: str, ciudad: str):
             return _aero.recuperar_aumentado(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=12)
     except Exception as e:
         print(f"[api] aeropuerto fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- Gate Guadalajara municipal (overlay nicho: parquimetro/valet/araña/etc.) ---
+    # La ciudad GUADALAJARA cae por defecto en la Ley de Jalisco (base grounded); el
+    # overlay municipal SOLO se activa cuando el gate de vocabulario dispara. Aislado:
+    # si modulo/coleccion no existen, sigue flujo normal.
+    try:
+        from router import guadalajara as _gdl
+        if ciudad and ciudad.strip().upper().startswith("GUADALAJARA") \
+           and _gdl.gate(query) and _gdl.existe():
+            return _gdl.recuperar_aumentado(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=12)
+    except Exception as e:
+        print(f"[api] guadalajara fallo ({type(e).__name__}: {e}); sigo flujo normal")
+    # --- Gate Zapopan municipal (overlay nicho: guardianes viales/inmovilizador/etc.) ---
+    # La ciudad ZAPOPAN cae por defecto en la Ley de Jalisco (base grounded); el
+    # overlay municipal SOLO se activa cuando el gate de vocabulario dispara. Aislado:
+    # si modulo/coleccion no existen, sigue flujo normal.
+    try:
+        from router import zapopan as _zap
+        if ciudad and ciudad.strip().upper().startswith("ZAPOPAN") \
+           and _zap.gate(query) and _zap.existe():
+            return _zap.recuperar_aumentado(query, api_key=_ANTHROPIC_KEY, ciudad=ciudad, top_k=12)
+    except Exception as e:
+        print(f"[api] zapopan fallo ({type(e).__name__}: {e}); sigo flujo normal")
     # --- Gate servicios auxiliares (costos corralon/grua/deposito federales) ---
     try:
         from router import servicios_auxiliares as _sa
@@ -328,7 +365,7 @@ def _confianza(meta: dict) -> Optional[str]:
     return "baja"
 
 
-def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResponse:
+def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = False) -> ConsultaResponse:
     """
     Logica central compartida entre /consulta (texto) y /consulta/voz.
     1. Check cache semantico ($0)  -- se SALTA si CACHE_MODO == "off" (modo pruebas)
@@ -378,7 +415,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto") -> ConsultaResp
 
     # 2 — Miss: pipeline completo
     _t_recup0 = time.perf_counter()
-    resultados, meta_loop = _recuperar(query, ciudad)
+    resultados, meta_loop = _recuperar(query, ciudad, es_b2b=es_b2b)
     _lat_recup = time.perf_counter() - _t_recup0
 
     if meta_loop.get("bloqueado"):
@@ -562,6 +599,41 @@ def salud():
     }
 
 
+# ---------------------------------------------------------------------------
+# Ciudades disponibles (endpoint dinamico — el frontend NO tiene lista estatica)
+# ---------------------------------------------------------------------------
+_LABELS: dict[str, str] = {
+    "CDMX":               "🏙️ Ciudad de México (CDMX)",
+    "CARRETERAS-FEDERAL": "🛣️ Carreteras y Puentes Federales",
+    "CONSTITUCION":       "📜 Constitución Política (CPEUM)",
+    "CUERNAVACA":         "🌺 Cuernavaca (Morelos)",
+    "GUADALAJARA":        "🏛️ Guadalajara (Jalisco)",
+    "MONTERREY":          "⛰️ Monterrey (Nuevo León)",
+    "ZAPOPAN":            "🏘️ Zapopan (Jalisco)",
+}
+
+def _label_ciudad(clave: str) -> str:
+    """Devuelve label legible; si la ciudad es nueva y no tiene entry, fabrica uno."""
+    if clave in _LABELS:
+        return _LABELS[clave]
+    # Fallback para ciudades que se agreguen en el futuro sin tocar el codigo
+    return f"📍 {clave.replace('-', ' ').title()}"
+
+
+@app.get("/ciudades", tags=["infra"])
+def ciudades():
+    """Lista de ciudades con corpus en disco.
+
+    Respuesta: [{"value": "CDMX", "label": "🏙️ Ciudad de México (CDMX)"}, ...]
+    El frontend usa este endpoint para poblar el selector dinamicamente;
+    al agregar una ciudad nueva (soltando archivos en 07-index/<CIUDAD>/)
+    aparece en el selector sin ningun cambio de codigo ni rebuild del frontend.
+    """
+    from router.ciudades import ciudades_disponibles
+    claves = ciudades_disponibles()
+    return [{"value": c, "label": _label_ciudad(c)} for c in claves]
+
+
 @app.get("/metricas", tags=["infra"])
 def metricas(dia: Optional[str] = None):
     """AUDITOR DE LATENCIA (HANDOFF #17 §2.3): resumen del documento auditable del
@@ -594,7 +666,7 @@ def consulta(
     _moderar_query(req.query)
 
     # 2 — Intentar cache ANTES de verificar cuota
-    respuesta_obj = _procesar_query(req.query, req.ciudad, via="texto")
+    respuesta_obj = _procesar_query(req.query, req.ciudad, via="texto", es_b2b=usuario.es_b2b)
     telemetria_cobertura.registrar(req.query, respuesta_obj, req.ciudad)
 
     # 3 — Solo si es MISS y NO fue vetado por guardrail: verificar cuota y descontar.
@@ -687,7 +759,7 @@ async def consulta_stream(
         # de "escribiendo" en lugar de los 3 puntos estaticos. NO gastan tokens.
         yield _sse({"type": "stage", "text": "📚 Buscando entre los artículos…"})
         _t_recup0 = time.perf_counter()
-        resultados, meta_loop = _recuperar(req.query, ciudad)
+        resultados, meta_loop = _recuperar(req.query, ciudad, es_b2b=usuario.es_b2b)
         _lat_recup = time.perf_counter() - _t_recup0
 
         if meta_loop.get("bloqueado"):
@@ -882,7 +954,7 @@ async def consulta_voz(
     _moderar_query(query_texto)
 
     # 3 — Intentar cache ANTES de verificar cuota
-    respuesta_obj = _procesar_query(query_texto, ciudad, via="voz")
+    respuesta_obj = _procesar_query(query_texto, ciudad, via="voz", es_b2b=usuario.es_b2b)
     telemetria_cobertura.registrar(query_texto, respuesta_obj, ciudad)
 
     # 4 — Solo si es MISS y NO fue vetado por guardrail: verificar cuota y descontar.
