@@ -63,6 +63,10 @@ class Usuario:
     queries_usadas: int
     queries_limite: int
     plan_expira:    Optional[datetime] = field(default=None)
+    es_b2b:         bool = field(default=False)   # entitlement B2B transportistas
+                                                  # (opcion B: flag manual, activado
+                                                  # a mano al cerrar trato; NO toca
+                                                  # el flujo de pagos MercadoPago)
 
     @property
     def plan_vencido(self) -> bool:
@@ -132,17 +136,30 @@ def obtener_usuario(user_id: str) -> Optional[Usuario]:
             plan           = "pro",
             queries_usadas = 0,
             queries_limite = 9999,
+            es_b2b         = True,   # dev: permitir probar el overlay federal-B2B
         )
 
     try:
         sb = _cliente()
-        resp = (
-            sb.table("usuarios")
-            .select("id, email, plan, queries_usadas, queries_limite, plan_expira")
-            .eq("id", user_id)
-            .single()
-            .execute()
-        )
+        # Intento con es_b2b (columna B2B). Si Supabase no tiene la columna todavia,
+        # el fallback corre el select sin ella (es_b2b queda False por defecto).
+        try:
+            resp = (
+                sb.table("usuarios")
+                .select("id, email, plan, queries_usadas, queries_limite, plan_expira, es_b2b")
+                .eq("id", user_id)
+                .single()
+                .execute()
+            )
+        except Exception:
+            # Columna es_b2b aun no existe en Supabase — fallback sin ella
+            resp = (
+                sb.table("usuarios")
+                .select("id, email, plan, queries_usadas, queries_limite, plan_expira")
+                .eq("id", user_id)
+                .single()
+                .execute()
+            )
         if resp.data:
             d: dict = resp.data  # type: ignore[assignment]
             # Parsear plan_expira si Supabase lo devuelve como string ISO
@@ -160,6 +177,7 @@ def obtener_usuario(user_id: str) -> Optional[Usuario]:
                 queries_usadas = d["queries_usadas"],
                 queries_limite = d["queries_limite"],
                 plan_expira    = plan_expira,
+                es_b2b         = bool(d.get("es_b2b", False)),
             )
         return None
     except Exception as e:
