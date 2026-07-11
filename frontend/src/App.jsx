@@ -545,10 +545,17 @@ export default function App() {
   async function procesar(query, audioBlob) {
     desbloquearAudio()
     setLoading(true)
-    setEtapa('')
+    // Para voz mostramos texto de etapa desde el inicio; texto usa el primer evento stage del SSE.
+    setEtapa(audioBlob ? '🎙️ Analizando tu consulta...' : '')
 
     const userMsg = { tipo: 'user', _id: ++idRef.current, texto: query || '🎙️ Consulta por voz...' }
     setMensajes(prev => [...prev, userMsg])
+
+    // Liberar el hilo principal para que el browser pueda pintar el estado de carga
+    // (loading dots + texto de etapa) ANTES de disparar la llamada pesada al agente.
+    // Sin este setTimeout el DOM no llega a actualizarse en pantalla, especialmente
+    // en iOS Safari/PWA donde la pintura queda bloqueada hasta el primer microtask checkpoint.
+    await new Promise(resolve => setTimeout(resolve, 100))
 
     try {
       if (audioBlob) {
