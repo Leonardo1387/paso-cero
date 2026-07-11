@@ -739,7 +739,7 @@ async def consulta_stream(
         # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): cronometro total del stream.
         _t0 = time.perf_counter()
         # Flujo visible inicial (NO gasta tokens): primer mensaje del "escribiendo".
-        yield _sse({"type": "stage", "text": "🔎 Consultando respuestas previas…"})
+        yield _sse({"type": "stage", "text": "🔍 Analizando tu consulta…"})
         # 1 — Cache hit: streamear directamente el texto guardado.
         #     SALTO: consultas de autoridad de oficial (Acuerdo 30/2026) no cachean.
         try:
@@ -785,7 +785,7 @@ async def consulta_stream(
         # Flujo visible para el usuario (mismo lenguaje humano que el panel interno).
         # Son eventos puramente informativos: el frontend los muestra en la burbuja
         # de "escribiendo" en lugar de los 3 puntos estaticos. NO gastan tokens.
-        yield _sse({"type": "stage", "text": "📚 Buscando entre los artículos…"})
+        yield _sse({"type": "stage", "text": "📚 Buscando en el reglamento…"})
         _t_recup0 = time.perf_counter()
         resultados, meta_loop = _recuperar(req.query, ciudad, es_b2b=usuario.es_b2b)
         _lat_recup = time.perf_counter() - _t_recup0
@@ -807,8 +807,8 @@ async def consulta_stream(
         if _iter and _iter > 1:
             yield _sse({"type": "stage", "text": "🔁 Afinando la búsqueda…"})
         else:
-            yield _sse({"type": "stage", "text": "✅ Encontré los artículos relevantes"})
-        yield _sse({"type": "stage", "text": "✍️ Redactando tu respuesta…"})
+            yield _sse({"type": "stage", "text": "⚖️ Preparando tu respuesta legal…"})
+        yield _sse({"type": "stage", "text": "✍️ Redactando tu defensa…"})
 
         # BYPASS $0: si un fast-path determinista (autoridad_multa) ya redacto la
         # respuesta, se streamea el texto tal cual SIN llamar a Sonnet.
