@@ -1184,6 +1184,7 @@ if st.session_state.query_pendiente and ciudad_activa:
 
             # Paso 1 — Step-Back + HyDE (internos al pipeline, sin llamadas extra aqui)
             status.write("⚖️ Traduciendo a lenguaje legal…")
+            status.update(label="Buscando en el reglamento...", expanded=True)
 
             # Paso 2 — Búsqueda híbrida triple + enriquecimiento + loop agéntico
             status.write("📚 Buscando entre los artículos…")
@@ -1192,6 +1193,7 @@ if st.session_state.query_pendiente and ciudad_activa:
                 es_b2b=st.session_state.get("es_b2b", False),
             )
             iteraciones = meta_loop.get("iteraciones", meta_loop.get("intento", 1))
+            status.update(label="Preparando tu respuesta legal...", expanded=True)
 
             # Paso 3 — Loop agéntico (while, máx 3 iteraciones)
             if meta_loop.get("bloqueado"):
@@ -1203,6 +1205,7 @@ if st.session_state.query_pendiente and ciudad_activa:
 
             # Paso 4 — Generación con Claude Sonnet (o BYPASS $0 si fast-path directo)
             status.write("✍️ Redactando tu respuesta…")
+            status.update(label="Redactando tu defensa...", expanded=True)
             if meta_loop.get("respuesta_directa"):
                 respuesta = meta_loop["respuesta_directa"]
                 uso = {"costo_usd": 0.0, "input_tokens": 0, "output_tokens": 0}
