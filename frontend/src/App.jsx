@@ -426,7 +426,7 @@ export default function App() {
       etapaRotRef.current = setInterval(() => {
         idx = (idx + 1) % TEXTOS_ESPERA.length
         setEtapa(TEXTOS_ESPERA[idx])
-      }, 2500)
+      }, 3000)
     } else {
       if (etapaRotRef.current) clearInterval(etapaRotRef.current)
       setEtapa('')
