@@ -411,6 +411,29 @@ export default function App() {
   const chatEndRef = useRef(null)
   const idRef      = useRef(0)
 
+  // --- Rotacion de textos de espera (independiente del SSE) ---
+  const TEXTOS_ESPERA = [
+    '🔍 Analizando tu consulta...',
+    '📚 Buscando en el reglamento...',
+    '⚖️ Preparando tu respuesta legal...',
+    '✍️ Redactando tu defensa...',
+  ]
+  const etapaRotRef = useRef(null)
+  useEffect(() => {
+    if (loading) {
+      let idx = 0
+      setEtapa(TEXTOS_ESPERA[0])
+      etapaRotRef.current = setInterval(() => {
+        idx = (idx + 1) % TEXTOS_ESPERA.length
+        setEtapa(TEXTOS_ESPERA[idx])
+      }, 2500)
+    } else {
+      if (etapaRotRef.current) clearInterval(etapaRotRef.current)
+      setEtapa('')
+    }
+    return () => { if (etapaRotRef.current) clearInterval(etapaRotRef.current) }
+  }, [loading])
+
   // --- Audio compartido ---
   const audioRef         = useRef(null)
   const audioUnlockedRef = useRef(false)
