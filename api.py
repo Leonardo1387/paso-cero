@@ -741,7 +741,6 @@ async def consulta_stream(
         _t0 = time.perf_counter()
         # Flujo visible inicial (NO gasta tokens): primer mensaje del "escribiendo".
         yield _sse({"type": "stage", "text": "🔍 Analizando tu consulta…"})
-        await asyncio.sleep(0)  # flush: el browser recibe el stage antes del check de cache
         # 1 — Cache hit: streamear directamente el texto guardado.
         #     SALTO: consultas de autoridad de oficial (Acuerdo 30/2026) no cachean.
         try:
@@ -788,9 +787,15 @@ async def consulta_stream(
         # Son eventos puramente informativos: el frontend los muestra en la burbuja
         # de "escribiendo" en lugar de los 3 puntos estaticos. NO gastan tokens.
         yield _sse({"type": "stage", "text": "📚 Buscando en el reglamento…"})
-        await asyncio.sleep(0)  # flush: browser recibe el stage antes del bloqueo de _recuperar
         _t_recup0 = time.perf_counter()
-        resultados, meta_loop = _recuperar(req.query, ciudad, es_b2b=usuario.es_b2b)
+        # run_in_executor: _recuperar es sincrona y bloquea el event loop.
+        # Correrla en un thread libera el loop para que uvicorn pueda enviar
+        # los eventos SSE al browser mientras la busqueda ocurre en paralelo.
+        loop = asyncio.get_event_loop()
+        resultados, meta_loop = await loop.run_in_executor(
+            None,
+            lambda: _recuperar(req.query, ciudad, es_b2b=usuario.es_b2b)
+        )
         _lat_recup = time.perf_counter() - _t_recup0
 
         if meta_loop.get("bloqueado"):
@@ -812,7 +817,6 @@ async def consulta_stream(
         else:
             yield _sse({"type": "stage", "text": "⚖️ Preparando tu respuesta legal…"})
         yield _sse({"type": "stage", "text": "✍️ Redactando tu defensa…"})
-        await asyncio.sleep(0)  # flush: browser recibe el stage antes del bloqueo de Sonnet
 
         # BYPASS $0: si un fast-path determinista (autoridad_multa) ya redacto la
         # respuesta, se streamea el texto tal cual SIN llamar a Sonnet.
