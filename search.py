@@ -4540,10 +4540,24 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # bloqueos Q8 aeropuerto, Q11 tabulador, Q15 federal). El grounding real ya lo dan
     # el cross-check de articulo (arts_en_contexto, con prefijo normalizado) y par_verificado.
     # Cuando el contexto es de otro namespace, PROP3 NO debe disparar sospecha.
+    # HANDOFF #63 (Q8 CVA cinturon) — CERRAR el namespace ajeno para COLECCIONES
+    # MUNICIPALES no-CDMX. _CATEGORIA_ARTICULOS es el mapa conducta->articulo de CDMX
+    # y NO gobierna Cuernavaca/Guadalajara/Monterrey/Zapopan: esos reglamentos usan su
+    # propia numeracion (ej. CVA Art.86 remision, ausente del mapa CDMX). Sin esta guarda,
+    # PROP3 marcaba 'fuera de dominio' una cita CVA correcta (Art.86) -> _sospecha_dominio
+    # forzaba escalar al juez Haiku (CAPA 2), que vetaba de forma INTERMITENTE una respuesta
+    # correcta con costo $0 (falso positivo Q8, mismo patron flaky que Q6). El cross-check
+    # de dominio por-conducta SOLO aplica cuando la ciudad es CDMX (o vacia = layout legacy
+    # CDMX). Para cualquier otra ciudad el mapa es ajeno y PROP3 no debe disparar sospecha.
+    # El grounding real de esas ciudades ya lo dan arts_en_contexto (cosecha [Art.N]) y
+    # par_verificado, que NO dependen del mapa CDMX. Determinista, $0, reversible.
+    _ciudad_norm = (ciudad or "").strip().upper()
+    _ciudad_ajena_a_mapa_cdmx = bool(_ciudad_norm) and _ciudad_norm != "CDMX"
     _namespace_ajeno = bool(
         any(_re_pref.search(str(item.get("chunk", {}).get("articulo", "")).strip())
             for item in chunks)
         or _PAT_JURISDICCION_FEDERAL.search(_texto_dominio)
+        or _ciudad_ajena_a_mapa_cdmx
     )
     _sospecha_dominio = False
     try:
