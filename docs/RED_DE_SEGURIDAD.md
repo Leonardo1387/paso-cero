@@ -38,6 +38,17 @@ antes de correrlo (regla de presupuesto: evals/Sonnet gastan).
 
 (Se actualiza con cada corrida fechada. La mas reciente manda.)
 
+### Cambio 2026-07-13 #64 (fix Q8 CVA cinturon — namespace ajeno municipal) — CERTIFICADO 12/12 PASS
+
+- **BASELINE VIGENTE.** Corrida `tests/harness_produccion.py --si` 2026-07-13:
+  12/12 PASS (Q1..Q12 harness reducido CVA/MTY/CDMX/Federal), costo real $0.3835.
+- **CAMBIO (quirurgico, $0, no toca cerebro/recuperacion):**
+  - `search.py` `_namespace_ajeno`: agrega `_ciudad_ajena_a_mapa_cdmx` (ciudad no vacia y != CDMX).
+  - `_CATEGORIA_ARTICULOS` solo gobierna CDMX; ciudades municipales ya no disparan PROP3/_sospecha_dominio.
+  - Beneficio colateral: CVA/GDL/MTY/ZAP reducen escalado innecesario a Haiku; CDMX intacto.
+- Q8 (CVA cinturon obligatorio) ahora determinista: grounded=True, interceptado=False, respuesta
+  correcta con Art.37 Fracc.I en todas las corridas.
+
 ### Cambio 2026-07-08 #52+#53 (fix guardrail alcohol CDMX + deploy GDL/CVA/MTY) — CERTIFICADO 29/30 PASS
 
 - **BASELINE VIGENTE.** Corrida completa `tests/harness_produccion.py --si` 2026-07-08:
