@@ -147,11 +147,14 @@ def ciudades_disponibles() -> List[str]:
                 continue
             nombre = sub.name.upper()
             if nombre in ("EMBEDDINGS", "INPUT", "HYBRID-SEARCH",
-                          "CARRETERAS-FEDERAL-AEROPUERTO", "DERECHOS-CIUDADANOS"):
+                          "CARRETERAS-FEDERAL-AEROPUERTO", "CARRETERAS-FEDERAL-B2B",
+                          "DERECHOS-CIUDADANOS",
+                          "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL"):
                 continue  # carpetas internas del pipeline, no son ciudades
-                          # (CARRETERAS-FEDERAL-AEROPUERTO y DERECHOS-CIUDADANOS son
-                          #  internas: las usan los augmentadores gateados, no las
-                          #  elige el usuario)
+                          # (CARRETERAS-FEDERAL-AEROPUERTO, CARRETERAS-FEDERAL-B2B,
+                          #  DERECHOS-CIUDADANOS y GUADALAJARA-MUNICIPAL son internas:
+                          #  las usan los augmentadores gateados, no las elige el
+                          #  usuario. B2B ademas exige entitlement es_b2b)
             if nombre in out:
                 continue
             if (sub / "metadata.json").exists():

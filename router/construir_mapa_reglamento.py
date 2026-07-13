@@ -64,7 +64,7 @@ _ROMANOS = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
             "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX", "XXX"]
 _ROMANO_SET = set(_ROMANOS)
 
-_RE_ARTICULO = re.compile(r"^\s*Art[ií]culo\s+(\d+)\s*\.?-?\s*(.*)$", re.MULTILINE)
+_RE_ARTICULO = re.compile(r"^\s*Art[ií]culo\s+(\d+)\s*\.?-?\s*(.*)$", re.MULTILINE | re.IGNORECASE)
 _RE_FRACCION = re.compile(r"^\s*([IVXLCDM]{1,6})(\s+Bis)?\s*\.\-?\s*(.*)$")
 _RE_DEROGA = re.compile(r"\b(se\s+deroga|derogad[oa]|DEROGADO)\b", re.IGNORECASE)
 

@@ -32,10 +32,29 @@ export async function iniciarSesion(email, password) {
 
 export async function registrarse(email, password) {
   const { data, error } = await supabase.auth.signUp({ email, password })
+
+  // Supabase devuelve error.message = "[]" cuando el trigger de base de datos falla
+  // o cuando el proyecto esta pausado. Normalizar a mensaje legible.
+  let mensajeError = null
+  if (error) {
+    const msg = error.message ?? ''
+    if (msg === '[]' || msg === '' || msg.trim() === '[]') {
+      mensajeError = 'Error al crear la cuenta. El servicio puede estar momentáneamente no disponible. Intenta de nuevo.'
+    } else {
+      mensajeError = msg
+    }
+  }
+
+  // Supabase devuelve identities=[] cuando el email ya esta registrado
+  // (con confirmacion de email activada, no lanza error — lo "silencia")
+  if (!mensajeError && data?.user?.identities?.length === 0) {
+    mensajeError = 'Este correo ya tiene una cuenta registrada. Inicia sesión en su lugar.'
+  }
+
   return {
     user:    data?.user    ?? null,
     session: data?.session ?? null,
-    error:   error?.message ?? null,
+    error:   mensajeError,
   }
 }
 
