@@ -677,6 +677,59 @@ def metricas(dia: Optional[str] = None):
     return logger_consultas.resumen(dia)
 
 
+@app.get("/admin/logs", tags=["infra"])
+def admin_logs(
+    limit:    int = 50,
+    offset:   int = 0,
+    ciudad:   Optional[str] = None,
+    veredicto: Optional[str] = None,
+):
+    """
+    Lee las ultimas consultas desde Supabase (persistente entre redeployments).
+    Devuelve query + respuesta + articulos + costo + latencia de cada consulta.
+    Params opcionales: ?ciudad=CDMX  ?veredicto=incorrecta  ?limit=50  ?offset=0
+    Requiere SUPABASE_URL y SUPABASE_SERVICE_KEY configurados en Railway.
+    """
+    import urllib.request as _ur
+    import urllib.parse as _up
+
+    url = os.environ.get("SUPABASE_URL", "")
+    key = os.environ.get("SUPABASE_SERVICE_KEY", "")
+    if not url or not key:
+        raise HTTPException(status_code=503, detail="Supabase no configurado en este entorno.")
+
+    params = {
+        "select": "id,ts,ciudad,reglamento,via,query,respuesta,fuentes_citadas,articulos_recuperados,cache_hit,guardrail,bloqueado,iteraciones,costo_usd,latencia_seg,latencia_recuperacion,latencia_generacion,modelo,veredicto,veredicto_nota",
+        "order":  "ts.desc",
+        "limit":  str(limit),
+        "offset": str(offset),
+    }
+    if ciudad:
+        params["ciudad"] = f"eq.{ciudad}"
+    if veredicto:
+        if veredicto == "null":
+            params["veredicto"] = "is.null"
+        else:
+            params["veredicto"] = f"eq.{veredicto}"
+
+    endpoint = f"{url.rstrip('/')}/rest/v1/consultas_log?{_up.urlencode(params)}"
+    req = _ur.Request(
+        endpoint,
+        headers={
+            "apikey":        key,
+            "Authorization": f"Bearer {key}",
+            "Accept":        "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with _ur.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return {"total_devueltos": len(data), "offset": offset, "registros": data}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Error leyendo Supabase: {e}")
+
+
 @app.post("/consulta", response_model=ConsultaResponse, tags=["rag"])
 def consulta(
     req: ConsultaRequest,

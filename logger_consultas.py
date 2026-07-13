@@ -297,9 +297,73 @@ def registrar(
         ruta = _LOG_DIR / f"consultas_{datetime.now():%Y-%m-%d}.jsonl"
         with ruta.open("a", encoding="utf-8") as f:
             f.write(json.dumps(registro, ensure_ascii=False) + "\n")
+
+        # Persistencia en Supabase (sobrevive redeployments en Railway).
+        # Silencioso: si falla Supabase el log local ya esta escrito y el flujo
+        # principal no se rompe. Usa la misma service_role key que auth.py.
+        _guardar_en_supabase(registro)
+
         return registro
     except Exception:
         return {}  # el logger nunca debe romper el flujo principal
+
+
+def _guardar_en_supabase(registro: dict) -> None:
+    """Inserta el registro en la tabla consultas_log de Supabase.
+    Silencioso ante cualquier error (Supabase no configurado, red, etc.).
+    Usa upsert por id para que reruns de Streamlit no dupliquen filas."""
+    try:
+        url  = os.environ.get("SUPABASE_URL", "")
+        key  = os.environ.get("SUPABASE_SERVICE_KEY", "")
+        if not url or not key:
+            return  # modo desarrollo sin Supabase — no hacer nada
+
+        import urllib.request as _ur
+
+        # Mapear el registro local a los campos de la tabla Supabase.
+        # JSONB: listas/dicts se serializan a JSON string via json.dumps.
+        fila = {
+            "id":                     registro["id"],
+            "ts":                     registro["ts"],
+            "ciudad":                 registro.get("ciudad", ""),
+            "reglamento":             registro.get("reglamento", ""),
+            "via":                    registro.get("via", "texto"),
+            "query":                  registro.get("query", ""),
+            "respuesta":              registro.get("respuesta", ""),
+            "fuentes_citadas":        registro.get("fuentes_citadas", []),
+            "articulos_recuperados":  registro.get("articulos_recuperados", []),
+            "chunks_ids":             registro.get("chunks_ids", []),
+            "cache_hit":              bool(registro.get("cache_hit", False)),
+            "guardrail":              bool(registro.get("guardrail", False)),
+            "bloqueado":              bool(registro.get("bloqueado", False)),
+            "iteraciones":            registro.get("iteraciones"),
+            "costo_usd":              registro.get("costo_usd"),
+            "latencia_seg":           registro.get("latencia_seg"),
+            "latencia_recuperacion":  registro.get("latencia_recuperacion"),
+            "latencia_generacion":    registro.get("latencia_generacion"),
+            "modelo":                 registro.get("modelo", ""),
+            "veredicto":              registro.get("veredicto"),
+            "veredicto_nota":         registro.get("veredicto_nota"),
+            "verificado_ts":          registro.get("verificado_ts"),
+        }
+
+        payload = json.dumps(fila, ensure_ascii=False, default=str).encode("utf-8")
+        endpoint = f"{url.rstrip('/')}/rest/v1/consultas_log"
+        req = _ur.Request(
+            endpoint,
+            data=payload,
+            headers={
+                "apikey":        key,
+                "Authorization": f"Bearer {key}",
+                "Content-Type":  "application/json",
+                "Prefer":        "resolution=merge-duplicates",  # upsert por id
+            },
+            method="POST",
+        )
+        with _ur.urlopen(req, timeout=4) as resp:
+            resp.read()  # consumir para liberar la conexion
+    except Exception:
+        pass  # nunca romper el flujo principal
 
 
 def _percentil(valores, p: float):
