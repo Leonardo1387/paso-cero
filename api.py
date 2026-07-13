@@ -401,7 +401,8 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
         _saltar_cache = _am_c.saltar_cache(ciudad, query)
     except Exception:
         _saltar_cache = False
-    hit = search_mod.cache_buscar(query, ciudad) if (_CACHE_MODO != "off" and not _saltar_cache) else None
+    # CACHE_MODO: "on" = hit+write | "seed" = hit-only (no escribe MISS) | "off" = desactivado
+    hit = search_mod.cache_buscar(query, ciudad) if (_CACHE_MODO in ("on", "seed") and not _saltar_cache) else None
     if hit:
         entrada  = hit["entrada"]
         mp3_path = entrada.get("mp3_path")
@@ -477,7 +478,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
             threading.Thread(
                 target=generar_audio, args=(respuesta, _OPENAI_KEY), daemon=True
             ).start()
-        if _CACHE_MODO != "off" and not meta_loop.get("respuesta_directa"):
+        if _CACHE_MODO == "on" and not meta_loop.get("respuesta_directa"):
             cache_db.guardar(
                 query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
             )
@@ -730,6 +731,52 @@ def admin_logs(
         raise HTTPException(status_code=502, detail=f"Error leyendo Supabase: {e}")
 
 
+@app.delete("/admin/cache", tags=["infra"])
+def admin_cache_borrar(
+    query:  str,
+    ciudad: str,
+):
+    """
+    Borra una entrada del cache semantico (RAM + SQLite) por query exacta + ciudad.
+    Util para eliminar respuestas incorrectas antes de que pasen por revision.
+    Params: ?query=<texto exacto>  ?ciudad=CARRETERAS-FEDERAL-B2B
+    """
+    from cache_db import _normalizar, _entry_id, _norm_ciudad, _conn, _DB_PATH
+    ciudad_norm = _norm_ciudad(ciudad)
+    query_norm  = _normalizar(query)
+    entry_id    = _entry_id(query_norm, ciudad_norm)
+
+    # 1 - Borrar de SQLite
+    try:
+        cur = _conn.execute("DELETE FROM cache_entries WHERE id=?", (entry_id,))
+        _conn.commit()
+        borradas_disco = cur.rowcount
+    except Exception as e:
+        borradas_disco = -1
+
+    # 2 - Borrar de RAM (_CACHE_SEMANTICO)
+    import search as _s
+    import unicodedata, re
+    antes = len(_s._CACHE_SEMANTICO)
+    _s._CACHE_SEMANTICO = [
+        e for e in _s._CACHE_SEMANTICO
+        if not (
+            _norm_ciudad(e.get("ciudad", "")) == ciudad_norm
+            and _normalizar(e.get("query", "")) == query_norm
+        )
+    ]
+    borradas_ram = antes - len(_s._CACHE_SEMANTICO)
+
+    return {
+        "entry_id":      entry_id,
+        "ciudad":        ciudad_norm,
+        "query_norm":    query_norm[:80],
+        "borradas_disco": borradas_disco,
+        "borradas_ram":   borradas_ram,
+        "estado":        "ok" if (borradas_disco >= 0) else "error_disco",
+    }
+
+
 @app.post("/consulta", response_model=ConsultaResponse, tags=["rag"])
 def consulta(
     req: ConsultaRequest,
@@ -812,7 +859,7 @@ async def consulta_stream(
             _saltar_cache = _am_c.saltar_cache(ciudad, req.query)
         except Exception:
             _saltar_cache = False
-        hit = search_mod.cache_buscar(req.query, ciudad) if (_CACHE_MODO != "off" and not _saltar_cache) else None
+        hit = search_mod.cache_buscar(req.query, ciudad) if (_CACHE_MODO in ("on", "seed") and not _saltar_cache) else None
         if hit:
             entrada  = hit["entrada"]
             mp3_path = entrada.get("mp3_path")
@@ -1001,7 +1048,7 @@ async def consulta_stream(
         # Guardar en cache
         uso = {"input_tokens": inp_tokens, "output_tokens": out_tokens, "costo_usd": costo,
                "guardrail_interceptado": False}
-        if _CACHE_MODO != "off":
+        if _CACHE_MODO == "on":
             cache_db.guardar(req.query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
 
         yield _sse({"type": "done", "audio_url": _audio_url(mp3_path), "costo_usd": costo,
