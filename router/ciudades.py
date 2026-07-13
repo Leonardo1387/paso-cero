@@ -130,12 +130,23 @@ def existe(ciudad: str | None) -> bool:
     return Path(str(meta)).exists()
 
 
-def ciudades_disponibles() -> List[str]:
+def ciudades_disponibles(es_b2b: bool = False) -> List[str]:
     """Lista las ciudades con corpus en disco. CDMX siempre primero si existe.
 
     Escanea 07-index/<X>/metadata.json y agrega CDMX (layout legacy) si su corpus
     existe. Salida ordenada y deterministica para poblar el selector del cliente.
+
+    es_b2b=True: incluye colecciones gateadas por entitlement (CARRETERAS-FEDERAL-B2B).
+    es_b2b=False (default): solo colecciones publicas.
     """
+    # Colecciones siempre excluidas del selector (internas del pipeline o no listas)
+    SIEMPRE_EXCLUIDAS = {"EMBEDDINGS", "INPUT", "HYBRID-SEARCH",
+                         "CARRETERAS-FEDERAL-AEROPUERTO",
+                         "DERECHOS-CIUDADANOS",
+                         "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL"}
+    # Colecciones gateadas por entitlement B2B
+    SOLO_B2B = {"CARRETERAS-FEDERAL-B2B"}
+
     out: List[str] = []
     # CDMX (layout legacy o dedicado)
     if existe(CIUDAD_DEFECTO):
@@ -146,15 +157,10 @@ def ciudades_disponibles() -> List[str]:
             if not sub.is_dir():
                 continue
             nombre = sub.name.upper()
-            if nombre in ("EMBEDDINGS", "INPUT", "HYBRID-SEARCH",
-                          "CARRETERAS-FEDERAL-AEROPUERTO", "CARRETERAS-FEDERAL-B2B",
-                          "DERECHOS-CIUDADANOS",
-                          "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL"):
-                continue  # carpetas internas del pipeline, no son ciudades
-                          # (CARRETERAS-FEDERAL-AEROPUERTO, CARRETERAS-FEDERAL-B2B,
-                          #  DERECHOS-CIUDADANOS y GUADALAJARA-MUNICIPAL son internas:
-                          #  las usan los augmentadores gateados, no las elige el
-                          #  usuario. B2B ademas exige entitlement es_b2b)
+            if nombre in SIEMPRE_EXCLUIDAS:
+                continue
+            if nombre in SOLO_B2B and not es_b2b:
+                continue  # coleccion B2B de pago: solo visible con entitlement
             if nombre in out:
                 continue
             if (sub / "metadata.json").exists():

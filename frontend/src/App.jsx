@@ -447,12 +447,22 @@ export default function App() {
   }, [])
 
   // Cargar ciudades disponibles desde el backend (dinamico: no requiere rebuild del frontend)
-  useEffect(() => {
-    fetch(`${BASE_API}/ciudades`)
+  // Se llama sin token al arrancar (ciudades publicas) y de nuevo con token cuando hay sesion
+  // para incluir colecciones gateadas (ej. CARRETERAS-FEDERAL-B2B para usuarios B2B).
+  function cargarCiudades(token) {
+    const headers = token ? { Authorization: `Bearer ${token}` } : {}
+    fetch(`${BASE_API}/ciudades`, { headers })
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data && data.length) setCiudadesOpts(data) })
       .catch(() => { /* si falla, quedamos con CIUDADES_FALLBACK */ })
-  }, [])
+  }
+
+  useEffect(() => { cargarCiudades(null) }, [])
+
+  // Re-fetch ciudades cuando cambia la sesion (con token para revelar colecciones gateadas)
+  useEffect(() => {
+    if (sesion?.access_token) cargarCiudades(sesion.access_token)
+  }, [sesion])
 
   // Detectar retorno desde MercadoPago (?pago=ok)
   useEffect(() => {

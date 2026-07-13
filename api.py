@@ -644,16 +644,27 @@ def _label_ciudad(clave: str) -> str:
 
 
 @app.get("/ciudades", tags=["infra"])
-def ciudades():
+def ciudades(authorization: Optional[str] = Header(default=None)):
     """Lista de ciudades con corpus en disco.
 
     Respuesta: [{"value": "CDMX", "label": "🏙️ Ciudad de México (CDMX)"}, ...]
     El frontend usa este endpoint para poblar el selector dinamicamente;
     al agregar una ciudad nueva (soltando archivos en 07-index/<CIUDAD>/)
     aparece en el selector sin ningun cambio de codigo ni rebuild del frontend.
+
+    Si el token indica es_b2b=True, incluye colecciones gateadas (CARRETERAS-FEDERAL-B2B).
+    Sin token (o usuario sin es_b2b) devuelve solo las colecciones publicas.
     """
     from router.ciudades import ciudades_disponibles
-    claves = ciudades_disponibles()
+    # Resolver entitlement B2B sin lanzar excepcion (anonimo = no-b2b)
+    es_b2b = False
+    if authorization:
+        try:
+            u = _autorizar_identidad(authorization)
+            es_b2b = bool(u.es_b2b)
+        except Exception:
+            pass
+    claves = ciudades_disponibles(es_b2b=es_b2b)
     return [{"value": c, "label": _label_ciudad(c)} for c in claves]
 
 
