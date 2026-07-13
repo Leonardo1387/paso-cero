@@ -457,7 +457,10 @@ export default function App() {
       .catch(() => { /* si falla, quedamos con CIUDADES_FALLBACK */ })
   }
 
-  useEffect(() => { cargarCiudades(null) }, [])
+  // Cargar ciudades al montar: con token si ya hay sesion activa (ej. recarga de pagina),
+  // sin token si no. Esto evita que un usuario B2B con sesion ya cargada desde localStorage
+  // vea solo las ciudades publicas al recargar.
+  useEffect(() => { cargarCiudades(sesion?.access_token || null) }, [])
 
   // Re-fetch ciudades cuando cambia la sesion (con token para revelar colecciones gateadas)
   useEffect(() => {
