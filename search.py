@@ -352,6 +352,30 @@ def recargar_rag_config(nuevo_index_dir: "Path") -> None:
 _MODELO_EMBEDDING_CACHE: Dict[str, Any] = {}
 
 # ---------------------------------------------------------------------------
+# FIX-LATENCIA (handoff #66): Cache del INDICE FAISS en memoria.
+# cargar_indice() releia de disco en CADA llamada: faiss.read_index (1.25 MB),
+# metadata.json (1.78 MB) y _patch_registros_en_memoria sobre ~817 regs. Una sola
+# consulta B2B lo invoca 3+ veces (buscar_con_router + _fetch_b2b + pins federales).
+# Medido en WSL: indice B2B en frio = 5.8s; en Railway (1.5GB RAM) el page-cache
+# del SO se desaloja entre requests -> cada lectura vuelve a pegarle al disco a ~5s.
+# Ese es el grueso de los ~24s "fantasma" (total - recuperacion - generacion).
+# Cachear {ciudad_norm: (index, registros, info)} elimina 3-6 relecturas por consulta.
+# Riesgo calidad: CERO. Devuelve exactamente los mismos objetos, solo que una vez.
+# Los indices son inmutables en runtime (se rebuilds via pipeline.py, no en vivo).
+# Thread-safe: _SEARCH_POOL/_API_POOL pueden llamar concurrentemente.
+# ---------------------------------------------------------------------------
+import threading as _threading_idx
+_INDICE_CACHE: Dict[str, Any] = {}
+_INDICE_CACHE_LOCK = _threading_idx.Lock()
+
+def limpiar_cache_indice() -> int:
+    """Vacia el cache de indices (util tras rebuild del pipeline). Retorna cuantos habia."""
+    with _INDICE_CACHE_LOCK:
+        n = len(_INDICE_CACHE)
+        _INDICE_CACHE.clear()
+    return n
+
+# ---------------------------------------------------------------------------
 # Audit log thread-safe con RotatingFileHandler (PROP 5)
 # Reemplaza el read+trim+write manual que tenia race condition en multi-sesion
 # Streamlit. RotatingFileHandler usa un lock interno — thread-safe por diseno.
@@ -1950,21 +1974,36 @@ def cargar_indice(ciudad: str = ""):
         _idx_dir = Path(str(_ci.paths_ciudad(ciudad)["index_dir"]))
     except Exception:
         _idx_dir = INDEX_DIR  # fallback al layout legacy si el resolver fallara
-    _faiss = _idx_dir / "faiss_index.bin"
-    _meta  = _idx_dir / "metadata.json"
-    _info  = _idx_dir / "index_info.json"
-    for ruta in [_faiss, _meta, _info]:
-        if not ruta.exists():
-            print(f"[ERROR] Archivo no encontrado: {ruta}")
-            print(" Ejecuta primero: python pipeline.py --fase 7 --ciudad TU_CIUDAD")
-            sys.exit(1)
-    with open(_info, "r", encoding="utf-8") as f:
-        info = json.load(f)
-    with open(_meta, "r", encoding="utf-8") as f:
-        registros = json.load(f)
-    index = faiss.read_index(str(_faiss))
-    registros = _patch_registros_en_memoria(registros)
-    return index, registros, info
+
+    # FIX-LATENCIA (handoff #66): servir desde cache en memoria si ya se cargo.
+    # Key = ruta absoluta del index_dir (unica por ciudad; distintas grafias de la
+    # misma ciudad resuelven al mismo dir -> comparten entrada). Doble-check con lock
+    # para evitar cargar dos veces bajo concurrencia (_SEARCH_POOL/_API_POOL).
+    _cache_key = str(_idx_dir.resolve()) if hasattr(_idx_dir, "resolve") else str(_idx_dir)
+    _hit = _INDICE_CACHE.get(_cache_key)
+    if _hit is not None:
+        return _hit
+    with _INDICE_CACHE_LOCK:
+        _hit = _INDICE_CACHE.get(_cache_key)
+        if _hit is not None:
+            return _hit
+        _faiss = _idx_dir / "faiss_index.bin"
+        _meta  = _idx_dir / "metadata.json"
+        _info  = _idx_dir / "index_info.json"
+        for ruta in [_faiss, _meta, _info]:
+            if not ruta.exists():
+                print(f"[ERROR] Archivo no encontrado: {ruta}")
+                print(" Ejecuta primero: python pipeline.py --fase 7 --ciudad TU_CIUDAD")
+                sys.exit(1)
+        with open(_info, "r", encoding="utf-8") as f:
+            info = json.load(f)
+        with open(_meta, "r", encoding="utf-8") as f:
+            registros = json.load(f)
+        index = faiss.read_index(str(_faiss))
+        registros = _patch_registros_en_memoria(registros)
+        _resultado = (index, registros, info)
+        _INDICE_CACHE[_cache_key] = _resultado
+        return _resultado
 
 def _tokenizar(texto: str) -> List[str]:
     return re.findall(r"\w+", texto.lower())

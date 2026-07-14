@@ -230,6 +230,35 @@ def _fetch_b2b(query: str, top_k: int = 16) -> List[dict]:
     return salida
 
 
+def _fetch_local(query: str, ciudad: str, top_k: int = 4) -> List[dict]:
+    """Recuperacion 100% LOCAL (FAISS+BM25+RRF) de la coleccion federal general,
+    sin llamada Haiku al router. Sustituye a RR.buscar_con_router() en la ruta B2B:
+    solo se necesitan ~4 chunks de apoyo federal (jurisprudencia/reglamento general),
+    el contenido premium viene de _fetch_b2b(). Ahorro ~3-4s de red por consulta.
+    Devuelve top_k chunks en el formato {chunk, rerank_score, score}.
+    """
+    import search as S
+
+    idx, regs, info = S.cargar_indice(ciudad)
+    if not regs:
+        return []
+    validos = list(range(len(regs)))
+    modelo = S._get_modelo(info.get("modelo_embedding", S.EMBEDDING_MODEL))
+    cand = min(len(regs), max(top_k * 5, 25))
+    fa = S._faiss_search(query, idx, regs, validos, cand, modelo)
+    bm = S._bm25_search(query, regs, validos, cand)
+    fus = S._rrf_fusion_multi([fa], [bm])
+
+    salida: List[dict] = []
+    pos = 0
+    for i, _sc in fus[:top_k]:
+        r = dict(regs[i])
+        salida.append({"chunk": r, "rerank_score": round(9.0 - 0.05 * pos, 2),
+                       "score": 9.0 - 0.05 * pos, "_fed_local": True})
+        pos += 1
+    return salida
+
+
 def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS-FEDERAL",
                         top_k: int = 16) -> Tuple[List[dict], dict]:
     """Federal normal + bloque B2B (NOMs+SICT) fusionado. Salida compatible con
@@ -240,12 +269,12 @@ def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS
     meta["ciudad"] se fija a la coleccion B2B (ver docstring del modulo): neutraliza
     el grounding Rule 5 sin tocar core .py.
     """
-    try:
-        from . import retriever_router as RR
-    except ImportError:
-        import retriever_router as RR  # type: ignore
-
-    fed_chunks, meta = RR.buscar_con_router(query, api_key=api_key, ciudad=ciudad)
+    # FIX #2 (handoff #66): la ruta B2B ya NO llama al router Haiku. El bloque
+    # federal de apoyo (_fed) se recupera 100% LOCAL (FAISS+BM25+RRF), sin gasto
+    # de red. meta arranca vacio; abajo se rellenan las claves que el flujo espera
+    # (ciudad/estrategia neutralizan grounding Rule 5).
+    fed_chunks = _fetch_local(query, ciudad, top_k=4)
+    meta: dict = {}
 
     b2b = _fetch_b2b(query, top_k=top_k)
     # El bloque federal normal se conserva como soporte (jurisprudencia/reglamento

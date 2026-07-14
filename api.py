@@ -201,6 +201,43 @@ def _startup():
     except Exception as _e:
         print(f"[api] startup: no se pudo precargar modelo: {_e}", flush=True)
 
+    # FIX-LATENCIA (handoff #66): precalentar indice FAISS + BM25 de las colecciones
+    # activas para que la PRIMERA consulta real no pague el cold-start (indice B2B
+    # ~9s de lectura de disco + construccion de BM25Okapi sobre 817 docs). Sin esto,
+    # el primer usuario tras cada redeploy/reciclaje de contenedor sufre ~15-20s extra.
+    # Es el patron que ya se usa para el modelo de embeddings, extendido al indice.
+    # Controlable por env (PRECALENTAR_INDICES=off para saltarlo en tests). Tolerante
+    # a fallos: si una coleccion no existe, se ignora y sigue con las demas. $0 (solo
+    # lecturas de disco locales, cero llamadas a API).
+    if os.environ.get("PRECALENTAR_INDICES", "on").strip().lower() != "off":
+        _cols_precalentar = [
+            c.strip() for c in os.environ.get(
+                "PRECALENTAR_COLECCIONES",
+                "CARRETERAS-FEDERAL-B2B,CARRETERAS-FEDERAL,CDMX",
+            ).split(",") if c.strip()
+        ]
+        try:
+            import search as _s2
+            import time as _t
+            for _col in _cols_precalentar:
+                try:
+                    _t0 = _t.perf_counter()
+                    _idx, _regs, _info = _s2.cargar_indice(_col)
+                    # Construir BM25 (se cachea por tuple(indices_validos)); una query
+                    # dummy fuerza la construccion sin costo de API.
+                    _validos = list(range(len(_regs)))
+                    _s2._bm25_search("precalentamiento", _regs, _validos, 1)
+                    print(f"[api] startup: precalentado {_col} "
+                          f"({len(_regs)} regs) en {_t.perf_counter()-_t0:.2f}s", flush=True)
+                except SystemExit:
+                    # cargar_indice hace sys.exit si faltan archivos; no queremos matar
+                    # el server por una coleccion opcional inexistente.
+                    print(f"[api] startup: {_col} sin corpus en disco, se omite", flush=True)
+                except Exception as _ec:
+                    print(f"[api] startup: precalentar {_col} fallo ({type(_ec).__name__}: {_ec})", flush=True)
+        except Exception as _e2:
+            print(f"[api] startup: precalentamiento global fallo: {_e2}", flush=True)
+
 
 @app.get("/healthz", include_in_schema=False)
 def _healthz():
