@@ -38,6 +38,7 @@ except ImportError:
 import streamlit as st
 from componentes_ui import disclaimer_legal
 from observabilidad import registrar_query
+import logger_consultas
 
 # ---------------------------------------------------------------------------
 # Configuracion de pagina
@@ -1095,12 +1096,14 @@ if audio_input is not None:
             transcripcion = transcribir_audio(audio_bytes)
         if transcripcion and not transcripcion.startswith("[Error"):
             st.session_state.query_pendiente = transcripcion
+            st.session_state._via_consulta = "voz"
         else:
             st.error(transcripcion)
 
 # Prioridad 2: texto (chat_input retorna None cuando esta vacio)
 if consulta_texto and not st.session_state.query_pendiente:
     st.session_state.query_pendiente = consulta_texto.strip()
+    st.session_state._via_consulta = "texto"
 
 # ---------------------------------------------------------------------------
 # Procesamiento: solo se ejecuta si hay query_pendiente Y ciudad seleccionada
@@ -1311,6 +1314,20 @@ if st.session_state.query_pendiente and ciudad_activa:
 
     # Logging por-query ($0 API — serializa dicts que ya existen)
     registrar_query(query, respuesta, uso, meta_loop, ciudad=ciudad_activa)
+
+    # Log auditable completo (query + respuesta + chunks + articulos)
+    _via_log = st.session_state.pop("_via_consulta", "texto")
+    logger_consultas.registrar(
+        query=query,
+        ciudad=ciudad_activa,
+        via=_via_log,
+        respuesta_obj={"respuesta": respuesta, **uso},
+        chunks=resultados,
+        meta_loop=meta_loop,
+        uso=uso,
+        cache_hit=bool(meta_loop.get("cache_hit")),
+        bloqueado=bool(meta_loop.get("bloqueado")),
+    )
 
     st.rerun()
 

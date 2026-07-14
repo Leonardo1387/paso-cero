@@ -1039,6 +1039,12 @@ RR_SYSTEM_PROMPT = (
     "debes decidir si contiene información DIRECTAMENTE útil para responder la pregunta del "
     "usuario. Sé estricto: un fragmento sobre multas genéricas cuando se pregunta por el "
     "corralón debe recibir puntuación baja.\n\n"
+    "DESEMPATE DE FRAGMENTOS CASI IDÉNTICOS (crítico): cuando dos o más fragmentos traten el "
+    "mismo tema pero difieran en la CONDICIÓN o ACCIÓN específica (p. ej. 'reapretar por falta "
+    "de tensión' vs 'adicionar por cantidad insuficiente'), puntúa MÁS ALTO el que coincida "
+    "EXACTAMENTE con el escenario y el verbo de la pregunta, y MÁS BAJO el vecino que describe "
+    "una condición distinta. No los empates: la diferencia de matiz decide cuál es la fuente "
+    "correcta que se citará al usuario.\n\n"
     "FORMATO DE RESPUESTA — OBLIGATORIO Y SIN EXCEPCIONES:\n"
     "Responde ÚNICAMENTE con una lista separada por comas en el formato EXACTO:\n"
     " 1:<puntaje>, 2:<puntaje>, 3:<puntaje>, ...\n"
@@ -1618,6 +1624,28 @@ def cache_buscar(query: str, ciudad: str = "") -> Optional[Dict]:
 def cache_guardar(query: str, chunks: list, meta: dict, respuesta: str, uso: dict, mp3_path: Optional[str] = None, ciudad: str = "") -> None:
     """ Guarda una entrada en el cache semantico. Si el cache supera CACHE_MAX_ENTRADAS, elimina la mas antigua (FIFO). mp3_path: ruta al archivo MP3 generado por TTS (None si aun no se genero). ciudad: clave de aislamiento multi-ciudad (Paso 6); omitida -> CDMX. """
     if not CACHE_HABILITADO:
+        return
+    # FIX-CACHE (handoff #65, BUG-1): NO cachear respuestas que se auto-declaran
+    # incompletas. BUG-1 sirvio 5 veces una respuesta que decia "el reglamento
+    # indexado no contiene ese dato" cuando el corpus SI lo tenia (fallo transitorio
+    # de retrieval en la corrida que quedo cacheada). Persistir una renuncia congela
+    # el fallo: cada hit futuro repite el error sin re-buscar. Si la respuesta contiene
+    # una firma de "no encontrado", se descarta del cache -> la proxima vez re-ejecuta
+    # el pipeline completo (que ademas ya trae el FIX-LATENCIA de cobertura). $0, seguro:
+    # el harness corre con cache en BYPASS, asi que esto no puede tocar ningun GOLD.
+    _resp_norm = (respuesta or "").lower()
+    _FIRMAS_RENUNCIA = (
+        "no contiene ese dato",
+        "no contiene ese",
+        "reglamento indexado no contiene",
+        "no hay dato especifico",
+        "no hay dato específico",
+        "no se encontraron fragmentos",
+        "no cuento con informacion",
+        "no cuento con información",
+    )
+    if any(f in _resp_norm for f in _FIRMAS_RENUNCIA):
+        print("[CACHE] Descartada: respuesta con firma de renuncia (no se cachea para no congelar fallo de retrieval).")
         return
     try:
         vec = _vector_query(query)
@@ -3099,10 +3127,21 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
                 # 2-3 llamadas paralelas extra a _traducir_query_a_juridico.
                 # Antes: None -> cada sub-query llamaba la API independientemente
                 # -> 3 TimeoutError simultaneos en WSL cuando hay congestion.
+                # FIX-LATENCIA (handoff #65): pasar _sq como _query_override
+                # (8vo arg posicional) en vez de None. Antes: override=None hacia que
+                # buscar() derivara step_back+HyDE de query_juridica_loop (2 Haiku por
+                # sub-query = 6 en total) e IGNORARA el texto especializado de _sq
+                # (las busquedas FAISS/BM25 usan q_esp/q_abs/doc_hyde, no `query`).
+                # Resultado viejo: 6 Haiku desperdiciadas + 3 busquedas redundantes que
+                # el dedup descartaba. Con override=_sq, buscar() entra en modo "dirigida"
+                # (q_esp=q_abs=doc_hyde=_sq, metodo="dirigida", 0 Haiku) y por fin busca
+                # los terminos especializados de la sub-query. Doble beneficio: -6 Haiku
+                # de latencia + cobertura real del tema minoritario (BUG-1 NOM-012).
+                # Reversible: volver `_sq` a `None`.
                 _futs_sub.append(_SEARCH_POOL.submit(
                     buscar,
                     _sq, top_k_efectivo, filtro_ciudad, False, False, api_key,
-                    "publico", None, _indice_precargado, query_juridica_loop, True,
+                    "publico", _sq, _indice_precargado, query_juridica_loop, True,
                 ))
 
         # Recoger resultados
