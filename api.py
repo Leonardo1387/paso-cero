@@ -439,7 +439,9 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
     except Exception:
         _saltar_cache = False
     # CACHE_MODO: "on" = hit+write | "seed" = hit-only (no escribe MISS) | "off" = desactivado
+    _t_cache0 = time.perf_counter()
     hit = search_mod.cache_buscar(query, ciudad) if (_CACHE_MODO in ("on", "seed") and not _saltar_cache) else None
+    _lat_cache = time.perf_counter() - _t_cache0
     if hit:
         entrada  = hit["entrada"]
         mp3_path = entrada.get("mp3_path")
@@ -507,18 +509,25 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
 
     # 3 — Guardar en cache solo si paso el blindaje Y el cache esta ACTIVO.
     #     El TTS se genera SIEMPRE (para que la app hable), incluso en modo pruebas.
+    _t_post0 = time.perf_counter()
     mp3_path = None
+    _lat_tts_spawn = 0.0
+    _lat_cache_guardar = 0.0
     if not guardrail and not meta_loop.get("bloqueado"):
         if _OPENAI_KEY:
             # Predecir la ruta (idempotente por hash) y devolverla YA; generar en 2do plano.
+            _t_tts0 = time.perf_counter()
             mp3_path = tts_client.ruta_mp3_esperada(respuesta)
             threading.Thread(
                 target=generar_audio, args=(respuesta, _OPENAI_KEY), daemon=True
             ).start()
+            _lat_tts_spawn = time.perf_counter() - _t_tts0
         if _CACHE_MODO == "on" and not meta_loop.get("respuesta_directa"):
+            _t_cg0 = time.perf_counter()
             cache_db.guardar(
                 query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
             )
+            _lat_cache_guardar = time.perf_counter() - _t_cg0
 
     resp_miss = ConsultaResponse(
         respuesta  = respuesta,
@@ -529,12 +538,28 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
         costo_usd  = uso.get("costo_usd"),
         iteraciones= meta_loop.get("iteraciones", meta_loop.get("intento", 1)),
     )
+    _t_log0 = time.perf_counter()
     logger_consultas.registrar(
         query, ciudad, via, respuesta_obj=resp_miss, chunks=resultados,
         meta_loop=meta_loop, uso=uso, cache_hit=False,
         latencia_seg=time.perf_counter() - _t0,
         latencia_recuperacion=_lat_recup,
         latencia_generacion=_lat_gen,
+    )
+    _lat_log = time.perf_counter() - _t_log0
+    # INSTRUMENTACION $0 (diagnostico fantasma): desglose de sub-fases DENTRO de
+    # _procesar_query. Puros perf_counter + print, cero cambio de logica. El
+    # FANTASMA es lo que queda del total tras restar cada bucket medido.
+    _total = time.perf_counter() - _t0
+    _post = time.perf_counter() - _t_post0
+    _fantasma = _total - _lat_cache - _lat_recup - _lat_gen - _post
+    print(
+        f"[LATENCIA_BREAKDOWN] via={via} ciudad={ciudad} | total={_total:.2f}s | "
+        f"cache_buscar={_lat_cache:.2f}s | recuperacion={_lat_recup:.2f}s | "
+        f"generacion={_lat_gen:.2f}s | post={_post:.2f}s "
+        f"(tts_spawn={_lat_tts_spawn:.2f}s cache_guardar={_lat_cache_guardar:.2f}s log={_lat_log:.2f}s) "
+        f"| FANTASMA={_fantasma:.2f}s",
+        flush=True,
     )
     return resp_miss
 

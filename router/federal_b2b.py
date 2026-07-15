@@ -49,6 +49,7 @@ ALCANCE DEL BLOQUE FEDERAL (decision de Leon, HANDOFF fix paridad-reglamento-b2b
 """
 from __future__ import annotations
 
+import time as _t
 from typing import List, Dict, Tuple
 
 try:                                  # importado como paquete: router.federal_b2b
@@ -304,10 +305,14 @@ def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS
     # No se paga el router Haiku (los ~3-4s de red que se quitaron en #66). meta
     # arranca vacio; abajo se rellenan las claves que el flujo espera
     # (ciudad/estrategia neutralizan grounding Rule 5).
+    _t_fl0 = _t.perf_counter()
     fed_chunks = _fetch_local(query, ciudad, top_k=8, api_key=api_key)
+    _lat_fl = _t.perf_counter() - _t_fl0
     meta: dict = {}
 
+    _t_fb0 = _t.perf_counter()
     b2b = _fetch_b2b(query, top_k=top_k)
+    _lat_fb = _t.perf_counter() - _t_fb0
     # El bloque federal normal se conserva como soporte (jurisprudencia/reglamento
     # federal general). El B2B (NOMs+SICT) va PRIMERO por ser el producto premium.
     _fed = (fed_chunks or [])[:8]
@@ -316,6 +321,7 @@ def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS
     # retrieval federal para la query coloquial de "faro fundido". Se inyectan por
     # articulo exacto desde la base CARRETERAS-FEDERAL si el vocabulario disparo.
     fed_pins: List[dict] = []
+    _t_pin0 = _t.perf_counter()
     try:
         import search as S
         _idx, _fregs, _finfo = S.cargar_indice(ciudad)
@@ -324,6 +330,7 @@ def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS
                              "_b2b": True, "_pin": True})
     except Exception:
         fed_pins = []
+    _lat_pin = _t.perf_counter() - _t_pin0
 
     vistos = set()
     merged: List[dict] = []
@@ -343,4 +350,10 @@ def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS
         "ciudad": COLECCION,                               # <- neutraliza grounding Rule 5
         "estrategia": (str(meta.get("estrategia", "")) + "+federal_b2b").lstrip("+"),
     })
+    print(
+        f"[B2B_BREAKDOWN] fetch_local(reranker Haiku)={_lat_fl:.2f}s | "
+        f"fetch_b2b(local FAISS+BM25)={_lat_fb:.2f}s | fed_pins(cargar_indice)={_lat_pin:.2f}s "
+        f"| n_b2b={len(b2b)} n_pins={len(fed_pins)}",
+        flush=True,
+    )
     return merged, meta
