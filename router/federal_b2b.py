@@ -32,8 +32,20 @@ CIUDAD EN META (igual que aeropuerto, NO revertir a "CARRETERAS-FEDERAL"):
   meta["ciudad"] se fija a la PROPIA coleccion B2B. Esa coleccion no tiene
   mapa_reglamento.json ni reglas_caso.json, asi que verificador_grounding y
   verificador_caso cargan estructura vacia-segura -> el detector Rule 5 del grounding
-  NO puede vetar el contenido del overlay (sus citas son "NOM012-.." / "SICT-..", no
+  NO puede vetar el contenido del overlay (sus citas son "NOM012-..." / "SICT-..", no
   "Art. N" federal). articulos_ruido() degrada a [] -> ningun chunk B2B se descarta.
+
+ALCANCE DEL BLOQUE FEDERAL (decision de Leon, HANDOFF fix paridad-reglamento-b2b):
+  El bloque federal de apoyo (_fetch_local) recupera del Reglamento de Transito en
+  Carreteras y Puentes de Jurisdiccion Federal via FAISS+BM25+RRF + RERANKER Haiku.
+  El reranker rescata el articulo-clave (medido: Art.95 Frac.III cubreasientos 34->2),
+  PERO deliberadamente NO se agrega inyeccion-de-vecinos ni expansion-de-relacionados
+  (lo que si hace B2C) para NO sumar latencia. Consecuencia esperada y ACEPTADA: el
+  bloque federal trae el articulo correcto pero puede no arrastrar todos los articulos
+  hermanos de sancion/procedimiento. SI el conductor necesita el detalle fino de una
+  multa del Reglamento federal de caminos y puentes, debe CAMBIAR EL TABULADOR a la
+  jurisdiccion CARRETERAS-FEDERAL (ruta B2C completa), que corre el pipeline con
+  vecinos+relacionados. El producto B2B prioriza latencia baja sobre amplitud federal.
 """
 from __future__ import annotations
 
@@ -230,29 +242,46 @@ def _fetch_b2b(query: str, top_k: int = 16) -> List[dict]:
     return salida
 
 
-def _fetch_local(query: str, ciudad: str, top_k: int = 4) -> List[dict]:
-    """Recuperacion 100% LOCAL (FAISS+BM25+RRF) de la coleccion federal general,
-    sin llamada Haiku al router. Sustituye a RR.buscar_con_router() en la ruta B2B:
-    solo se necesitan ~4 chunks de apoyo federal (jurisprudencia/reglamento general),
-    el contenido premium viene de _fetch_b2b(). Ahorro ~3-4s de red por consulta.
+def _fetch_local(query: str, ciudad: str, top_k: int = 8, api_key: str = "") -> List[dict]:
+    """Recuperacion LOCAL (FAISS+BM25+RRF) de la coleccion federal general +
+    RERANKER Haiku. Sustituye a RR.buscar_con_router() en la ruta B2B: no llama al
+    router Haiku (ahorro ~3-4s de red), pero SI aplica el reranker sobre el pool
+    crudo. Sin reranker, chunks-clave del Reglamento de Transito federal quedaban
+    "perdidos en el medio" (p.ej. Art.95 Frac.III cubreasientos ranqueaba ~34/50 en
+    RRF crudo) y nunca entraban al top_k -> B2B contestaba peor que B2C en consultas
+    finas de reglamento. El reranker los sube al top (medido: 34 -> 2). HANDOFF: fix
+    paridad-reglamento-b2b. Es la MISMA primitiva que usa B2C (search.reranker_haiku).
     Devuelve top_k chunks en el formato {chunk, rerank_score, score}.
     """
     import search as S
+
+    if not api_key:
+        import os as _os
+        api_key = _os.environ.get("ANTHROPIC_API_KEY", "")
 
     idx, regs, info = S.cargar_indice(ciudad)
     if not regs:
         return []
     validos = list(range(len(regs)))
     modelo = S._get_modelo(info.get("modelo_embedding", S.EMBEDDING_MODEL))
+    # Pool amplio (25) para dar material al reranker; el reranker recorta a top_k.
     cand = min(len(regs), max(top_k * 5, 25))
     fa = S._faiss_search(query, idx, regs, validos, cand, modelo)
     bm = S._bm25_search(query, regs, validos, cand)
     fus = S._rrf_fusion_multi([fa], [bm])
 
+    # RERANKER Haiku sobre el pool crudo (paridad con B2C). Si no hay api_key o el
+    # reranker falla, degrada limpio al orden RRF (reranker_haiku devuelve el
+    # top_k crudo cuando no puede reordenar).
+    candidatos = [{"rank": r + 1, "score": sc, "chunk": regs[i]}
+                  for r, (i, sc) in enumerate(fus)]
+    rer = S.reranker_haiku(query, candidatos, top_k=top_k, api_key=api_key,
+                           _max_retries=2)
+
     salida: List[dict] = []
     pos = 0
-    for i, _sc in fus[:top_k]:
-        r = dict(regs[i])
+    for item in rer:
+        r = dict(item.get("chunk", {}))
         salida.append({"chunk": r, "rerank_score": round(9.0 - 0.05 * pos, 2),
                        "score": 9.0 - 0.05 * pos, "_fed_local": True})
         pos += 1
@@ -270,16 +299,18 @@ def recuperar_aumentado(query: str, api_key: str = "", ciudad: str = "CARRETERAS
     el grounding Rule 5 sin tocar core .py.
     """
     # FIX #2 (handoff #66): la ruta B2B ya NO llama al router Haiku. El bloque
-    # federal de apoyo (_fed) se recupera 100% LOCAL (FAISS+BM25+RRF), sin gasto
-    # de red. meta arranca vacio; abajo se rellenan las claves que el flujo espera
+    # federal de apoyo (_fed) se recupera LOCAL (FAISS+BM25+RRF) + reranker Haiku
+    # (1 llamada, ~1-2s) para paridad con B2C en consultas finas de reglamento.
+    # No se paga el router Haiku (los ~3-4s de red que se quitaron en #66). meta
+    # arranca vacio; abajo se rellenan las claves que el flujo espera
     # (ciudad/estrategia neutralizan grounding Rule 5).
-    fed_chunks = _fetch_local(query, ciudad, top_k=4)
+    fed_chunks = _fetch_local(query, ciudad, top_k=8, api_key=api_key)
     meta: dict = {}
 
     b2b = _fetch_b2b(query, top_k=top_k)
     # El bloque federal normal se conserva como soporte (jurisprudencia/reglamento
     # federal general). El B2B (NOMs+SICT) va PRIMERO por ser el producto premium.
-    _fed = (fed_chunks or [])[:4]
+    _fed = (fed_chunks or [])[:8]
 
     # PINES FEDERALES (Q07): Art.53/54 (montos de multa por luces) no llegan al
     # retrieval federal para la query coloquial de "faro fundido". Se inyectan por
