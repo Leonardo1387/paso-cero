@@ -36,6 +36,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -117,6 +118,13 @@ def _crear_tabla(conn: sqlite3.Connection) -> None:
 _conn = _conectar()
 _crear_tabla(_conn)
 
+# FIX-LATENCIA #2: guardar() ahora se llama desde threads daemon (async). El
+# objeto sqlite3.Connection se abre con check_same_thread=False, pero escrituras
+# concurrentes sobre la MISMA conexion pueden colisionar ("recursive use of
+# cursors" / "database is locked"). Serializamos toda escritura con este lock;
+# los writes son <10ms, asi que no crea cuello de botella.
+_WRITE_LOCK = threading.Lock()
+
 
 # ---------------------------------------------------------------------------
 # Escritura
@@ -145,24 +153,25 @@ def guardar(
     query_norm = _normalizar(query)
     entry_id   = _entry_id(query_norm, ciudad)
     try:
-        _conn.execute("""
-            INSERT OR REPLACE INTO cache_entries
-              (id, ciudad, reg_version, query_norm, query_orig, respuesta,
-               mp3_path, meta_json, uso_json, hits, ts, version)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)
-        """, (
-            entry_id,
-            ciudad,
-            REG_VERSION,
-            query_norm,
-            query,
-            respuesta,
-            mp3_path,
-            json.dumps(meta,  ensure_ascii=False),
-            json.dumps(uso,   ensure_ascii=False),
-            int(time.time()),
-        ))
-        _conn.commit()
+        with _WRITE_LOCK:
+            _conn.execute("""
+                INSERT OR REPLACE INTO cache_entries
+                  (id, ciudad, reg_version, query_norm, query_orig, respuesta,
+                   mp3_path, meta_json, uso_json, hits, ts, version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)
+            """, (
+                entry_id,
+                ciudad,
+                REG_VERSION,
+                query_norm,
+                query,
+                respuesta,
+                mp3_path,
+                json.dumps(meta,  ensure_ascii=False),
+                json.dumps(uso,   ensure_ascii=False),
+                int(time.time()),
+            ))
+            _conn.commit()
         print(f"[CACHE_DB] Guardado: {entry_id} | ciudad={ciudad}")
     except Exception as e:
         print(f"[CACHE_DB] Error guardando: {e}")

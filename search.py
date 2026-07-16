@@ -1008,8 +1008,54 @@ def _get_modelo(modelo_nombre: str):
     """Retorna el SentenceTransformer cacheado. Solo se carga una vez."""
     if modelo_nombre not in _MODELO_EMBEDDING_CACHE:
         from sentence_transformers import SentenceTransformer
-        _MODELO_EMBEDDING_CACHE[modelo_nombre] = SentenceTransformer(modelo_nombre)
+        _m = SentenceTransformer(modelo_nombre)
+        _MODELO_EMBEDDING_CACHE[modelo_nombre] = _m
+        # Registrar nombre por id(objeto) para poder llavear el cache de encode
+        # por (modelo, texto) aun cuando el caller solo tiene el objeto modelo.
+        _MODELO_NOMBRE_POR_ID[id(_m)] = modelo_nombre
     return _MODELO_EMBEDDING_CACHE[modelo_nombre]
+
+
+# ---------------------------------------------------------------------------
+# FIX-LATENCIA (memoizacion de encode) — HANDOFF latencia jul-2026
+# ---------------------------------------------------------------------------
+# El embedding de un texto es DETERMINISTA para un modelo dado: la misma entrada
+# siempre produce el mismo vector. Sin embargo el pipeline re-vectorizaba el mismo
+# texto varias veces por consulta:
+#   - cache_buscar()  encode(query original)
+#   - cache_guardar() encode(query original)   <- identico al anterior
+#   - el bucle agentico puede repetir encode(q_esp/q_abs/hyde) entre iteraciones
+# Bajo presion de RAM en Railway (page-cache eviction del modelo) cada encode
+# costaba 5-14s, disparando la latencia de 35s a 82s de forma impredecible.
+# Memorizar encode por (modelo, texto) elimina esos re-encodes redundantes sin
+# cambiar NINGUN resultado (misma entrada -> mismo vector). Cache acotado con
+# desalojo FIFO para no crecer sin limite. $0, no toca calidad.
+_MODELO_NOMBRE_POR_ID: Dict[int, str] = {}
+_QUERY_VEC_CACHE: Dict[tuple, Any] = {}
+_QUERY_VEC_CACHE_LOCK = _threading_idx.Lock()
+_QUERY_VEC_CACHE_MAX = 512
+
+
+def _encode_cached(modelo, texto: str, modelo_nombre: str = ""):
+    """Encode memoizado por (modelo, texto). Determinista -> seguro cachear.
+    Devuelve un np.float32 C-contiguo (apto para FAISS y np.dot). El vector se
+    reutiliza entre llamadas; ningun caller lo muta in-place (solo lo leen)."""
+    if texto is None:
+        texto = ""
+    tag = modelo_nombre or _MODELO_NOMBRE_POR_ID.get(id(modelo), "default")
+    key = (tag, texto)
+    with _QUERY_VEC_CACHE_LOCK:
+        hit = _QUERY_VEC_CACHE.get(key)
+        if hit is not None:
+            return hit
+    vec = modelo.encode(
+        texto, convert_to_numpy=True, normalize_embeddings=True,
+    ).astype("float32")
+    with _QUERY_VEC_CACHE_LOCK:
+        _QUERY_VEC_CACHE[key] = vec
+        while len(_QUERY_VEC_CACHE) > _QUERY_VEC_CACHE_MAX:
+            _QUERY_VEC_CACHE.pop(next(iter(_QUERY_VEC_CACHE)))
+    return vec
 
 # ---------------------------------------------------------------------------
 # Prompts
@@ -1585,15 +1631,35 @@ def _traducir_query_a_juridico(query: str, api_key: str) -> str:
         _registrar_error_api("traduccion", exc)
         return query
 
-def _vector_query(query: str):
-    """Vectoriza el query usando el mismo modelo de embedding del indice."""
+def _info_modelo_embedding() -> str:
+    """Nombre del modelo de embedding del indice, leido de INFO_JSON UNA sola vez
+    y cacheado en memoria. FIX-LATENCIA #1b: antes se abria el JSON de disco en
+    CADA _vector_query (cache_buscar/cache_guardar) -> I/O extra que empeora bajo
+    presion de RAM. El nombre del modelo no cambia en caliente."""
+    global _INFO_MODELO_EMB_CACHE
+    if _INFO_MODELO_EMB_CACHE is not None:
+        return _INFO_MODELO_EMB_CACHE
     try:
         with open(INFO_JSON, "r", encoding="utf-8") as f:
             info = json.load(f)
-        modelo_nombre = info.get("modelo_embedding", EMBEDDING_MODEL)
+        nombre = info.get("modelo_embedding", EMBEDDING_MODEL)
+    except Exception:
+        nombre = EMBEDDING_MODEL
+    _INFO_MODELO_EMB_CACHE = nombre
+    return nombre
+
+
+_INFO_MODELO_EMB_CACHE: Optional[str] = None
+
+
+def _vector_query(query: str):
+    """Vectoriza el query usando el mismo modelo de embedding del indice.
+    FIX-LATENCIA: nombre de modelo cacheado (sin abrir disco) + encode memoizado
+    (mismo texto -> mismo vector, no se re-encodea)."""
+    try:
+        modelo_nombre = _info_modelo_embedding()
         modelo = _get_modelo(modelo_nombre)
-        vec = modelo.encode(query, convert_to_numpy=True, normalize_embeddings=True)
-        return vec.astype("float32")
+        return _encode_cached(modelo, query, modelo_nombre)
     except Exception:
         return None
 
@@ -2009,10 +2075,11 @@ def _tokenizar(texto: str) -> List[str]:
     return re.findall(r"\w+", texto.lower())
 
 def _faiss_search(query_expandida: str, index, registros: list, indices_validos: list, top_k: int, modelo) -> List[Tuple[int, float]]:
-    """Busqueda FAISS semantica. Retorna [(idx_global, score)]."""
-    vec = modelo.encode(
-        query_expandida, convert_to_numpy=True, normalize_embeddings=True,
-    ).astype("float32")
+    """Busqueda FAISS semantica. Retorna [(idx_global, score)].
+    FIX-LATENCIA: encode memoizado (mismo texto -> mismo vector). El bucle
+    agentico puede pedir el mismo q_esp/q_abs/hyde en varias iteraciones; asi se
+    vectoriza una sola vez por texto."""
+    vec = _encode_cached(modelo, query_expandida)
     k_global = min(max(top_k * 4, 50), len(indices_validos))
     k_global = max(k_global, 1)
     scores_g, idxs_g = index.search(vec.reshape(1, -1), k_global)

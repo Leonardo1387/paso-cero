@@ -524,9 +524,16 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
             _lat_tts_spawn = time.perf_counter() - _t_tts0
         if _CACHE_MODO == "on" and not meta_loop.get("respuesta_directa"):
             _t_cg0 = time.perf_counter()
-            cache_db.guardar(
-                query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path
-            )
+            # FIX-LATENCIA #2: guardar en cache en segundo plano. No bloquea el
+            # HTTP 200 con el commit SQLite. El encode del query ya esta memoizado
+            # (fue calculado en cache_buscar al inicio), asi que este thread es
+            # barato; aun asi lo sacamos del camino critico del usuario.
+            threading.Thread(
+                target=cache_db.guardar,
+                args=(query, ciudad, resultados, meta_loop, respuesta, uso),
+                kwargs={"mp3_path": mp3_path},
+                daemon=True,
+            ).start()
             _lat_cache_guardar = time.perf_counter() - _t_cg0
 
     resp_miss = ConsultaResponse(
@@ -1111,7 +1118,13 @@ async def consulta_stream(
         uso = {"input_tokens": inp_tokens, "output_tokens": out_tokens, "costo_usd": costo,
                "guardrail_interceptado": False}
         if _CACHE_MODO == "on":
-            cache_db.guardar(req.query, ciudad, resultados, meta_loop, respuesta, uso, mp3_path=mp3_path)
+            # FIX-LATENCIA #2: guardar en cache en 2do plano (no bloquea el SSE done).
+            threading.Thread(
+                target=cache_db.guardar,
+                args=(req.query, ciudad, resultados, meta_loop, respuesta, uso),
+                kwargs={"mp3_path": mp3_path},
+                daemon=True,
+            ).start()
 
         yield _sse({"type": "done", "audio_url": _audio_url(mp3_path), "costo_usd": costo,
                     "confianza": _confianza(meta_loop), "iteraciones": meta_loop.get("iteraciones", 1)})
