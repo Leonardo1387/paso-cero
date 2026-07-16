@@ -3790,6 +3790,15 @@ def _normalizar_a_vinetas(texto: str) -> str:
 def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: str = "claude-sonnet-4-6", meta_loop: Optional[dict] = None, contexto_previo: str = "") -> Tuple[str, dict]:
     """ Genera la respuesta final con Claude Sonnet como abogado vial experto. Retorna (texto: str, uso: dict). """
     USO_VACIO = {"input_tokens": 0, "output_tokens": 0, "costo_usd": 0.0}
+    # BLINDAJE ANTI-CACHE-ENVENENADO (Jul 2026): cualquier respuesta que NO sea
+    # una generacion valida (sin API key, sin libreria, timeout, sin creditos,
+    # rate-limit, error de red/servidor) debe llevar guardrail_interceptado=True
+    # y es_error=True. api.py NUNCA cachea con esas marcas -> un mensaje de error
+    # jamas se vuelve a guardar como si fuera respuesta buena (bug del "cache hit"
+    # que devolvia "sin creditos en Anthropic"). NO toca calidad: solo evita cachear
+    # fallos. costo_usd=0 porque no hubo generacion real que cobrar.
+    USO_ERROR = {"input_tokens": 0, "output_tokens": 0, "costo_usd": 0.0,
+                 "guardrail_interceptado": True, "es_error": True}
 
     if meta_loop is None:
         meta_loop = {}
@@ -3829,12 +3838,12 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         return (
             "[Sin API key] Agrega tu ANTHROPIC_API_KEY en la configuracion lateral.\n\n"
             "Fragmentos recuperados:\n\n" + fragmentos_txt
-        ), USO_VACIO
+        ), USO_ERROR
 
     try:
         import anthropic
     except ImportError:
-        return "[ERROR] anthropic no instalado. pip install anthropic", USO_VACIO
+        return "[ERROR] anthropic no instalado. pip install anthropic", USO_ERROR
         
     # Fase B — seleccion de contexto: breadth por articulo + fracciones decisivas
     # (cross-ref de remision/deposito). Reemplaza el corte ciego chunks[:8] que
@@ -4104,32 +4113,32 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             "La consulta tardó demasiado y no obtuvo respuesta del modelo. "
             "Intenta reformular la pregunta de forma más específica o reduce el "
             "número de fragmentos en la configuración lateral."
-        ), USO_VACIO
+        ), USO_ERROR
     except anthropic.AuthenticationError:
         return (
             "API Key de Anthropic inválida o expirada. "
             "Verifica tu clave en la sección de configuración lateral."
-        ), USO_VACIO
+        ), USO_ERROR
     except anthropic.RateLimitError:
         return (
             "Se alcanzó el límite de solicitudes de Anthropic. "
             "Espera unos segundos y vuelve a intentarlo."
-        ), USO_VACIO
+        ), USO_ERROR
     except anthropic.APIConnectionError:
         return (
             "No se pudo conectar con los servidores de Anthropic. "
             "Verifica tu conexión a internet e intenta de nuevo."
-        ), USO_VACIO
+        ), USO_ERROR
     except anthropic.APIStatusError as e:
         codigo = getattr(e, "status_code", "?")
         return (
             f"Error del servidor Anthropic (HTTP {codigo}). "
             "Intenta de nuevo en unos momentos."
-        ), USO_VACIO
+        ), USO_ERROR
     except Exception as e:
         return (
             f"Error inesperado al generar la respuesta: {type(e).__name__}: {e}"
-        ), USO_VACIO
+        ), USO_ERROR
 
 
 # ---------------------------------------------------------------------------

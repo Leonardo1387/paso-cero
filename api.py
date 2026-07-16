@@ -506,6 +506,12 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
     _lat_gen = time.perf_counter() - _t_gen0
 
     guardrail = uso.get("guardrail_interceptado", False)
+    # FIX-B ANTI-CACHE-ENVENENADO: nunca cachear una respuesta de error de API
+    # (sin creditos, timeout, rate-limit, etc.). generar_respuesta marca esos
+    # fallos con es_error=True (y guardrail_interceptado=True). Sin este veto,
+    # el mensaje "Error del servidor Anthropic" se guardaba como respuesta buena
+    # y reaparecia como "cache hit". Determinista, $0, no toca calidad.
+    es_error = uso.get("es_error", False)
 
     # 3 — Guardar en cache solo si paso el blindaje Y el cache esta ACTIVO.
     #     El TTS se genera SIEMPRE (para que la app hable), incluso en modo pruebas.
@@ -513,7 +519,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
     mp3_path = None
     _lat_tts_spawn = 0.0
     _lat_cache_guardar = 0.0
-    if not guardrail and not meta_loop.get("bloqueado"):
+    if not guardrail and not es_error and not meta_loop.get("bloqueado"):
         if _OPENAI_KEY:
             # Predecir la ruta (idempotente por hash) y devolverla YA; generar en 2do plano.
             _t_tts0 = time.perf_counter()
