@@ -747,16 +747,37 @@ def ciudades(authorization: Optional[str] = Header(default=None)):
     """
     from router.ciudades import ciudades_disponibles
     # Resolver entitlement B2B y admin sin lanzar excepcion (anonimo = sin acceso extra)
-    es_b2b  = False
+    es_b2b   = False
     es_admin = False
     _ADMIN_EMAILS = {"leonardo@convrsations.ai"}
     if authorization:
         try:
-            u = _autorizar_identidad(authorization)
-            es_b2b   = bool(u.es_b2b)
-            es_admin = getattr(u, "email", "").strip().lower() in _ADMIN_EMAILS
-        except Exception:
-            pass
+            # 1. Obtener email directamente de auth.get_user (mas fiable que pasar
+            #    por _autorizar_identidad que puede fallar por cuota u otros motivos).
+            token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else authorization
+            _sb = auth._cliente()
+            _resp = _sb.auth.get_user(token) if _sb else None
+            _email_auth = ""
+            _uid = None
+            if _resp and _resp.user:
+                _uid   = _resp.user.id
+                _email_auth = (getattr(_resp.user, "email", "") or "").strip().lower()
+
+            # 2. Intentar tambien via public.usuarios para es_b2b y como fallback de email
+            if _uid:
+                try:
+                    _u = auth.obtener_usuario(_uid)
+                    if _u:
+                        es_b2b  = bool(_u.es_b2b)
+                        if not _email_auth:
+                            _email_auth = _u.email.strip().lower()
+                except Exception:
+                    pass
+
+            es_admin = _email_auth in _ADMIN_EMAILS
+            print(f"[ciudades] uid={_uid} email={_email_auth!r} es_b2b={es_b2b} es_admin={es_admin}")
+        except Exception as _exc:
+            print(f"[ciudades] error resolviendo entitlement: {type(_exc).__name__}: {_exc}")
     claves = ciudades_disponibles(es_b2b=es_b2b, es_admin=es_admin)
     return [{"value": c, "label": _label_ciudad(c)} for c in claves]
 
