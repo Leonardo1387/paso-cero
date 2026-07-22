@@ -374,6 +374,16 @@ def _recuperar_base(query: str, ciudad: str, es_b2b: bool = False):
     except Exception as e:
         print(f"[api] autoridad_multa fallo ({type(e).__name__}: {e}); sigo flujo normal")
 
+    # --- Corpus beta Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT) ---
+    # Sin router especializado: van directo al retriever hibrido generico.
+    _CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
+    if ciudad and ciudad.strip().upper() in _CORPUS_ESCUDO_LEGAL:
+        return search_mod.buscar_con_evaluacion(
+            query=query, top_k=12, filtro_ciudad=ciudad,
+            verbose=False, api_key=_ANTHROPIC_KEY,
+        )
+    # --- fin gate Escudo Legal ---
+
     if _ESTRATEGIA == "router":
         try:
             from router import retriever_router
@@ -709,6 +719,10 @@ _LABELS: dict[str, str] = {
     "GUADALAJARA":        "🏛️ Guadalajara (Jalisco)",
     "MONTERREY":          "⛰️ Monterrey (Nuevo León)",
     "ZAPOPAN":            "🏘️ Zapopan (Jalisco)",
+    # Escudo Legal — beta admin
+    "CONSUMIDOR":         "⚖️ Consumidor / Código Civil (LFPC + CCF)",
+    "LABORAL":            "👷 Laboral (LFT + LSS + LIFNVT)",
+    "FISCAL-SAT":         "🧾 Fiscal / SAT (CFF + IVA + IEPS + RMF)",
 }
 
 def _label_ciudad(clave: str) -> str:
@@ -732,15 +746,18 @@ def ciudades(authorization: Optional[str] = Header(default=None)):
     Sin token (o usuario sin es_b2b) devuelve solo las colecciones publicas.
     """
     from router.ciudades import ciudades_disponibles
-    # Resolver entitlement B2B sin lanzar excepcion (anonimo = no-b2b)
-    es_b2b = False
+    # Resolver entitlement B2B y admin sin lanzar excepcion (anonimo = sin acceso extra)
+    es_b2b  = False
+    es_admin = False
+    _ADMIN_EMAILS = {"leonardo@convrsations.ai"}
     if authorization:
         try:
             u = _autorizar_identidad(authorization)
-            es_b2b = bool(u.es_b2b)
+            es_b2b   = bool(u.es_b2b)
+            es_admin = getattr(u, "email", "").strip().lower() in _ADMIN_EMAILS
         except Exception:
             pass
-    claves = ciudades_disponibles(es_b2b=es_b2b)
+    claves = ciudades_disponibles(es_b2b=es_b2b, es_admin=es_admin)
     return [{"value": c, "label": _label_ciudad(c)} for c in claves]
 
 

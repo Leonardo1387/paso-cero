@@ -181,6 +181,17 @@ def _recuperar_base(search_mod, query, top_k, ciudad, api_key, es_b2b=False):
         print(f"[despachador] autoridad_multa fallo ({type(e).__name__}: {e}); sigo flujo normal")
     # --- fin gate autoridad_multa ---
 
+    # --- Corpus beta Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT) ---
+    # Sin router especializado: van directo al retriever hibrido generico.
+    # El prompt de generacion ya es lo suficientemente grounded para responder bien.
+    _CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
+    if ciudad and ciudad.strip().upper() in _CORPUS_ESCUDO_LEGAL:
+        return search_mod.buscar_con_evaluacion(
+            query=query, top_k=top_k, filtro_ciudad=ciudad,
+            verbose=False, api_key=api_key,
+        )
+    # --- fin gate Escudo Legal ---
+
     if ESTRATEGIA_RAG == "router":
         try:
             if str(BASE_DIR) not in sys.path:
@@ -380,7 +391,7 @@ def _limpiar_intermedios():
                     f.unlink()
 
 
-def listar_ciudades() -> list:
+def listar_ciudades(es_b2b: bool = False, es_admin: bool = False) -> list:
     """Lista las ciudades con corpus en disco (Modelo B: carpeta dedicada por
     ciudad + CDMX en layout legacy).
 
@@ -394,7 +405,7 @@ def listar_ciudades() -> list:
         if str(BASE_DIR) not in sys.path:
             sys.path.insert(0, str(BASE_DIR))
         from router import ciudades as _ciudades
-        return _ciudades.ciudades_disponibles()
+        return _ciudades.ciudades_disponibles(es_b2b=es_b2b, es_admin=es_admin)
     except Exception:
         # Fallback legacy: leer ciudades del campo 'ciudad' en embeddings/metadata.json
         for ruta_candidata in [
@@ -758,6 +769,14 @@ if "historial" not in st.session_state:
 if "es_b2b" not in st.session_state:
     st.session_state.es_b2b = os.environ.get("DEV_ES_B2B", "1").strip().lower() not in ("0", "false", "no")
 
+# es_admin: acceso a corpus beta de Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT).
+# Solo para leonardo@convrsations.ai. En Streamlit local siempre activo via env var.
+# En produccion (FastAPI) el check lo hace la API antes de devolver ciudades.
+_ADMIN_EMAILS = {"leonardo@convrsations.ai"}
+if "es_admin" not in st.session_state:
+    _dev_email = os.environ.get("DEV_ADMIN_EMAIL", "leonardo@convrsations.ai").strip().lower()
+    st.session_state.es_admin = _dev_email in _ADMIN_EMAILS
+
 if "llm_api_key" not in st.session_state or not st.session_state.llm_api_key:
     st.session_state.llm_api_key = os.environ.get("ANTHROPIC_API_KEY", "")
 
@@ -829,17 +848,28 @@ with st.sidebar:
     # -----------------------------------------------------------------------
     st.header("🏙️ Reglamento Activo")
 
-    ciudades_disponibles = listar_ciudades()
+    _es_b2b   = st.session_state.get("es_b2b", False)
+    _es_admin = st.session_state.get("es_admin", False)
+    ciudades_disponibles = listar_ciudades(es_b2b=_es_b2b, es_admin=_es_admin)
 
     if not ciudades_disponibles:
         st.info("Aun no hay reglamentos cargados. Usa la seccion anterior para agregar uno.")
         ciudad_activa = ""
     else:
-        ciudad_activa = st.selectbox(
+        # Etiquetas amigables para los corpus de Escudo Legal (solo visibles para admin)
+        _ETIQUETAS = {
+            "CONSUMIDOR":  "Consumidor / Código Civil (LFPC + CCF)",
+            "LABORAL":     "Laboral (LFT + LSS + LIFNVT)",
+            "FISCAL-SAT":  "Fiscal / SAT (CFF + IVA + IEPS + RMF)",
+        }
+        _opciones_display = [_ETIQUETAS.get(c, c) for c in ciudades_disponibles]
+        _idx = st.selectbox(
             "Con cual reglamento quieres consultar?",
-            options=ciudades_disponibles,
-            help="Solo se buscara dentro de los fragmentos de esta ciudad"
+            options=range(len(ciudades_disponibles)),
+            format_func=lambda i: _opciones_display[i],
+            help="Solo se buscara dentro de los fragmentos de esta coleccion"
         )
+        ciudad_activa = ciudades_disponibles[_idx]
         st.caption(f"{len(ciudades_disponibles)} coleccion(es) disponible(s)")
 
     st.divider()
@@ -849,7 +879,7 @@ with st.sidebar:
     # -----------------------------------------------------------------------
     st.header("🗑️ Borrar Reglamento")
 
-    ciudades_para_borrar = listar_ciudades()
+    ciudades_para_borrar = listar_ciudades(es_b2b=_es_b2b, es_admin=_es_admin)
     if not ciudades_para_borrar:
         st.caption("No hay reglamentos cargados.")
     else:

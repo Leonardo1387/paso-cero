@@ -130,7 +130,7 @@ def existe(ciudad: str | None) -> bool:
     return Path(str(meta)).exists()
 
 
-def ciudades_disponibles(es_b2b: bool = False) -> List[str]:
+def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[str]:
     """Lista las ciudades con corpus en disco. CDMX siempre primero si existe.
 
     Escanea 07-index/<X>/metadata.json y agrega CDMX (layout legacy) si su corpus
@@ -138,6 +138,7 @@ def ciudades_disponibles(es_b2b: bool = False) -> List[str]:
 
     es_b2b=True: incluye colecciones gateadas por entitlement (CARRETERAS-FEDERAL-B2B).
     es_b2b=False (default): solo colecciones publicas.
+    es_admin=True: ademas incluye colecciones beta de Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT).
     """
     # Colecciones siempre excluidas del selector (internas del pipeline o no listas)
     SIEMPRE_EXCLUIDAS = {"EMBEDDINGS", "INPUT", "HYBRID-SEARCH",
@@ -146,6 +147,8 @@ def ciudades_disponibles(es_b2b: bool = False) -> List[str]:
                          "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL"}
     # Colecciones gateadas por entitlement B2B
     SOLO_B2B = {"CARRETERAS-FEDERAL-B2B"}
+    # Colecciones solo visibles para el admin (escudo legal — en beta, sin abrir al publico aun)
+    SOLO_ADMIN = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
 
     out: List[str] = []
     # CDMX (layout legacy o dedicado)
@@ -161,6 +164,8 @@ def ciudades_disponibles(es_b2b: bool = False) -> List[str]:
                 continue
             if nombre in SOLO_B2B and not es_b2b:
                 continue  # coleccion B2B de pago: solo visible con entitlement
+            if nombre in SOLO_ADMIN and not es_admin:
+                continue  # coleccion beta admin: solo visible para leonardo@convrsations.ai
             if nombre in out:
                 continue
             if (sub / "metadata.json").exists():
