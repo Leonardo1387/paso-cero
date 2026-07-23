@@ -1371,6 +1371,61 @@ SYSTEM_PROMPT = (
 )
 
 # ---------------------------------------------------------------------------
+# ESCUDO LEGAL (beta) — corpus NO viales: CONSUMIDOR, LABORAL, FISCAL-SAT.
+# Estos corpus reutilizan TODO el pipeline (retriever + generador + guardrail),
+# pero su dominio NO es transito: el SYSTEM_PROMPT vial ("abogado vial de
+# emergencia... frente a un agente... Reglamento de Transito... remision al
+# corralon...") es inaplicable y provoca (a) fallbacks que citan el "Reglamento
+# de Transito" en respuestas laborales/fiscales y (b) el cross-check de dominio
+# del guardrail (mapa conducta->articulo de CDMX) veta respuestas correctas.
+# Se resuelve con un prompt y un fallback DOMINIO-NEUTRO y propagando la ciudad
+# al meta para que el guardrail trate estos corpus como namespace ajeno a CDMX.
+# La ruta CDMX/vial queda intacta byte a byte (solo se activa por nombre de corpus).
+# ---------------------------------------------------------------------------
+CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
+
+# Nombre legible del marco legal por corpus (para la linea FUENTE y el encuadre).
+_ESCUDO_MARCO = {
+    "CONSUMIDOR": "la Ley Federal de Protección al Consumidor / Código Civil Federal",
+    "LABORAL":    "la Ley Federal del Trabajo / Ley del Seguro Social",
+    "FISCAL-SAT": "el Código Fiscal de la Federación / Ley del IVA / Ley del IEPS / RMF",
+}
+
+SYSTEM_PROMPT_ESCUDO = (
+    "Eres un asesor legal claro y sereno que orienta a una persona con una duda concreta. "
+    "Respondes con base ESTRICTA en los fragmentos de ley que se te entregan. "
+    "Sé directo, práctico y humano.\n\n"
+    "FORMATO DE RESPUESTA OBLIGATORIO (UNA SOLA VEZ, SIN REPETIR):\n"
+    "Línea 1 — VEREDICTO: en UNA oración directa responde el fondo de la pregunta "
+    "(¿procede?, ¿es válido?, ¿qué te corresponde?). Empieza por la conclusión. "
+    "PROHIBIDOS los preámbulos tipo 'De acuerdo a la ley...' o 'En este caso...'.\n"
+    "Líneas 2-4 — DETALLE ESENCIAL: cada idea en SU PROPIA línea, frase corta, "
+    "OBLIGATORIAMENTE iniciada con el marcador de viñeta '- ' (guion + espacio). "
+    "Incluye lo que aplique: (a) el derecho u obligación concreto, (b) montos/plazos "
+    "si el fragmento los establece, (c) qué debe hacer ahora y ante qué autoridad "
+    "(PROFECO, PROFEDET/Junta o Tribunal Laboral, SAT/PRODECON, según el caso).\n"
+    "Última línea: FUENTE: Art. XX — <nombre de la ley tal como aparezca en el fragmento> "
+    "(esta línea NO lleva viñeta).\n\n"
+    "CONCISIÓN SIN PÉRDIDA: elimina relleno y cortesías, nunca información decisiva "
+    "(veredicto, monto/plazo, qué hacer y FUENTE deben estar SIEMPRE presentes). "
+    "Jamás cortes la respuesta a la mitad ni omitas la línea FUENTE.\n"
+    "REGLAS DURAS:\n"
+    "- Máximo 4 líneas de detalle (cada una con viñeta '- ') + 1 línea de FUENTE sin viñeta.\n"
+    "- NUNCA inventes artículos. Cita SOLO números de artículo que aparezcan TEXTUALMENTE "
+    "en los fragmentos del contexto. Si el número no está en el contexto, OMITE la mención.\n"
+    "- NUNCA cites 'Reglamento de Tránsito' ni hables de multas de tránsito, remisión al "
+    "corralón, licencias de conducir o alcoholímetro: este NO es un caso vial.\n"
+    "- Cada fragmento trae encabezado [Fragmento N | Art: X ...]; usa el nombre de la ley "
+    "que aparezca en el propio fragmento para la línea FUENTE.\n"
+    "- REGLA ANTI-ALUCINACIÓN: si el dato solicitado NO aparece en ninguno de los "
+    "fragmentos, di con honestidad que la fuente indexada no contiene ese dato específico "
+    "y orienta a la persona sobre a qué autoridad acudir. PROHIBIDO inferir, extrapolar o "
+    "usar conocimiento externo al contexto para afirmar un derecho, monto o plazo concreto.\n"
+    "- TONO: mantén la calma, no aconsejes confrontar; sugiere documentar (contrato, "
+    "recibos, tickets, comprobantes, capturas) y acudir a la autoridad correspondiente.\n"
+)
+
+# ---------------------------------------------------------------------------
 # Expansion semantica fallback — ELIMINADA (Accion C)
 # El vocabulario coloq->juridico vive en TRADUCCION_SYSTEM_PROMPT.
 # Esta seccion se mantiene como dict vacio para no romper referencias legacy.
@@ -3510,6 +3565,7 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     meta = {
         "intento":          intento,
         "iteraciones":      intento,
+        "ciudad":           filtro_ciudad,
         "suficiente":       ultima.get("suficiente", True),
         "razon":            ultima.get("razon", ""),
         "segunda_busqueda": ultima.get("segunda_busqueda", ""),
@@ -3851,6 +3907,11 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
     # MULTI-CIUDAD: la ciudad viaja en meta_loop["ciudad"] (la pone el router).
     # Sin ella -> ciudad por defecto (CDMX); 100% retrocompatible.
     _ciudad = (meta_loop or {}).get("ciudad", "") if meta_loop else ""
+    # ESCUDO LEGAL (beta): corpus NO viales -> usar prompt/fallback dominio-neutro.
+    # Determinista, $0. La ruta vial (CDMX y demas municipios de transito) queda
+    # exactamente igual: _es_escudo solo es True para CONSUMIDOR/LABORAL/FISCAL-SAT.
+    _es_escudo = str(_ciudad).strip().upper() in CORPUS_ESCUDO_LEGAL
+    _system_activo = SYSTEM_PROMPT_ESCUDO if _es_escudo else SYSTEM_PROMPT
     chunks_seguros = _seleccionar_chunks_para_generador(chunks, _ciudad)
     if not chunks_seguros:
         chunks_seguros = chunks[:MAX_CHUNKS_LLM]
@@ -3926,7 +3987,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
                 model=modelo_llm or "claude-sonnet-4-6",
                 temperature=0.0,
                 max_tokens=MAX_TOKENS_GENERADOR,
-                system=SYSTEM_PROMPT,
+                system=_system_activo,
                 messages=[{"role": "user", "content": user_message}],
                 timeout=45.0,
             )
@@ -3946,15 +4007,24 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         _correccion_aplicada = False
         _vc = None
         _vg = None
-        try:
-            from router import verificador_caso as _vc
-            _ver = _vc.verificar_respuesta(query, respuesta_texto, _ciudad)
-        except Exception:
-            _ver = {"ok": True, "correcciones": [], "violaciones": []}
-        try:
-            from router import verificador_grounding as _vg
-            _verg = _vg.verificar_grounding(query, respuesta_texto, _ciudad)
-        except Exception:
+        # ESCUDO LEGAL: verificador_caso y verificador_grounding son motores de
+        # reglas de TRANSITO CDMX (remision Art.67, fracciones del reglamento vial).
+        # No aplican a CONSUMIDOR/LABORAL/FISCAL-SAT; se saltan para no inyectar
+        # correcciones viales en respuestas no viales. El grounding real de estos
+        # corpus lo da validar_groundedness (namespace ajeno -> sin cross-check CDMX).
+        if not _es_escudo:
+            try:
+                from router import verificador_caso as _vc
+                _ver = _vc.verificar_respuesta(query, respuesta_texto, _ciudad)
+            except Exception:
+                _ver = {"ok": True, "correcciones": [], "violaciones": []}
+            try:
+                from router import verificador_grounding as _vg
+                _verg = _vg.verificar_grounding(query, respuesta_texto, _ciudad)
+            except Exception:
+                _verg = {"ok": True, "correcciones": [], "violaciones": []}
+        else:
+            _ver  = {"ok": True, "correcciones": [], "violaciones": []}
             _verg = {"ok": True, "correcciones": [], "violaciones": []}
 
         _correcciones = list(_ver.get("correcciones", [])) + [
@@ -4031,7 +4101,19 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             else:
                 _cita_fuente = "el Reglamento de Tránsito vigente"
 
-            if _metodo_guard == "anti_no_remision_alcohol_local" and _ciudad in ("", "CDMX"):
+            if _es_escudo:
+                # ESCUDO LEGAL: fallback DOMINIO-NEUTRO (no vial). Nombra el marco legal
+                # del corpus y la autoridad orientadora en vez del "Reglamento de Tránsito".
+                _marco = _ESCUDO_MARCO.get(str(_ciudad).strip().upper(), "la ley aplicable")
+                _cita_ley = (_cita_fuente + " de " + _marco) if _arts_fuente else _marco
+                texto_bloqueado = (
+                    "Sobre este punto me falta información para confirmártelo con total certeza "
+                    "a partir de la fuente disponible, así que prefiero no afirmar algo que "
+                    "pueda no ser exacto. Te recomiendo verificarlo directamente en "
+                    + _cita_ley + ", o consultarlo con la autoridad correspondiente "
+                    "(PROFECO, la autoridad laboral o el SAT/PRODECON según tu caso) antes de actuar."
+                )
+            elif _metodo_guard == "anti_no_remision_alcohol_local" and _ciudad in ("", "CDMX"):
                 texto_bloqueado = (
                     "Aunque tu acompañante esté sobrio y con licencia, el vehículo SÍ se remite "
                     "al depósito vehicular (corralón). La ley NO contempla la excepción de "
@@ -4070,22 +4152,27 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         # OPCION 3 — Self-Check Haiku: verificar cobertura y complementar si faltan elementos.
         # Solo se activa si hay categoria detectada (costo ~1 Haiku extra, solo si hay gaps).
         # Se lanza en paralelo con _API_POOL para no bloquear si la respuesta ya es completa.
-        _categoria_meta = meta_loop.get("categoria") if meta_loop else None
-        _registros_meta = meta_loop.get("_registros") if meta_loop else None  # None ok
-        # Necesitamos los registros — los recuperamos del indice cargado en cache
-        try:
-            _, _regs_sc, _ = cargar_indice(_ciudad)
-        except Exception:
-            _regs_sc = []
-        _fut_sc = _API_POOL.submit(
-            _self_check_haiku,
-            query, respuesta_texto, chunks_seguros,
-            _regs_sc, api_key, "", _categoria_meta,
-        )
-        try:
-            _complemento = _fut_sc.result(timeout=22.0)
-        except Exception:
-            _complemento = ""
+        # ESCUDO LEGAL: el self-check busca los 4 elementos de una INFRACCION VIAL
+        # (articulo, monto de multa, sancion accesoria, puntos de licencia). No aplica
+        # a consumidor/laboral/fiscal -> se salta para no anexar complementos viales.
+        _complemento = ""
+        if not _es_escudo:
+            _categoria_meta = meta_loop.get("categoria") if meta_loop else None
+            _registros_meta = meta_loop.get("_registros") if meta_loop else None  # None ok
+            # Necesitamos los registros — los recuperamos del indice cargado en cache
+            try:
+                _, _regs_sc, _ = cargar_indice(_ciudad)
+            except Exception:
+                _regs_sc = []
+            _fut_sc = _API_POOL.submit(
+                _self_check_haiku,
+                query, respuesta_texto, chunks_seguros,
+                _regs_sc, api_key, "", _categoria_meta,
+            )
+            try:
+                _complemento = _fut_sc.result(timeout=22.0)
+            except Exception:
+                _complemento = ""
 
         # Fase D — Format-enforcer: normaliza el cuerpo de Sonnet a vinetas "- "
         # consistentes (cosmetico, $0, con garantia anti-perdida). No toca las
