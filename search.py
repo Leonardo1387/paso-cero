@@ -1391,6 +1391,70 @@ _ESCUDO_MARCO = {
     "FISCAL-SAT": "el Código Fiscal de la Federación / Ley del IVA / Ley del IEPS / RMF",
 }
 
+# Traductor NEUTRO (dominio-agnóstico) para Escudo Legal. NO menciona tránsito.
+# Convierte lenguaje coloquial a terminología jurídica general (laboral / civil /
+# consumidor / fiscal) para mejorar recall de BM25 sin sesgar hacia el corpus vial.
+TRADUCCION_SYSTEM_PROMPT_ESCUDO = (
+    "Eres un abogado generalista mexicano. Traduce la consulta coloquial del "
+    "ciudadano a terminología jurídica precisa, SIN cambiar la intención ni el "
+    "dominio de la pregunta. El tema puede ser laboral, civil, de consumidor o "
+    "fiscal. Ejemplos: 'me corrieron sin razón' -> 'despido injustificado, "
+    "indemnización constitucional y prima de antigüedad'; 'no me pagan las horas "
+    "extra' -> 'pago de tiempo extraordinario, jornada y salario'; 'el casero no "
+    "me devuelve el depósito' -> 'devolución de depósito en arrendamiento, "
+    "deterioro normal por uso'; 'me cobra impuestos el SAT por una tanda' -> "
+    "'ingresos, depósitos no justificados, ISR'. "
+    "PROHIBIDO mencionar tránsito, multas de tránsito, corralón, licencia de "
+    "conducir o alcoholímetro. PROHIBIDO usar preámbulos ('Consulta jurídica:', "
+    "'Traducción:'). Devuelve SOLO la pregunta traducida, una sola línea."
+)
+
+
+def _traducir_query_a_juridico_escudo(query: str, api_key: str) -> str:
+    """Traductor coloquial->jurídico NEUTRO para corpus Escudo Legal.
+    Idéntico a _traducir_query_a_juridico pero con prompt dominio-agnóstico
+    (sin sesgo vial). Si no hay API key o falla, devuelve el query crudo — que
+    la sonda $0 demostró que ya recupera bien (Art.68 LFT en top-1)."""
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        return query
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+
+        def _llamar_traduccion_escudo():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                temperature=0.0,
+                max_tokens=200,
+                system=TRADUCCION_SYSTEM_PROMPT_ESCUDO,
+                messages=[{"role": "user", "content": query}],
+                timeout=12.0,
+            )
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_traduccion_escudo)).result(timeout=15.0)
+        traducida = response.content[0].text.strip()
+        return traducida if traducida and len(traducida) > 10 else query
+    except Exception as exc:
+        _registrar_error_api("traduccion", exc)
+        return query
+
+
+# Reranker NEUTRO para Escudo Legal (sin encuadre vial).
+RR_SYSTEM_PROMPT_ESCUDO = (
+    "Eres un evaluador de relevancia legal. Para cada fragmento de ley, decide si "
+    "contiene información DIRECTAMENTE útil para responder la pregunta del usuario. "
+    "Sé estricto: un fragmento sobre un tema vecino pero distinto recibe puntuación "
+    "baja.\n\n"
+    "FORMATO DE RESPUESTA — OBLIGATORIO Y SIN EXCEPCIONES:\n"
+    "Responde ÚNICAMENTE con una lista separada por comas en el formato EXACTO:\n"
+    " 1:<puntaje>, 2:<puntaje>, 3:<puntaje>, ...\n"
+    "Donde <puntaje> es un número ENTERO del 0 al 10.\n"
+    "PROHIBIDO: texto explicativo, JSON, corchetes, ceros repetidos, saltos de "
+    "línea extra. Solo la lista numérica."
+)
+
+
 SYSTEM_PROMPT_ESCUDO = (
     "Eres un asesor legal claro y sereno que orienta a una persona con una duda concreta. "
     "Respondes con base ESTRICTA en los fragmentos de ley que se te entregan. "
@@ -2192,7 +2256,7 @@ def _rrf_fusion_multi(listas_faiss: list, listas_bm25: list, k: int = 60,
             rrf[idx] = rrf.get(idx, 0.0) + peso_bm25 / (k + rank)
     return sorted(rrf.items(), key=lambda x: x[1], reverse=True)
 
-def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_tokens: int = 0, _max_retries: int = 0, _silenciar_flag: bool = False) -> list:
+def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_tokens: int = 0, _max_retries: int = 0, _silenciar_flag: bool = False, _system_prompt: str = "") -> list:
     """ Reordena los candidatos usando Claude Haiku como juez de relevancia.
     candidatos: lista de dicts {rank, score, chunk} (top-25 del RRF)
     Retorna:    lista de los top_k dicts reordenados por score Haiku.
@@ -2233,7 +2297,7 @@ def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_t
                 model="claude-haiku-4-5",
                 temperature=0.0,
                 max_tokens=_max_tok,
-                system=RR_SYSTEM_PROMPT,
+                system=(_system_prompt or RR_SYSTEM_PROMPT),
                 messages=[{
                     "role": "user",
                     "content": _fmt(
@@ -2486,7 +2550,7 @@ def evaluar_contexto_local(query: str, chunks: list) -> Dict:
         "articulos_detectados": sorted(articulos),
     }
 
-def buscar(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", texto_completo: bool = False, verbose: bool = True, api_key: str = "", usuario_nivel: str = "publico", _query_override: Optional[str] = None, _registros_precargados: Optional[list] = None, _query_juridica_precalculada: Optional[str] = None, _skip_reranker: bool = False) -> list:
+def buscar(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", texto_completo: bool = False, verbose: bool = True, api_key: str = "", usuario_nivel: str = "publico", _query_override: Optional[str] = None, _registros_precargados: Optional[list] = None, _query_juridica_precalculada: Optional[str] = None, _skip_reranker: bool = False, _es_escudo: bool = False) -> list:
     """ Pipeline de recuperacion completo: Step-Back QE -> FAISS+BM25 doble -> RRF Fusion -> Reranker Haiku.
     _skip_reranker=True: devuelve top-K por RRF puro sin llamar a Haiku. Usar cuando el caller
     (buscar_con_evaluacion) va a ejecutar su propio reranker sobre el pool expandido — evita
@@ -2546,6 +2610,15 @@ def buscar(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", text
         q_abs = query_juridica
         doc_hyde = query_juridica
         metodo_qe = "dirigida"
+    elif _es_escudo:
+        # Escudo Legal: FAISS+BM25 directos sobre el query (ya traducido neutro por
+        # el caller). SIN step-back/HyDE viales. La sonda $0 confirmó que esta ruta
+        # recupera los artículos correctos (Art.68 LFT top-1).
+        query_juridica = _query_juridica_precalculada or query
+        q_esp = query_juridica
+        q_abs = query_juridica
+        doc_hyde = query_juridica
+        metodo_qe = "escudo_directo"
     else:
         query_juridica = _query_juridica_precalculada or _traducir_query_a_juridico(query, api_key)
 
@@ -3198,29 +3271,30 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     intento = 0
     chunks_finales: list = []  # inicializar antes del while para que el break del CAMBIO C no cause NameError
 
-    if True:
-        query_juridica_loop = _traducir_query_a_juridico(query, api_key)
+    _es_escudo = str(filtro_ciudad).strip().upper() in CORPUS_ESCUDO_LEGAL
+    if _es_escudo:
+        query_juridica_loop = _traducir_query_a_juridico_escudo(query, api_key)
     else:
-        query_juridica_loop = query
+        query_juridica_loop = _traducir_query_a_juridico(query, api_key)
 
-    # FIX C — semillas determinísticas del query ORIGINAL (inmune a variaciones de Haiku)
-    # + semillas del query juridico (Haiku puede agregar artículos adicionales)
-    _arts_raw = _extraer_articulos_de_query_original(query)
-    _arts_haiku = _extraer_articulos_de_query(query_juridica_loop)
-    # Deduplicar manteniendo orden: raw primero (determinístico), luego extras de Haiku
-    _seen_arts: set = set(_arts_raw)
-    _arts_extra_haiku = [a for a in _arts_haiku if a not in _seen_arts]
-    _arts_semilla_directa_raw = _arts_raw + _arts_extra_haiku
-
-    # Priorizar dentro del cap: artículos de acción (corralón, inmovilización, pago)
-    # primero para que no sean desplazados por artículos de contexto amplio (44, 9).
-    # Con cap=25 y ~57 semillas, el orden determina qué articulos entran al reranker.
-    # _ARTS_PRIORITARIOS se carga desde rag_config.json (PROP 3); fallback hardcodeado.
-    _ARTS_PRIORITARIOS_LOCAL = _ARTS_PRIORITARIOS if isinstance(_ARTS_PRIORITARIOS, set) else {"33", "58", "67", "62", "64", "61", "52", "53"}
-    _arts_semilla_directa = (
-        [a for a in _arts_semilla_directa_raw if a in _ARTS_PRIORITARIOS_LOCAL] +
-        [a for a in _arts_semilla_directa_raw if a not in _ARTS_PRIORITARIOS_LOCAL]
-    )
+    # FIX C — semillas determinísticas por keyword. SOLO ruta vial: los mapas de
+    # keywords->artículo y _ARTS_PRIORITARIOS son de CDMX y colisionan por número
+    # con LFT/CCF/CFF. En Escudo Legal se desactivan (retrieval neutro).
+    if _es_escudo:
+        _arts_raw = []
+        _arts_extra_haiku = []
+        _arts_semilla_directa = []
+    else:
+        _arts_raw = _extraer_articulos_de_query_original(query)
+        _arts_haiku = _extraer_articulos_de_query(query_juridica_loop)
+        _seen_arts: set = set(_arts_raw)
+        _arts_extra_haiku = [a for a in _arts_haiku if a not in _seen_arts]
+        _arts_semilla_directa_raw = _arts_raw + _arts_extra_haiku
+        _ARTS_PRIORITARIOS_LOCAL = _ARTS_PRIORITARIOS if isinstance(_ARTS_PRIORITARIOS, set) else {"33", "58", "67", "62", "64", "61", "52", "53"}
+        _arts_semilla_directa = (
+            [a for a in _arts_semilla_directa_raw if a in _ARTS_PRIORITARIOS_LOCAL] +
+            [a for a in _arts_semilla_directa_raw if a not in _ARTS_PRIORITARIOS_LOCAL]
+        )
     if verbose:
         if _arts_raw:
             print(f"  [FIX-C raw] Articulos por keywords del query original: {_arts_raw}")
@@ -3241,26 +3315,25 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     # multa, remision). Cada sub-query corre buscar() en paralelo con _API_POOL.
     # Los resultados se fusionan al pool principal antes del reranker.
     # Costo: 0 llamadas API extra. Latencia: +0.5-1s (FAISS es local).
-    _cats_opt1 = _detectar_categoria_infraccion(query)  # ahora es lista
-    _cat_opt1  = _cats_opt1[0] if _cats_opt1 else None  # primaria para sub-queries
+    # Sub-queries por categoría: SOLO ruta vial (anexan jerga corralón/placa/UMA).
     _subqueries_extra: List[str] = []
-    if _cat_opt1:
-        # Union de arts de TODAS las categorias detectadas para sub-queries mas ricas
-        _arts_cat: List[str] = []
-        _seen_arts_cat: set = set()
-        for _c in _cats_opt1:
-            for _a in _CATEGORIA_ARTICULOS.get(_c, []):
-                if _a not in _seen_arts_cat:
-                    _seen_arts_cat.add(_a)
-                    _arts_cat.append(_a)
-        # Sub-query 1: monto de multa y UMA
-        _subqueries_extra.append(f"{query} monto multa UMA sancion economica importe")
-        # Sub-query 2: sanciones accesorias (remision, puntos, retencion)
-        if any(a in _arts_cat for a in ["67", "65", "66"]):
-            _subqueries_extra.append(f"{query} retencion placa corralon deposito remision puntos licencia")
-        # Sub-query 3: procedimiento (pago, descuento, recuperacion)
-        if "62" in _arts_cat:
-            _subqueries_extra.append(f"{query} pago multa procedimiento recuperacion descuento")
+    _cat_opt1 = None
+    if not _es_escudo:
+        _cats_opt1 = _detectar_categoria_infraccion(query)
+        _cat_opt1  = _cats_opt1[0] if _cats_opt1 else None
+        if _cat_opt1:
+            _arts_cat: List[str] = []
+            _seen_arts_cat: set = set()
+            for _c in _cats_opt1:
+                for _a in _CATEGORIA_ARTICULOS.get(_c, []):
+                    if _a not in _seen_arts_cat:
+                        _seen_arts_cat.add(_a)
+                        _arts_cat.append(_a)
+            _subqueries_extra.append(f"{query} monto multa UMA sancion economica importe")
+            if any(a in _arts_cat for a in ["67", "65", "66"]):
+                _subqueries_extra.append(f"{query} retencion placa corralon deposito remision puntos licencia")
+            if "62" in _arts_cat:
+                _subqueries_extra.append(f"{query} pago multa procedimiento recuperacion descuento")
 
     while intento < max_iteraciones:
         intento += 1
@@ -3278,6 +3351,7 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
             _indice_precargado,
             query_juridica_loop if not query_dirigida else None,
             True,  # _skip_reranker
+            _es_escudo,
         )
 
         # Sub-busquedas paralelas (solo primera iteracion para no multiplicar en retries)
@@ -3362,7 +3436,10 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         # OPCION 2 — Inyeccion por categoria: antes de FIX-C, ampliar el pool
         # con los articulos obligatorios de la categoria detectada (velocidad,
         # alcohol, estacionamiento, etc.). Sin costo API, sin latencia.
-        pool, _cat_detectada = _inyectar_por_categoria(query, registros, pool)
+        if _es_escudo:
+            _cat_detectada = None
+        else:
+            pool, _cat_detectada = _inyectar_por_categoria(query, registros, pool)
         if verbose and _cat_detectada:
             _n_cat = sum(1 for i in pool if i.get("_categoria_directa"))
             print(f"  [OPT2] categoria='{_cat_detectada}' -> +{_n_cat} chunks obligatorios en pool")
@@ -3371,7 +3448,8 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         # Garantiza que la prohibicion de dispositivos al conducir llegue al
         # generador aunque BM25 la pierda por plural y RRF la hunda. $0, UNION pura.
         _n_antes_cel = len(pool)
-        pool = _inyectar_celular(query, query_juridica_loop, registros, pool)
+        if not _es_escudo:
+            pool = _inyectar_celular(query, query_juridica_loop, registros, pool)
         if verbose:
             _n_cel = sum(1 for i in pool if i.get("_inyectado_keyword") == "celular")
             if _n_cel:
@@ -3453,6 +3531,7 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         if len(pool_para_reranker) >= 2:
             chunks_finales = reranker_haiku(
                 query_juridica_loop, pool_para_reranker, MAX_CHUNKS_LLM, api_key,
+                _system_prompt=(RR_SYSTEM_PROMPT_ESCUDO if _es_escudo else ""),
             )
         else:
             chunks_finales = pool_para_reranker[:MAX_CHUNKS_LLM]
@@ -3499,10 +3578,23 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
             item.get("_inyectado_keyword") or item.get("_semilla_directa")
             for item in pool_ensamblado
         )
-        evaluacion = evaluar_contexto_haiku(
-            query, chunks_para_evaluar, api_key,
-            _bypass_local=_hay_inyectados,
-        )
+        if _es_escudo:
+            # Sin evaluador vial: sus heurísticas (sanción-line, corralón, UMA) no
+            # aplican y con MAX_AGENTIC_ITERATIONS=1 producían bloqueado=True ->
+            # HTTP 422 -> respuesta vacía (los 6 casos "colgados"). Confiar en el
+            # reranker; el generador (SYSTEM_PROMPT_ESCUDO) ya sabe admitir con
+            # honestidad si un dato puntual no está en los fragmentos.
+            evaluacion = {
+                "suficiente": True,
+                "razon": "escudo: retrieval neutro, sin evaluador vial",
+                "segunda_busqueda": "",
+                "metodo": "escudo_neutral",
+            }
+        else:
+            evaluacion = evaluar_contexto_haiku(
+                query, chunks_para_evaluar, api_key,
+                _bypass_local=_hay_inyectados,
+            )
 
         paso = {
             "intento":          intento,
