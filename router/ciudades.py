@@ -148,7 +148,7 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
     # Colecciones gateadas por entitlement B2B
     SOLO_B2B = {"CARRETERAS-FEDERAL-B2B"}
     # Colecciones solo visibles para el admin (escudo legal — en beta, sin abrir al publico aun)
-    SOLO_ADMIN = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
+    SOLO_ADMIN = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX"}
 
     out: List[str] = []
     # CDMX (layout legacy o dedicado)
@@ -160,6 +160,8 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
             if not sub.is_dir():
                 continue
             nombre = sub.name.upper()
+            if nombre.startswith("_"):
+                continue  # carpetas internas/backups (_FISCAL-SAT_bak_74, etc.): nunca en selector
             if nombre in SIEMPRE_EXCLUIDAS:
                 continue
             if nombre in SOLO_B2B and not es_b2b:
