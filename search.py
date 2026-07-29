@@ -4215,6 +4215,24 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
                     "FUENTE: Art. 67 (remisión al depósito) y Art. 50 (límite de alcohol) — "
                     "Reglamento de Tránsito de la CDMX."
                 )
+            elif str(_ciudad).strip().upper() == "COMEX":
+                # BUG 1 (#80) — COMEX NO es ruta escudo (conserva su pipeline agéntico
+                # completo validado en #79 con 0 alucinación), pero su fallback NO debe
+                # citar el "Reglamento de Tránsito". Fix aislado: marco legal aduanero,
+                # sin tocar el ruteo de recuperación. Reversible.
+                _marco_comex = "la Ley Aduanera / RGCE 2026 / T-MEC / IMMEX"
+                _cita_comex = (
+                    (_cita_fuente + " de " + _marco_comex)
+                    if (_arts_fuente and _cita_fuente != "el Reglamento de Tránsito vigente")
+                    else _marco_comex
+                )
+                texto_bloqueado = (
+                    "Sobre este punto me falta información para confirmártelo con total certeza "
+                    "a partir de la fuente disponible, así que prefiero no afirmar algo que "
+                    "pueda no ser exacto. Te recomiendo verificarlo directamente en "
+                    + _cita_comex + ", o consultarlo con la autoridad correspondiente "
+                    "(SAT/ANAM, tu agente aduanal o un especialista en comercio exterior) antes de actuar."
+                )
             else:
                 texto_bloqueado = (
                     "Sobre este punto me falta información para confirmártelo con total certeza "
