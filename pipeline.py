@@ -301,8 +301,10 @@ TERMINOLOGIA_UNIFICADA = {
     "traffic":          "transito",
     "pedestrian":       "peaton",
     "pedestrians":      "peatones",
-    "fine":             "multa",
-    "fines":            "multas",
+    # NO mapear "fine"/"fines": la palabra ESPAÑOLA "fines" (propositos/objetivos)
+    # es comunisima en corpus legal ("fines no lucrativos", "para los fines de esta Ley")
+    # y quedaba corrompida a "multas" (213+ casos en FISCAL). El ingles "fine/fines"
+    # no aparece en reglamentos mexicanos. Ver HANDOFF #75 §1 (2b).
     "license":          "licencia",
     "penalty":          "sancion",
     "penalties":        "sanciones",
@@ -688,30 +690,20 @@ def _sa_cch(art_num: str, frac_label: str, letras: List[str], frac_desc: str) ->
 
 
 def _sa_trocear(texto: str, art_num: str, frac: str) -> List[Dict[str, Any]]:
-    """Divide texto en chunks respetando CHUNK_SIZE."""
+    """Divide texto en chunks respetando CHUNK_SIZE.
+    PASO 2a (#74): usa _dividir_respetando_fronteras — recurre a separadores finos
+    (\\n\\n -> \\n -> '. ' -> ... -> palabra) para que un párrafo denso mayor a
+    CHUNK_SIZE NO se emita entero (bug que cortaba a media frase en Ley de Derechos)."""
     if len(texto) <= CHUNK_SIZE:
         if len(texto.strip()) >= MIN_CHUNK_CHARS:
             return [{"texto": texto.strip(), "art": art_num, "frac": frac}]
         return []
-    trozos: List[str] = []
-    for sep in ["\n\n", "\n", ". "]:
-        partes = texto.split(sep)
-        acum = ""
-        for p in partes:
-            cand = (acum + sep + p).strip() if acum else p.strip()
-            if len(cand) <= CHUNK_SIZE:
-                acum = cand
-            else:
-                if len(acum.strip()) >= MIN_CHUNK_CHARS:
-                    trozos.append(acum.strip())
-                acum = p.strip()
-        if len(acum.strip()) >= MIN_CHUNK_CHARS:
-            trozos.append(acum.strip())
-        if trozos:
-            return [{"texto": t, "art": art_num, "frac": frac} for t in trozos]
-    if len(texto.strip()) >= MIN_CHUNK_CHARS:
-        return [{"texto": texto[:CHUNK_SIZE].strip(), "art": art_num, "frac": frac}]
-    return []
+    partes = _dividir_respetando_fronteras(texto, CHUNK_SIZE, _SEPARADORES_RECURSIVOS)
+    return [
+        {"texto": p.strip(), "art": art_num, "frac": frac}
+        for p in partes
+        if len(p.strip()) >= MIN_CHUNK_CHARS
+    ]
 
 
 def _chunk_articulo_structure_aware(art_num: str, art_text: str) -> List[Dict[str, Any]]:
@@ -808,6 +800,38 @@ def _chunk_articulo_structure_aware(art_num: str, art_text: str) -> List[Dict[st
     return chunks_internos
 
 
+# --- PASO 2a (#74): helpers de calidad de chunk ---
+_PAT_TRANSITORIO = re.compile(r"(?im)^\s*(?:art(?:i|í)culo\s+)?transitori", re.MULTILINE)
+# Cuerpo que, quitado el CCH/contexto, es sólo "(Se deroga)" / "Derogado" / "Se deroga."
+_PAT_BASURA_DEROGA = re.compile(
+    r"^[\(\[]?\s*(?:se\s+)?deroga(?:do|da)?\.?\s*[\)\]]?$", re.IGNORECASE
+)
+
+
+def _es_chunk_basura(texto: str) -> bool:
+    """True si el chunk, ignorando el CCH ([Art. N | ...]) y el contexto, no tiene
+    contenido normativo real (sólo '(Se deroga)'/'Derogado' o < MIN_CHUNK_CHARS útiles)."""
+    # Quitar líneas de header contextual: CCH "[...]" y "Artículo N.-" pelón.
+    cuerpo_lineas = []
+    for ln in texto.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if s.startswith("[") and s.rstrip().endswith("]"):
+            continue
+        if re.match(r"^Art(?:i|í)culo\s+[\w.\-]+\.?-?$", s, re.IGNORECASE):
+            continue
+        cuerpo_lineas.append(s)
+    cuerpo = " ".join(cuerpo_lineas).strip()
+    cuerpo = re.sub(r"^Art(?:i|í)culo\s+[\w.\-]+\s*\.?-?\s*", "", cuerpo, flags=re.IGNORECASE)
+    cuerpo = cuerpo.strip()
+    if _PAT_BASURA_DEROGA.match(cuerpo):
+        return True
+    if len(cuerpo) < MIN_CHUNK_CHARS and "deroga" in cuerpo.lower():
+        return True
+    return False
+
+
 def chunking_legal_semantico_v2(texto: str) -> List[Dict[str, Any]]:
     """
     Fase 5.1 Bug 11 fix: chunker structure-aware.
@@ -818,8 +842,11 @@ def chunking_legal_semantico_v2(texto: str) -> List[Dict[str, Any]]:
     if not texto:
         return []
 
+    # PASO 2a (#74): captura sufijos completos de artículo: "5o.-E", "4o.-C",
+    # "69-B", "27 Bis" — sin tragarse la primera palabra del cuerpo del artículo.
     pat_art = re.compile(
-        r"(?im)^Art(?:i|í)culo\s+(\d+[A-Za-z]?)[^\n]*", re.MULTILINE
+        r"(?im)^Art(?:i|í)culo\s+(\d+[oO°]?\.?(?:-[A-Za-z])?(?:\s+(?:Bis|Ter|Qu[aá]ter))?)[^\n]*",
+        re.MULTILINE,
     )
     art_matches = list(pat_art.finditer(texto))
 
@@ -850,12 +877,22 @@ def chunking_legal_semantico_v2(texto: str) -> List[Dict[str, Any]]:
             if jerq_extraida.get("capitulo"):
                 jerarquia["capitulo"] = jerq_extraida["capitulo"]
 
+            # PASO 2a (#74): DROP de chunks basura tipo "(Se deroga)" / "Se deroga"
+            # que solo aportan ruido (el diagnóstico halló 392 en FISCAL-SAT).
+            if _es_chunk_basura(t):
+                continue
+
+            # PASO 2a (#74): etiquetar transitorios para no confundirlos con
+            # articulado vigente en el grounding.
+            es_transitorio = bool(_PAT_TRANSITORIO.search(t))
+
             chunks.append({
                 "texto":             t,
                 "offset_inicio":     loc,
                 "offset_fin":        loc_fin,
                 "chunking_strategy": "structure_aware",
                 "jerarquia":         jerarquia,
+                "tipo":              "transitorio" if es_transitorio else "articulo",
             })
 
     return chunks
@@ -1229,6 +1266,70 @@ def fase_2_consolidar() -> List[Path]:
 # FASE 4: LIMPIEZA Y NORMALIZACION
 # ============================================================
 
+# --- PASO 2a (#74): limpieza estructural de ruido de PDF legal ---
+# Headers repetidos por página, pies "N de M", marcadores de página y sellos
+# incrustados que el diagnóstico del #74 encontró contaminando 48-63% de los chunks.
+_RUIDO_CAMARA_LINEA = re.compile(
+    r"(?im)^.*C[ÁA]MARA\s+DE\s+DIPUTADOS\s+DEL\s+H\.?\s+CONGRESO\s+DE\s+LA\s+UNI[ÓO]N.*$"
+)
+_RUIDO_SECRETARIA = re.compile(
+    r"(?im)^\s*Secretar[ií]a\s+(?:General|de\s+Servicios\s+Parlamentarios)\s*$"
+)
+# Marcadores de página "--- Pagina 12 ---" / "## Pagina 12"
+_RUIDO_PAGINA_MARK = re.compile(r"(?im)^\s*(?:-{2,}\s*|#{1,3}\s*)P[áa]gina\s+\d+\s*-*\s*$")
+# Pie de página "1 de 128", "12 de 300"
+_RUIDO_PIE_PAGINA = re.compile(r"(?im)^\s*\d+\s+de\s+\d+\s*$")
+# Sello de promulgación "Al margen un sello con el Escudo Nacional... República."
+_RUIDO_SELLO = re.compile(
+    r"Al margen un sello con el Escudo Nacional.*?(?:Presidencia de la Rep[úu]blica|Estados Unidos Mexicanos)\.?",
+    re.IGNORECASE | re.DOTALL,
+)
+# NO borrar: metadata legal útil (reformas/adiciones).
+_METADATA_LEGAL = re.compile(
+    r"(?i)(reformad|adicionad|derogad|reforma\s+DOF|fe\s+de\s+erratas)"
+)
+# Contenido normativo que jamás debe tratarse como running-header aunque se repita.
+_ES_CONTENIDO = re.compile(
+    r"(?i)^\s*(?:art(?:i|í)culo|fracci|transitori|cap[ií]tulo|t[ií]tulo|secci)"
+)
+
+
+def _quitar_running_headers(texto: str) -> str:
+    """Elimina encabezados/pies de página que se REPITEN idénticos en muchas
+    páginas (título del documento corriendo arriba, etc.). Genérico: cualquier
+    línea corta que aparezca >=4 veces y no sea contenido/metadata legal."""
+    from collections import Counter
+    lineas = texto.splitlines()
+    strip = [l.strip() for l in lineas]
+    cont = Counter(s for s in strip if s)
+
+    def es_running(s: str) -> bool:
+        if not s or len(s) > 90:
+            return False
+        if cont[s] < 4:
+            return False
+        if _ES_CONTENIDO.match(s):
+            return False
+        if _METADATA_LEGAL.search(s):
+            return False
+        # Debe parecer un encabezado (sin puntuación de oración interna larga)
+        return True
+
+    return "\n".join(l for l, s in zip(lineas, strip) if not es_running(s))
+
+
+def _limpiar_ruido_estructural(texto: str) -> str:
+    """Borra ruido estructural del PDF (headers/pies/sellos/marcadores de página)
+    preservando metadata legal como 'Artículo reformado DOF...'. Todo $0."""
+    texto = _RUIDO_SELLO.sub("", texto)
+    texto = _RUIDO_CAMARA_LINEA.sub("", texto)
+    texto = _RUIDO_SECRETARIA.sub("", texto)
+    texto = _RUIDO_PAGINA_MARK.sub("", texto)
+    texto = _RUIDO_PIE_PAGINA.sub("", texto)
+    texto = _quitar_running_headers(texto)
+    return texto
+
+
 def fase_4_limpiar_normalizar() -> Dict[str, Any]:
     separador("FASE 4: LIMPIEZA Y NORMALIZACION")
 
@@ -1265,6 +1366,10 @@ def fase_4_limpiar_normalizar() -> Dict[str, Any]:
 
     def limpiar_texto(texto: str) -> str:
         texto = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", texto)
+        # --- PASO 2a (#74): limpieza ESTRUCTURAL antes de chunkear ---
+        # Elimina ruido incrustado por página que contamina los chunks. NO toca
+        # metadata legal util ("Articulo reformado DOF...", "Parrafo reformado DOF...").
+        texto = _limpiar_ruido_estructural(texto)
         texto = re.sub(r"[ \t]+", " ", texto)
         texto = re.sub(r"\n{3,}", "\n\n", texto)
         lineas = [l.rstrip() for l in texto.splitlines()]
@@ -1421,6 +1526,7 @@ def fase_5_chunk_enrich(ciudad: str = "") -> Dict[str, Any]:
                 "capitulo":        jerarquia.get("capitulo", ""),
                 "articulo":        jerarquia.get("articulo", ""),
                 "fraccion":        jerarquia.get("fraccion", ""),
+                "tipo":            chunk_raw.get("tipo", "articulo"),
                 "contexto_global": contexto_global,
                 # Metadatos del proyecto
                 "owner":        schema.get("owner", ""),
@@ -1708,6 +1814,9 @@ def fase_7_indexar(ciudad: str = "") -> Dict[str, Any]:
             "capitulo":      chunk_data.get("capitulo", ""),
             "articulo":      chunk_data.get("articulo", ""),
             "fraccion":      chunk_data.get("fraccion", ""),
+            # BUG #75 §1.2: propagar 'tipo' (articulo/transitorio) a metadata para
+            # habilitar filtro de transitorios en retrieval. Se genera en Fase 5.
+            "tipo":          chunk_data.get("tipo", "articulo"),
             "contexto_global": chunk_data.get("contexto_global", ""),
             "owner":         chunk_data.get("owner", ""),
             "version":       chunk_data.get("version", "1.0"),
