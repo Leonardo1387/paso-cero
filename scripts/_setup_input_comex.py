@@ -21,6 +21,48 @@ ROOT_INCLUDE = [
     "CFF.pdf", "LFD.pdf", "LIEPS.pdf", "LIVA.pdf", "RMF_2026.pdf",
     "Carta_Porte_31.pdf",
 ]
+
+# --- LOTE 1 COMEX (#84): SOLO PROSA -> FAISS. Dato duro (tarifas/fracciones/
+#     catalogos c_*/tabuladores .xlsx) NO va aqui: ruta determinista. ---
+LOTE1_COMEX = [
+    # LIGIE en prosa (Notas Nacionales DOF + Reglas Grales/Complementarias).
+    # OJO: LIGIE_Unificada_TIGIE (tarifa 1315pg) queda FUERA = dato duro.
+    "DOF_LIGIE.pdf",
+    "REGLASGENERALES-FEB24-LIGIE_20240228-20240228.pdf",
+    "REGLASCOMPLEMENTARIAS-LIGIE_20240228-20240228.pdf",
+    "Ley_Comercio_Exterior.pdf",
+    "Instructivo_ComplementoCartaPorte_Aereo_31.pdf",
+    "Instructivo_ComplementoCartaPorte_Autotransporte_31.pdf",
+    "Instructivo_ComplementoCartaPorte_Ferroviario_31.pdf",
+    "Instructivo_ComplementoCartaPorte_Maritimo_31.pdf",
+    "guia-completo-carta-porte.pdf",
+    "Anexo_20_Guia_de_llenado_CFDI.pdf",
+    "Anexo24delasRGCEpara2026.pdf",
+    # Anexos RGCE 2026 clasificados PROSA (los de tablas de fracciones se excluyen)
+    "Anexo1delasRGCEpara2026.pdf", "Anexo2delasRGCEpara2026.pdf",
+    "Anexo3delasRGCEpara2026.pdf", "Anexo4delasRGCEpara2026.pdf",
+    "Anexo5delasRGCEpara2026.pdf", "Anexo6delasRGCEpara2026.pdf",
+    "Anexo11delasRGCEpara2026.pdf", "Anexo12delasRGCEpara2026.pdf",
+    "Anexo15delasRGCEpara2026.pdf", "Anexo16delasRGCEpara2026.pdf",
+    "Anexo18delasRGCEpara2026.pdf", "Anexo19delasRGCEpara2026.pdf",
+    "Anexo22delasRGCEpara2026.pdf", "Anexo25delasRGCEpara2026.pdf",
+    "Anexo26delasRGCEpara2026.pdf", "Anexo30delasRGCEpara2026.pdf",
+    # 21 Notas Nacionales TIGIE (convertidas .DOCX -> PDF de texto por _lote1_prep_comex.py)
+    "NotasNacionalesTIGIE_SeccionI.pdf", "NotasNacionalesTIGIE_SeccionII.pdf",
+    "NotasNacionalesTIGIE_SeccionIII.pdf", "NotasNacionalesTIGIE_SeccionIV.pdf",
+    "NotasNacionalesTIGIE_SeccionV.pdf", "NotasNacionalesTIGIE_SeccionVI.pdf",
+    "NotasNacionalesTIGIE_SeccionVII.pdf", "NotasNacionalesTIGIE_SeccionVIII.pdf",
+    "NotasNacionalesTIGIE_SeccionIX.pdf", "NotasNacionalesTIGIE_SeccionX.pdf",
+    "NotasNacionalesTIGIE_SeccionXI.pdf", "NotasNacionalesTIGIE_SeccionXII.pdf",
+    "NotasNacionalesTIGIE_SeccionXIII.pdf", "NotasNacionalesTIGIE_SeccionXIV.pdf",
+    "NotasNacionalesTIGIE_SeccionXV.pdf", "NotasNacionalesTIGIE_SeccionXVI.pdf",
+    "NotasNacionalesTIGIE_SeccionXVII.pdf", "NotasNacionalesTIGIE_SeccionXVIII.pdf",
+    "NotasNacionalesTIGIE_SeccionXIX.pdf", "NotasNacionalesTIGIE_SeccionXX.pdf",
+    "NotasNacionalesTIGIE_SeccionXXI.pdf",
+]
+ROOT_INCLUDE = ROOT_INCLUDE + LOTE1_COMEX
+
+# LIGIE_TIGIE.pdf / LIGIE_DOF.pdf = TARIFA tabular (dato duro) -> siguen excluidos.
 ROOT_EXCLUDE = {"RGCE_2026_compilado.pdf", "LIGIE_TIGIE.pdf", "LIGIE_DOF.pdf"}
 
 INPUT.mkdir(parents=True, exist_ok=True)

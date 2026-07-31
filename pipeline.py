@@ -1279,6 +1279,10 @@ _RUIDO_SECRETARIA = re.compile(
 _RUIDO_PAGINA_MARK = re.compile(r"(?im)^\s*(?:-{2,}\s*|#{1,3}\s*)P[áa]gina\s+\d+\s*-*\s*$")
 # Pie de página "1 de 128", "12 de 300"
 _RUIDO_PIE_PAGINA = re.compile(r"(?im)^\s*\d+\s+de\s+\d+\s*$")
+# Pie de página vertical/columnar "Página\n\n76\n\nde\n\n98" (tablas extraídas por
+# columnas parten el pie en 1 palabra/linea). "Página N de M" es SIEMPRE pie -> seguro
+# borrarlo aunque haya saltos de linea intermedios.
+_RUIDO_PIE_VERTICAL = re.compile(r"(?i)\bP[áa]gina\s+\d+\s+de\s+\d+\b")
 # Sello de promulgación "Al margen un sello con el Escudo Nacional... República."
 _RUIDO_SELLO = re.compile(
     r"Al margen un sello con el Escudo Nacional.*?(?:Presidencia de la Rep[úu]blica|Estados Unidos Mexicanos)\.?",
@@ -1325,6 +1329,7 @@ def _limpiar_ruido_estructural(texto: str) -> str:
     texto = _RUIDO_CAMARA_LINEA.sub("", texto)
     texto = _RUIDO_SECRETARIA.sub("", texto)
     texto = _RUIDO_PAGINA_MARK.sub("", texto)
+    texto = _RUIDO_PIE_VERTICAL.sub("", texto)
     texto = _RUIDO_PIE_PAGINA.sub("", texto)
     texto = _quitar_running_headers(texto)
     return texto
