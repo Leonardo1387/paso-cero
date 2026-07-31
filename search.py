@@ -4771,6 +4771,28 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     _re_pref = re.compile(r"^(?:AERO|SA|TABULADOR)-", re.I)
     arts_en_contexto  = {_re_pref.sub("", a) for a in arts_en_contexto}
     arts_con_score_ok = {_re_pref.sub("", a) for a in arts_con_score_ok}
+
+    # -----------------------------------------------------------------------
+    # R1c (Jul 2026, HANDOFF #88) — NORMALIZAR FORMATO DE ARTICULO EN COLECCION
+    # COMEX antes de comparar. Falso bloqueo confirmado en scripts/_diag_grounding_comex.py:
+    # la prosa COMEX guarda el campo metadata 'articulo' con formato NO-pelado
+    # ("100." con punto final [3751 chunks], "288-A", "137 bis", "19-C", ...),
+    # mientras que el numero que se cosecha de la RESPUESTA de Sonnet es el entero
+    # pelado (regex r"art\.?\s*(\d+)" -> "100"/"288"/"137"). Por eso la igualdad
+    # exacta fallaba ('100' != '100.') y el guardrail vetaba respuestas COMEX
+    # CORRECTAS con costo $0 (mismo sintoma que R1/R1b, distinta causa de formato).
+    # Aqui se AGREGA (no se reemplaza) la forma pelada = ENTERO LIDER del token de
+    # articulo del contexto, SOLO para la comparacion de grounding y SOLO para COMEX
+    # (el dominio vial y las demas ramas quedan intactos). El lado de la RESPUESTA ya
+    # es entero pelado, asi que esto solo convierte un falso bloqueo en permitir; los
+    # guards anti-alucinacion (excepcion inventada, cita de ley externa, alcohol) ya
+    # corrieron ARRIBA y no se relajan.
+    if str(ciudad).strip().upper() == "COMEX":
+        def _entero_lider(_a):
+            _m = re.match(r"\s*(\d+)", str(_a))
+            return _m.group(1) if _m else None
+        arts_en_contexto  |= {n for a in arts_en_contexto  if (n := _entero_lider(a))}
+        arts_con_score_ok |= {n for a in arts_con_score_ok if (n := _entero_lider(a))}
     # RECOMPUTAR art_verificado con el contexto YA normalizado. Se calculo arriba
     # (~3995) ANTES de quitar el prefijo, asi que para chunks AERO-/SA-/TABULADOR-
     # daba False ('62' != 'SA-62') aunque el articulo SI este en el contexto. Eso
