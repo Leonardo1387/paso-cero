@@ -1,0 +1,105 @@
+[
+  {
+    "tag": "Q3-cartaporte-nodos",
+    "rama": "COMEX",
+    "texto_final": "Sobre este punto me falta información para confirmártelo con total certeza a partir de la fuente disponible, así que prefiero no afirmar algo que pueda no ser exacto. Te recomiendo verificarlo directamente en los Art. RGCE-1.9.16, RGCE-3.1.32, RGCE-3.7.30 y RGCE-4.5.3 de la Ley Aduanera / RGCE 2026 / T-MEC / IMMEX, o consultarlo con la autoridad correspondiente (SAT/ANAM, tu agente aduanal o un especialista en comercio exterior) antes de actuar.",
+    "capturas": [
+      {
+        "ciudad": "COMEX",
+        "respuesta_sonnet_cruda": "VEREDICTO: Los fragmentos indexados de las RGCE 2026 no contienen el Instructivo del Complemento Carta Porte ni un listado de nodos/campos obligatorios cuya omisión genere infracción aduanera o fiscal en traslados por carretera federal.\n\n- Lo que sí establecen las RGCE 2026 aquí disponibles es la obligación de transmitir electrónicamente datos del CFDI/documento de valor, RFC del destinatario/comprador/vendedor y, en hidrocarburos, cantidad y unidad de medida TIGIE, previo al despacho aduanero.\n- Para el detalle completo del Complemento Carta Porte (nodos obligatorios, versión vigente y consecuencias de omisión), la fuente oficial es el Anexo 20 y el Instructivo publicado por el SAT en su portal, no indexado en este contexto.\n- Acude al SAT (sat.gob.mx) o a PRODECON si ya existe una infracción notificada; documenta el CFDI emitido, el pedimento de importación y el comprobante de traslado.\n\nFUENTE: Art. RGCE-1.9.16 — Reglas Generales de Comercio Exterior (RGCE_2026)",
+        "arts_regex_en_respuesta": [],
+        "arts_metadata_en_contexto": [
+          "RGCE-1.9.16",
+          "RGCE-3.1.32",
+          "RGCE-3.7.30",
+          "RGCE-4.5.3"
+        ],
+        "veredicto": {
+          "grounded": false,
+          "razon": "El contexto no contiene el Instructivo del Complemento Carta Porte ni especifica nodos/campos obligatorios cuya omisión ",
+          "accion": "bloquear",
+          "metodo": "haiku_guardrail",
+          "arts_respuesta": [],
+          "arts_verificados": []
+        }
+      }
+    ],
+    "guardrail_interceptado": true
+  },
+  {
+    "tag": "Q4-IMMEX-IVA",
+    "rama": "COMEX",
+    "texto_final": "Sobre este punto me falta información para confirmártelo con total certeza a partir de la fuente disponible, así que prefiero no afirmar algo que pueda no ser exacto. Te recomiendo verificarlo directamente en los Art. RGCE-5.2.5, RGCE-7.1.12, RGCE-7.1.2 y RGCE-7.3.4 de la Ley Aduanera / RGCE 2026 / T-MEC / IMMEX, o consultarlo con la autoridad correspondiente (SAT/ANAM, tu agente aduanal o un especialista en comercio exterior) antes de actuar.",
+    "capturas": [
+      {
+        "ciudad": "COMEX",
+        "respuesta_sonnet_cruda": "VEREDICTO: Los fragmentos indexados no contienen el detalle completo de los requisitos para el crédito fiscal del 100% de IVA en importaciones temporales bajo IMMEX; solo se mencionan condiciones parciales de acceso al Registro de Certificación modalidad IVA e IEPS.\n\n- Lo que sí consta en los fragmentos: debes tener al menos 10 trabajadores registrados ante el IMSS con cuotas al corriente, acreditar inversión en territorio nacional y que tus proveedores no estén en listas negras del SAT.\n- Las mercancías a importar deben estar listadas en el Anexo 28 del RGCE y autorizadas expresamente en tu programa IMMEX por la Secretaría de Economía conforme al Decreto IMMEX y sus Anexos.\n- Para obtener el detalle completo y actualizado de requisitos, acude al SAT (sat.gob.mx) o a la Ventanilla Digital de Comercio Exterior (VUCEM), y consulta directamente el Art. 28-A de la Ley del IVA y el Art. 15-A de la Ley del IEPS en su versión vigente; documenta tu programa IMMEX, nómina IMSS y comprobantes de inversión antes de iniciar el trámite.\n\nFUENTE: Art. RGCE-7.1.2 — Reglas Generales de Comercio Exterior (RGCE_2026)",
+        "arts_regex_en_respuesta": [
+          "15",
+          "28"
+        ],
+        "arts_metadata_en_contexto": [
+          "RGCE-5.2.5",
+          "RGCE-7.1.12",
+          "RGCE-7.1.2",
+          "RGCE-7.3.4"
+        ],
+        "veredicto": {
+          "grounded": false,
+          "razon": "articulos citados ['15', '28'] no encontrados en contexto (contexto tiene: ['5', '5.2.5', '7', '7.1.12', '7.1.2', '7.3.4', 'RGCE-5.2.5', 'RGCE-7.1.12', 'RGCE-7.1.2', 'RGCE-7.3.4']) | arts con score>=4.0: ['7', '7.1.12', 'RGCE-7.1.12']",
+          "accion": "bloquear",
+          "metodo": "heuristica_local",
+          "arts_respuesta": [
+            "15",
+            "28"
+          ],
+          "arts_verificados": []
+        }
+      }
+    ],
+    "guardrail_interceptado": true
+  },
+  {
+    "tag": "Q9-LISR-residentes-ext",
+    "rama": "FISCAL-SAT",
+    "texto_final": "VEREDICTO: Los pagos por asistencia técnica o regalías a residentes en el extranjero son deducibles solo si cumplen tres requisitos simultáneos establecidos en la Ley del ISR.\n\n- El proveedor extranjero debe acreditar ante el SAT que posee elementos técnicos propios para prestar el servicio, que lo presta de forma directa (no a través de terceros, salvo excepciones del Art. 15-D del CFF), y que el servicio se ejecuta efectivamente, no como mera posibilidad.\n- Si el pago constituye ingreso para un residente en el extranjero, se aplicará retención del 25% sobre el monto bruto sin deducción alguna cuando la fuente de riqueza esté en México (bienes/derechos aprovechados en el país o pagador residente nacional).\n- Documenta el contrato, comprobantes de pago, evidencia de la prestación efectiva del servicio y los elementos técnicos del proveedor; ante cualquier duda o rechazo de deducción, acude al SAT o a PRODECON.\n\nFUENTE: Art. 143, Frac. X y Art. 167, Frac. II — Ley del ISR; Art. 15-B — Código Fiscal de la Federación",
+    "capturas": [
+      {
+        "ciudad": "FISCAL-SAT",
+        "respuesta_sonnet_cruda": "VEREDICTO: Los pagos por asistencia técnica o regalías a residentes en el extranjero son deducibles solo si cumplen tres requisitos simultáneos establecidos en la Ley del ISR.\n\n- El proveedor extranjero debe acreditar ante el SAT que posee elementos técnicos propios para prestar el servicio, que lo presta de forma directa (no a través de terceros, salvo excepciones del Art. 15-D del CFF), y que el servicio se ejecuta efectivamente, no como mera posibilidad.\n- Si el pago constituye ingreso para un residente en el extranjero, se aplicará retención del 25% sobre el monto bruto sin deducción alguna cuando la fuente de riqueza esté en México (bienes/derechos aprovechados en el país o pagador residente nacional).\n- Documenta el contrato, comprobantes de pago, evidencia de la prestación efectiva del servicio y los elementos técnicos del proveedor; ante cualquier duda o rechazo de deducción, acude al SAT o a PRODECON.\n\nFUENTE: Art. 143, Frac. X y Art. 167, Frac. II — Ley del ISR; Art. 15-B — Código Fiscal de la Federación",
+        "arts_regex_en_respuesta": [
+          "143",
+          "15",
+          "167"
+        ],
+        "arts_metadata_en_contexto": [
+          "11",
+          "143",
+          "15-B",
+          "153",
+          "167.",
+          "24",
+          "25",
+          "29."
+        ],
+        "veredicto": {
+          "grounded": true,
+          "razon": "heuristica_local: articulo citado verificado en contexto",
+          "accion": "permitir",
+          "metodo": "heuristica_local",
+          "arts_respuesta": [
+            "143",
+            "15",
+            "167"
+          ],
+          "arts_verificados": [
+            "143",
+            "15",
+            "167"
+          ]
+        }
+      }
+    ],
+    "guardrail_interceptado": false
+  }
+]

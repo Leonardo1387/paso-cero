@@ -1382,13 +1382,21 @@ SYSTEM_PROMPT = (
 # al meta para que el guardrail trate estos corpus como namespace ajeno a CDMX.
 # La ruta CDMX/vial queda intacta byte a byte (solo se activa por nombre de corpus).
 # ---------------------------------------------------------------------------
-CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
+CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX"}
+# COMEX añadido (handoff #91, Opción A): la sonda $0 demostró que el carril VIAL
+# (_traducir_query_a_juridico + semillas/subqueries CDMX) REESCRIBE la query y
+# DESTRUYE los tokens exactos (T-MEC, Anexo 20, Autotransporte, Código Fiscal)
+# que BM25 —el único recuperador que sirve para docs nombrados— necesita, dejando
+# el objetivo AUSENTE de FAISS en 5/7. El carril neutro (escudo_directo) CONSERVA
+# el loop agéntico + reranker + guardrails (igual que FISCAL-SAT) y solo desactiva
+# el ruido vial. NO toca app.py:187 (dispatcher vial prod usa su propia copia local).
 
 # Nombre legible del marco legal por corpus (para la linea FUENTE y el encuadre).
 _ESCUDO_MARCO = {
     "CONSUMIDOR": "la Ley Federal de Protección al Consumidor / Código Civil Federal",
     "LABORAL":    "la Ley Federal del Trabajo / Ley del Seguro Social",
     "FISCAL-SAT": "el Código Fiscal de la Federación / Ley del IVA / Ley del IEPS / RMF",
+    "COMEX":      "la Ley Aduanera / Ley de Comercio Exterior / T-MEC / TIGIE / RGCE / Decreto IMMEX",
 }
 
 # Traductor NEUTRO (dominio-agnóstico) para Escudo Legal. NO menciona tránsito.
@@ -2242,6 +2250,24 @@ _RRF_PESO_BM25 = 1.0  # FIX B (handoff #48): BM25 x2 -> x1. Diagnostico global $
                       # FAISS#1 correcto fuera del Top-12 en 12/24; con x1 se rescatan
                       # 12/12 sin hundir ninguno nuevo. Reversible: volver a 2.0 restaura
                       # el comportamiento previo al fix. Ver docs/diagnostico_global_resultado_2026-07-07.md
+
+# FRENTE 2 (handoff #91): peso BM25 POR-RAMA para el carril legal-neutro. En COMEX/
+# FISCAL-SAT BM25 es el HÉROE (docs nombrados: T-MEC, Anexo 20, Código Fiscal), pero
+# FAISS semántico (MiniLM) falla y con peso 1.0 el ruido FAISS hunde el doc correcto
+# aguas abajo. La sonda $0 (scripts/_diag_retrieval_estres.py, Paso 5.1) demostró que
+# peso 2.0 rescata Q6 (NotasNacionalesTIGIE #15->#8, entra al top-8) y mejora Q1/Q3/
+# Q10 SIN hundir ninguno. Se aplica SOLO a estas ramas — NO toca el global _RRF_PESO_BM25
+# (=1.0, del vial #48). Ramas viales y no listadas usan el default global. Reversible.
+_RRF_PESO_BM25_POR_RAMA = {
+    "COMEX":      2.0,
+    "FISCAL-SAT": 2.0,
+    # CONSUMIDOR / LABORAL se mantienen en el global 1.0 (validados; sin evidencia $0
+    # aún para subirlos — no arriesgar su verde. Añadir aquí tras probar).
+}
+
+def _peso_bm25_para(filtro_ciudad: str) -> float:
+    """Peso BM25 de la fusión RRF para una rama. Default = global (vial intacto)."""
+    return _RRF_PESO_BM25_POR_RAMA.get(str(filtro_ciudad).strip().upper(), _RRF_PESO_BM25)
 def _rrf_fusion_multi(listas_faiss: list, listas_bm25: list, k: int = 60,
                       peso_bm25: float = _RRF_PESO_BM25) -> List[Tuple[int, float]]:
     """ Fusion RRF ponderada sobre multiples listas de FAISS y BM25. Peso FAISS = 1x | Peso BM25 = peso_bm25 (default 1x tras FIX B). Retorna lista de (idx_global, rrf_score) ordenada desc. """
@@ -2680,6 +2706,7 @@ def buscar(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", text
     rrf_fusionado = _rrf_fusion_multi(
         listas_faiss=[faiss_esp, faiss_abs, faiss_hyde],
         listas_bm25=[bm25_esp, bm25_abs],
+        peso_bm25=_peso_bm25_para(filtro_ciudad),  # FRENTE 2 #91: 2.0 en COMEX/FISCAL, 1.0 (global) en vial
     )
 
     candidatos = []
@@ -4193,9 +4220,14 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             else:
                 _cita_fuente = "el Reglamento de Tránsito vigente"
 
-            if _es_escudo:
+            if _es_escudo and str(_ciudad).strip().upper() != "COMEX":
                 # ESCUDO LEGAL: fallback DOMINIO-NEUTRO (no vial). Nombra el marco legal
                 # del corpus y la autoridad orientadora en vez del "Reglamento de Tránsito".
+                # FIX B (#93): COMEX se EXCLUYE aqui para que caiga en su rama aduanera
+                # dedicada (elif COMEX, abajo) con autoridad "SAT/ANAM, agente aduanal";
+                # de lo contrario el `if _es_escudo` interceptaba COMEX (ahora en
+                # CORPUS_ESCUDO_LEGAL desde #92) y usaba el tono consumidor/laboral
+                # ("PROFECO / autoridad laboral / SAT-PRODECON"), MAL para un demo COMEX.
                 _marco = _ESCUDO_MARCO.get(str(_ciudad).strip().upper(), "la ley aplicable")
                 _cita_ley = (_cita_fuente + " de " + _marco) if _arts_fuente else _marco
                 texto_bloqueado = (
@@ -4773,26 +4805,76 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     arts_con_score_ok = {_re_pref.sub("", a) for a in arts_con_score_ok}
 
     # -----------------------------------------------------------------------
-    # R1c (Jul 2026, HANDOFF #88) — NORMALIZAR FORMATO DE ARTICULO EN COLECCION
-    # COMEX antes de comparar. Falso bloqueo confirmado en scripts/_diag_grounding_comex.py:
-    # la prosa COMEX guarda el campo metadata 'articulo' con formato NO-pelado
-    # ("100." con punto final [3751 chunks], "288-A", "137 bis", "19-C", ...),
-    # mientras que el numero que se cosecha de la RESPUESTA de Sonnet es el entero
-    # pelado (regex r"art\.?\s*(\d+)" -> "100"/"288"/"137"). Por eso la igualdad
-    # exacta fallaba ('100' != '100.') y el guardrail vetaba respuestas COMEX
-    # CORRECTAS con costo $0 (mismo sintoma que R1/R1b, distinta causa de formato).
-    # Aqui se AGREGA (no se reemplaza) la forma pelada = ENTERO LIDER del token de
-    # articulo del contexto, SOLO para la comparacion de grounding y SOLO para COMEX
-    # (el dominio vial y las demas ramas quedan intactos). El lado de la RESPUESTA ya
-    # es entero pelado, asi que esto solo convierte un falso bloqueo en permitir; los
-    # guards anti-alucinacion (excepcion inventada, cita de ley externa, alcohol) ya
-    # corrieron ARRIBA y no se relajan.
-    if str(ciudad).strip().upper() == "COMEX":
-        def _entero_lider(_a):
-            _m = re.match(r"\s*(\d+)", str(_a))
-            return _m.group(1) if _m else None
-        arts_en_contexto  |= {n for a in arts_en_contexto  if (n := _entero_lider(a))}
-        arts_con_score_ok |= {n for a in arts_con_score_ok if (n := _entero_lider(a))}
+    # R1d (Jul 2026, HANDOFF #93) — NORMALIZACION AMPLIA DE FORMATO DE ID DE
+    # ARTICULO para las ramas COMEX y FISCAL-SAT. Sustituye y generaliza a R1c
+    # (#88), que solo cubria COMEX y el "entero lider" y era insuficiente.
+    # DIAGNOSTICO (scripts/_probe_guardrail_veto_93.py): estas ramas guardan el
+    # campo metadata 'articulo' en formatos que NO son el entero pelado que cosecha
+    # el regex de la respuesta (r"art\.?\s*(\d+)" -> "15"/"167"):
+    #   - reglas dotted con prefijo de coleccion: 'RGCE-7.1.2', 'RMF-2.7.7.2.1',
+    #     'INSTRUCTIVOCOM-2.4.1.2', 'IMMEX-s19', 'IMMEX-s31'
+    #   - sufijo alfabetico:  '15-B', '29-A', '288-A', '137 bis', '19-C'
+    #   - punto final:        '167.', '275.', '29.', '100.'
+    # La igualdad exacta fallaba ('15' != 'IMMEX-s19', '167' != '167.') y el
+    # guardrail VETABA respuestas COMEX/FISCAL correctas con costo $0 (mismo sintoma
+    # y misma clase que R1/R1b/R1c, distinta variante de formato). Aqui se AGREGAN
+    # (nunca se reemplazan) TODAS las formas comparables de cada ID a AMBOS lados,
+    # SOLO para COMEX/FISCAL (el dominio vial y las demas ramas quedan intactos).
+    # Solo puede convertir un falso-bloqueo en permitir; los guards anti-alucinacion
+    # (excepcion inventada, cita de ley externa, alcohol) ya corrieron ARRIBA y NO
+    # se relajan. PITFALL cubierto: la normalizacion es "misma familia de ID", no
+    # "cualquier numero" — un 'Art. 999' inventado sigue sin matchear porque 999 no
+    # es forma comparable de ningun ID del contexto (verificado por la probe
+    # tests/probe_noregresion_r1d.py sobre el corpus COMEX/FISCAL real).
+    if str(ciudad).strip().upper() in ("COMEX", "FISCAL-SAT"):
+        _re_pref_dotted = re.compile(
+            r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR)-", re.I
+        )
+
+        def _formas_art(_a):
+            """Devuelve el conjunto de TODAS las formas comparables de un ID de
+            articulo (misma familia normalizada). Nunca inventa numeros ajenos."""
+            _a = str(_a).strip()
+            formas = set()
+            if not _a:
+                return formas
+            formas.add(_a)
+            # 1) quitar prefijo alfabetico de coleccion (RGCE-/RMF-/IMMEX-/...)
+            _core = _re_pref_dotted.sub("", _a).strip()
+            if _core:
+                formas.add(_core)
+            # 2) quitar punto final y espacios sobrantes ('167.' -> '167')
+            _core2 = _core.rstrip(". ").strip()
+            if _core2:
+                formas.add(_core2)
+            # 3) dotted: agregar SOLO el primer entero embebido ('7.1.2' -> '7')
+            #    como forma adicional (por si Sonnet cita el numero base).
+            if "." in _core2:
+                _md = re.match(r"(\d+)", _core2)
+                if _md:
+                    formas.add(_md.group(1))
+            # 4) sufijo alfabetico con guion/espacio ('15-B' / '29 A' / '137 bis')
+            _ms = re.match(r"^(\d+)\s*[-\s]?\s*([A-Za-z]+)$", _core2)
+            if _ms:
+                _num, _suf = _ms.group(1), _ms.group(2)
+                formas.add(_num)                    # '15'
+                formas.add(_num + _suf)             # '15B'
+                formas.add(_num + "-" + _suf)       # '15-B'
+            # 5) prefijo alfabetico + digitos ('s19' -> '19', conservando 's19')
+            _mp = re.match(r"^([A-Za-z]+)(\d+)$", _core2)
+            if _mp:
+                formas.add(_mp.group(2))            # '19'
+            return formas
+
+        def _expandir(_conjunto):
+            _out = set()
+            for _x in _conjunto:
+                _out |= _formas_art(_x)
+            return _out
+
+        arts_en_contexto  = _expandir(arts_en_contexto)
+        arts_con_score_ok = _expandir(arts_con_score_ok)
+        arts_en_respuesta = _expandir(arts_en_respuesta)
     # RECOMPUTAR art_verificado con el contexto YA normalizado. Se calculo arriba
     # (~3995) ANTES de quitar el prefijo, asi que para chunks AERO-/SA-/TABULADOR-
     # daba False ('62' != 'SA-62') aunque el articulo SI este en el contexto. Eso
