@@ -4827,8 +4827,18 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # es forma comparable de ningun ID del contexto (verificado por la probe
     # tests/probe_noregresion_r1d.py sobre el corpus COMEX/FISCAL real).
     if str(ciudad).strip().upper() in ("COMEX", "FISCAL-SAT"):
+        # R1e (Jul 2026, HANDOFF #96) — AGREGA el prefijo T-MEC al normalizador de
+        # ID. El corpus guarda los articulos del T-MEC como 'TMEC<cap>-<id punteado>'
+        # ('TMEC4-4.5', 'TMEC4-4.19'). Sin este prefijo, R1d no reducia 'TMEC4-4.5' a
+        # sus formas comparables ('4.5' / '4'), y como Sonnet cita 'Art. 4.5' cuyo
+        # regex de entero lider extrae solo '4', la interseccion quedaba vacia y el
+        # guardrail VETABA una cita CORRECTA (bug Q1-TMEC diagnosticado $0 en el #96:
+        # doc TMEC_04 recuperado y en el top-8, pero declinado por este falso bloqueo).
+        # Misma clase y mismo caracter permit-only que R1/R1b/R1c/R1d: solo convierte
+        # bloqueo-falso en permitir; los guards anti-alucinacion corrieron ARRIBA. El
+        # patron 'TMEC\d+-' es especifico de la familia (no matchea numeros ajenos).
         _re_pref_dotted = re.compile(
-            r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR)-", re.I
+            r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR|TMEC\d+|TMEC)-", re.I
         )
 
         def _formas_art(_a):

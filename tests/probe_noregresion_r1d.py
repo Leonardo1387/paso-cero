@@ -156,6 +156,33 @@ def main():
                            "licencia digital valida", q7_chunks, q7_resp,
                            "CDMX", espera_grounded=True))
 
+    # ---- CASO 8: R1e (#96) — T-MEC prefijo 'TMEC<cap>-<dotted>' matchea cita -----
+    # El corpus guarda 'TMEC4-4.5'. Sonnet cita "Art. 4.5" (regex entero-lider -> '4').
+    # R1e agrega 'TMEC\d+-' al normalizador -> 'TMEC4-4.5' expande a {'4.5','4',...}.
+    # Sin R1e este caso VETABA una cita CORRECTA (bug Q1-TMEC diagnosticado #96).
+    q8_chunks = [
+        C("TMEC4-4.5", "[Art. 4.5] Valor de Contenido Regional: VCR = (CN-VMNO)/CN x 100..."),
+        C("TMEC4-4.2", "[Art. 4.2] Mercancia originaria si cumple el Anexo 4-B o el VCR..."),
+    ]
+    q8_resp = ("El VCR minimo para autopartes se calcula por costo neto con la formula "
+               "VCR=(CN-VMNO)/CN.\n\nFUENTE: Art. 4.5 — T-MEC.")
+    resultados.append(_run("T-MEC 'TMEC4-4.5' matchea Art.4.5 citado (R1e #96)",
+                           "VCR automotriz reglas de origen TMEC", q8_chunks, q8_resp,
+                           "COMEX", espera_grounded=True))
+
+    # ---- CASO 9: R1e NO-FUGA — capitulo T-MEC ausente sigue bloqueado ----------
+    # Contexto solo TMEC4-*. Sonnet cita "Art. 9" (otro capitulo, ausente del contexto).
+    # '9' no es forma comparable de ningun TMEC4-* -> DEBE seguir bloqueado.
+    q9_chunks = [
+        C("TMEC4-4.5", "[Art. 4.5] Valor de Contenido Regional..."),
+        C("TMEC4-4.2", "[Art. 4.2] Mercancia originaria..."),
+    ]
+    q9_resp = ("El requisito sanitario y fitosanitario aplica al producto agricola.\n\n"
+               "FUENTE: Art. 9 — T-MEC.")
+    resultados.append(_run("T-MEC cita capitulo AUSENTE Art.9 SIGUE bloqueada (sin fuga)",
+                           "medidas sanitarias fitosanitarias", q9_chunks, q9_resp,
+                           "COMEX", espera_grounded=False))
+
     print("-" * 80)
     n_ok = sum(resultados)
     n_tot = len(resultados)
