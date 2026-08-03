@@ -411,6 +411,9 @@ def _escribir_audit_log(entry: dict) -> None:
 # el corpus es identico y no se reconstruye en cada llamada a _bm25_search().
 # ---------------------------------------------------------------------------
 _BM25_CACHE: Dict[tuple, Any] = {}
+# Cache de traduccion juridica escudo (determinismo handoff #4): misma query ->
+# misma traduccion -> mismo retrieval en repeticiones. Ver _traducir_query_a_juridico_escudo.
+_TRAD_ESCUDO_CACHE: Dict[str, str] = {}
 # ---------------------------------------------------------------------------
 
 # Cache del grafo de referencias cruzadas (P4-A)
@@ -1422,7 +1425,19 @@ def _traducir_query_a_juridico_escudo(query: str, api_key: str) -> str:
     """Traductor coloquial->jurídico NEUTRO para corpus Escudo Legal.
     Idéntico a _traducir_query_a_juridico pero con prompt dominio-agnóstico
     (sin sesgo vial). Si no hay API key o falla, devuelve el query crudo — que
-    la sonda $0 demostró que ya recupera bien (Art.68 LFT en top-1)."""
+    la sonda $0 demostró que ya recupera bien (Art.68 LFT en top-1).
+
+    DETERMINISMO (handoff #4): la salida de Haiku (aun a temp=0) varía entre
+    llamadas; como alimenta TODO el retrieval escudo, esa variación hacía que el
+    pool RRF -> reranker -> generador cambiara entre corridas de la MISMA query
+    (probe: 6-7/8 COMEX flaky pese al reranker determinista). Se memoiza por
+    texto de query: la misma pregunta se traduce UNA vez por proceso -> retrieval
+    idéntico en repeticiones -> el usuario deja de ver 'a veces responde, a veces
+    declina' la misma pregunta. Bonus: -1 Haiku de latencia/costo en repeticiones.
+    """
+    _ck = query.strip()
+    if _ck in _TRAD_ESCUDO_CACHE:
+        return _TRAD_ESCUDO_CACHE[_ck]
     if not api_key:
         api_key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not api_key:
@@ -1442,7 +1457,9 @@ def _traducir_query_a_juridico_escudo(query: str, api_key: str) -> str:
             )
         response = _API_POOL.submit(_con_jitter_retry(_llamar_traduccion_escudo)).result(timeout=15.0)
         traducida = response.content[0].text.strip()
-        return traducida if traducida and len(traducida) > 10 else query
+        _resultado = traducida if traducida and len(traducida) > 10 else query
+        _TRAD_ESCUDO_CACHE[_ck] = _resultado
+        return _resultado
     except Exception as exc:
         _registrar_error_api("traduccion", exc)
         return query
@@ -2282,7 +2299,7 @@ def _rrf_fusion_multi(listas_faiss: list, listas_bm25: list, k: int = 60,
             rrf[idx] = rrf.get(idx, 0.0) + peso_bm25 / (k + rank)
     return sorted(rrf.items(), key=lambda x: x[1], reverse=True)
 
-def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_tokens: int = 0, _max_retries: int = 0, _silenciar_flag: bool = False, _system_prompt: str = "") -> list:
+def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_tokens: int = 0, _max_retries: int = 0, _silenciar_flag: bool = False, _system_prompt: str = "", _set_determinista: bool = False) -> list:
     """ Reordena los candidatos usando Claude Haiku como juez de relevancia.
     candidatos: lista de dicts {rank, score, chunk} (top-25 del RRF)
     Retorna:    lista de los top_k dicts reordenados por score Haiku.
@@ -2299,6 +2316,12 @@ def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_t
     if not api_key:
         api_key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not api_key or not candidatos:
+        if _set_determinista:
+            return sorted(
+                candidatos,
+                key=lambda x: (-float(x.get("score", 0.0) or 0.0),
+                               str(x.get("chunk", {}).get("id", ""))),
+            )[:top_k]
         return candidatos[:top_k]
 
     try:
@@ -2382,7 +2405,32 @@ def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_t
         for i, item in enumerate(candidatos):
             sc = scores_haiku.get(i, 0.0)
             reranked.append({**item, "rerank_score": sc})
-            
+
+        if _set_determinista:
+            # DETERMINISMO (escudo): el CONJUNTO de chunks que llega al generador
+            # lo fija el score RRF (100% determinista), NO Haiku. Haiku (ruidoso
+            # aun a temp=0) solo REORDENA dentro del set ya fijado, para mitigar
+            # "lost in the middle". Antes, Haiku decidia la MEMBRESIA -> el set de
+            # 8 chunks cambiaba entre corridas (probe: 7/8 queries COMEX flaky) y
+            # el guardrail vetaba segun el sorteo. Desempates deterministas:
+            # score RRF desc -> chunk id (estable entre procesos).
+            def _sc_rrf(x):
+                try:
+                    return float(x.get("score", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    return 0.0
+            def _cid(x):
+                return str(x.get("chunk", {}).get("id", ""))
+            # 1) Membresia determinista: top_k por RRF (con desempate por id).
+            por_rrf = sorted(reranked, key=lambda x: (-_sc_rrf(x), _cid(x)))
+            set_final = por_rrf[:top_k]
+            # 2) Orden interno por Haiku (desc), desempatando de forma determinista.
+            set_final.sort(key=lambda x: (-float(x.get("rerank_score", 0.0) or 0.0),
+                                          -_sc_rrf(x), _cid(x)))
+            for i, r in enumerate(set_final):
+                r["rank"] = i + 1
+            return set_final
+
         reranked.sort(key=lambda x: x.get("rerank_score", 0.0), reverse=True)
         for i, r in enumerate(reranked):
             r["rank"] = i + 1
@@ -2411,6 +2459,12 @@ def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_t
                 f"[RERANKER_LOGIC_ERR] {_ts} | error_parsing={type(exc).__name__}: "
                 f"{str(exc)[:120]} | (API viva, no se activa fallback de red)"
             )
+        if _set_determinista:
+            return sorted(
+                candidatos,
+                key=lambda x: (-float(x.get("score", 0.0) or 0.0),
+                               str(x.get("chunk", {}).get("id", ""))),
+            )[:top_k]
         return candidatos[:top_k]
 
 def evaluar_contexto_haiku(query: str, chunks: list, api_key: str, _bypass_local: bool = False) -> Dict:
@@ -3559,6 +3613,7 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
             chunks_finales = reranker_haiku(
                 query_juridica_loop, pool_para_reranker, MAX_CHUNKS_LLM, api_key,
                 _system_prompt=(RR_SYSTEM_PROMPT_ESCUDO if _es_escudo else ""),
+                _set_determinista=_es_escudo,
             )
         else:
             chunks_finales = pool_para_reranker[:MAX_CHUNKS_LLM]

@@ -1,10 +1,26 @@
 PASO CERO PARA SISTEMA RAG
 
-## REGLAS DE TRABAJO (jun2026)
-1. GUARDIAN DE NO-REGRESION: ningun fix es valido sin `tests/harness_produccion.py --si` verde. Ver docs/RED_DE_SEGURIDAD.md.
+## REGLAS DE TRABAJO (jun2026, act. ago2026)
+1. GUARDIAN DE NO-REGRESION POR ALCANCE (act. 2026-08-03): la validacion de no-regresion
+   debe apuntar a la RAMA que tocas, NO correr siempre las 12 de vial.
+   - El harness vial `tests/harness_produccion.py --si` (12 casos, ~$0.48) SOLO es
+     obligatorio si el cambio toca codigo COMPARTIDO o del carril VIAL (app.py,
+     SYSTEM_PROMPT vial, _traducir_query_a_juridico [vial], Capa A/verificador_caso,
+     RRF global, _CATEGORIA_ARTICULOS, KEYWORDS vial). El historico muestra que casi
+     nunca se toca vial; correrlo por default solo quema tiempo y dinero.
+   - Si el cambio es RAMA-SCOPED y provablemente no toca el carril vial (p.ej. gated por
+     `_es_escudo`, o en modulos router/comex_*, o constantes _POR_RAMA), la no-regresion
+     se valida con el probe barato de ESA rama (retrieval $0 o probe con Sonnet acotado),
+     NO con las 12 de vial. Verificacion $0 obligatoria antes: `grep` que confirme que el
+     path vial pasa por el codigo viejo (default del flag). Ver docs/PLAYBOOK_RETRIEVAL_POR_RAMA.md.
+   - Ver docs/RED_DE_SEGURIDAD.md para el detalle del harness.
 2. Handoffs numerados: HANDOFF_AAAA-MM-DD_N.md en la raiz; el numero mas alto manda. Historico en docs/handoffs_archivo/.
 3. $0 primero: editar archivos/memoria/skills NO gasta. Evals/harness/Sonnet SI gastan -> pedir OK explicito antes.
 4. No refactorizar codigo sin baseline verde previo.
+5. BITACORA DE FIXES: todo fix de retrieval/pipeline se registra en
+   docs/PLAYBOOK_RETRIEVAL_POR_RAMA.md (bug -> causa raiz -> fix -> como se verifico ->
+   si es transferible a otras ramas). Objetivo: no re-descubrir desde cero al montar
+   FAISS de una rama nueva (laboral, corporativo, etc.).
 
 
 PASO CERO: Arquitectura de RAG Agéntico para Producción
