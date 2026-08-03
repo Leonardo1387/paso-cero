@@ -4837,8 +4837,24 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
         # Misma clase y mismo caracter permit-only que R1/R1b/R1c/R1d: solo convierte
         # bloqueo-falso en permitir; los guards anti-alucinacion corrieron ARRIBA. El
         # patron 'TMEC\d+-' es especifico de la familia (no matchea numeros ajenos).
+        #
+        # R1f (Ago 2026, HANDOFF #97) — AGREGA 6 prefijos de coleccion COMEX que
+        # quedaban FUERA del normalizador y por tanto el guardrail aun podia VETAR
+        # falsamente una cita correcta (misma clase que el bug Q1-TMEC del #96). La
+        # auditoria $0 de la Seccion 4 midio ~2,744 chunks COMEX con estos prefijos
+        # huerfanos en metadata.json: 'ANEXO1DELASRGC-…' (2022), 'ANEXO20GUIADEL-…'
+        # (237), 'CARTAPORTE-…' (182, ¡producto C!), 'NOTASNACIONALE-…' (149),
+        # 'DOFLIGIE-…' (86), 'ANEXO5DELASRGC-…' (68). El sufijo real tras el guion es
+        # 's<N>' (p.ej. 'CARTAPORTE-s1') o 'preambulo'; al quitar el prefijo, la regla
+        # 5 de _formas_art ('s19'->'19') ya cosecha el numero base. 'ANEXO\d+DELASRGC'
+        # cubre ANEXO1 y ANEXO5 de un golpe. Permit-only, aislado a COMEX/FISCAL, NO
+        # toca chunker ni indice ni el carril vial; matematicamente solo puede
+        # convertir bloqueo-falso->permitir (los 3 guards anti-alucinacion corren
+        # ARRIBA y no se relajan). FISCAL-SAT no tiene prefijos alfabeticos -> intacto.
         _re_pref_dotted = re.compile(
-            r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR|TMEC\d+|TMEC)-", re.I
+            r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR|TMEC\d+|TMEC"
+            r"|ANEXO\d+DELASRGC|ANEXO20GUIADEL|CARTAPORTE|NOTASNACIONALE|DOFLIGIE)-",
+            re.I,
         )
 
         def _formas_art(_a):

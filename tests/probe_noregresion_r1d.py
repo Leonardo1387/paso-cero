@@ -183,6 +183,67 @@ def main():
                            "medidas sanitarias fitosanitarias", q9_chunks, q9_resp,
                            "COMEX", espera_grounded=False))
 
+    # ---- CASO 10: R1f (#97) — CARTAPORTE 's<N>' matchea cita (producto C) --------
+    # El corpus guarda 'CARTAPORTE-s1'. Sonnet cita "Art. 1" (regex -> '1'). R1f
+    # agrega 'CARTAPORTE-' al normalizador -> quita prefijo -> 's1' -> regla 5 -> '1'.
+    # Sin R1f este caso VETABA una cita CORRECTA del anexo Carta Porte.
+    q10_chunks = [
+        C("CARTAPORTE-s1", "[Seccion 1] Instructivo de llenado del complemento Carta Porte 3.1: datos del emisor..."),
+        C("CARTAPORTE-s2", "[Seccion 2] Mercancias transportadas y su descripcion en el complemento..."),
+    ]
+    q10_resp = ("El instructivo de llenado del complemento Carta Porte establece los datos del "
+                "emisor en la Seccion 1.\n\nFUENTE: Art. 1 — Instructivo Carta Porte.")
+    resultados.append(_run("R1f COMEX 'CARTAPORTE-s1' matchea Art.1 citado (producto C)",
+                           "instructivo llenado carta porte emisor", q10_chunks, q10_resp,
+                           "COMEX", espera_grounded=True))
+
+    # ---- CASO 11: R1f — ANEXO20GUIADEL 's<N>' matchea cita ---------------------
+    q11_chunks = [
+        C("ANEXO20GUIADEL-s3", "[Seccion 3] Guia de llenado del Anexo 20: nodo Comprobante y sus atributos..."),
+        C("ANEXO20GUIADEL-s4", "[Seccion 4] Nodo Emisor del CFDI y su codificacion..."),
+    ]
+    q11_resp = ("La guia de llenado del Anexo 20 describe el nodo Comprobante en la Seccion 3.\n\n"
+                "FUENTE: Art. 3 — Anexo 20 Guia de llenado.")
+    resultados.append(_run("R1f COMEX 'ANEXO20GUIADEL-s3' matchea Art.3 citado",
+                           "guia llenado anexo 20 nodo comprobante", q11_chunks, q11_resp,
+                           "COMEX", espera_grounded=True))
+
+    # ---- CASO 12: R1f — ANEXO\\d+DELASRGC (ANEXO5) 's<N>' matchea cita ----------
+    # Verifica que el patron generico 'ANEXO\\d+DELASRGC' cubra ANEXO5 (y ANEXO1).
+    q12_chunks = [
+        C("ANEXO5DELASRGC-s2", "[Seccion 2] Anexo 5 de las RGCE: criterios de clasificacion arancelaria..."),
+        C("ANEXO1DELASRGC-preambulo", "[Preambulo] Anexo 1 de las RGCE: formatos e instructivos..."),
+    ]
+    q12_resp = ("Los criterios de clasificacion del Anexo 5 de las RGCE se detallan en la "
+                "Seccion 2.\n\nFUENTE: Art. 2 — Anexo 5 de las RGCE.")
+    resultados.append(_run("R1f COMEX 'ANEXO5DELASRGC-s2' matchea Art.2 (patron ANEXO\\\\d+DELASRGC)",
+                           "anexo 5 rgce clasificacion arancelaria", q12_chunks, q12_resp,
+                           "COMEX", espera_grounded=True))
+
+    # ---- CASO 13: R1f — DOFLIGIE / NOTASNACIONALE 's<N>' matchea cita ----------
+    q13_chunks = [
+        C("DOFLIGIE-s5", "[Seccion 5] LIGIE: reglas generales para la aplicacion de la tarifa..."),
+        C("NOTASNACIONALE-s1", "[Seccion 1] Notas Nacionales de la TIGIE: definiciones aplicables..."),
+    ]
+    q13_resp = ("Las reglas generales de aplicacion de la tarifa de la LIGIE estan en la "
+                "Seccion 5.\n\nFUENTE: Art. 5 — LIGIE (DOF).")
+    resultados.append(_run("R1f COMEX 'DOFLIGIE-s5' matchea Art.5 citado",
+                           "ligie reglas generales aplicacion tarifa", q13_chunks, q13_resp,
+                           "COMEX", espera_grounded=True))
+
+    # ---- CASO 14: R1f NO-FUGA — cita fabricada sobre prefijo R1f sigue vetada ---
+    # Contexto solo CARTAPORTE-s1 / DOFLIGIE-s5 (formas -> '1','5'). Sonnet inventa
+    # "Art. 777" (no es forma comparable de ningun ID) -> DEBE seguir bloqueado.
+    q14_chunks = [
+        C("CARTAPORTE-s1", "[Seccion 1] Instructivo de llenado del complemento Carta Porte..."),
+        C("DOFLIGIE-s5", "[Seccion 5] LIGIE: reglas generales para la aplicacion de la tarifa..."),
+    ]
+    q14_resp = ("El complemento se timbra automaticamente sin validacion, segun el Art. 777.\n\n"
+                "FUENTE: Art. 777 — Instructivo Carta Porte.")
+    resultados.append(_run("R1f COMEX cita FABRICADA Art.777 SIGUE bloqueada (sin fuga)",
+                           "timbrado automatico carta porte", q14_chunks, q14_resp,
+                           "COMEX", espera_grounded=False))
+
     print("-" * 80)
     n_ok = sum(resultados)
     n_tot = len(resultados)
