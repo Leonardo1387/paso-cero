@@ -373,7 +373,85 @@ def limpiar_cache_indice() -> int:
     with _INDICE_CACHE_LOCK:
         n = len(_INDICE_CACHE)
         _INDICE_CACHE.clear()
+    with _HYPE_CACHE_LOCK:
+        _HYPE_CACHE.clear()
     return n
+
+# ---------------------------------------------------------------------------
+# HyPE (Hypothetical Prompt Embeddings) — capa ADITIVA de recall coloquial.
+# Por cada chunk se pre-generaron preguntas coloquiales (scripts/_hype_generar_*).
+# _hype_build_index.py las embebio en un 2o FAISS ligero (hype_index.bin) con
+# rowmap fila->chunk_id. Aqui se carga (cacheado, gated por existencia de archivo)
+# y se busca; los hits se mapean a idx_global y entran como UNA lista mas al RRF.
+# Si la rama no tiene hype_index.bin, _hype_faiss_search devuelve [] -> pipeline
+# identico al de antes (vial y demas ramas intactas, AGENTS.md #1).
+# ---------------------------------------------------------------------------
+_HYPE_CACHE: Dict[str, Any] = {}
+_HYPE_CACHE_LOCK = _threading_idx.Lock()
+_HYPE_CID_CACHE: Dict[tuple, Dict[str, int]] = {}
+
+def _cargar_hype(idx_dir) -> Any:
+    """Carga (index_hype, rowmap:list[chunk_id]) para una rama, cacheado.
+    Devuelve None si la rama no tiene side-index HyPE (gate: HyPE OFF)."""
+    from pathlib import Path as _P
+    idx_dir = _P(str(idx_dir))
+    key = str(idx_dir.resolve()) if hasattr(idx_dir, "resolve") else str(idx_dir)
+    hit = _HYPE_CACHE.get(key)
+    if hit is not None:
+        return hit if hit != "__NONE__" else None
+    with _HYPE_CACHE_LOCK:
+        hit = _HYPE_CACHE.get(key)
+        if hit is not None:
+            return hit if hit != "__NONE__" else None
+        _bin = idx_dir / "hype_index.bin"
+        _map = idx_dir / "hype_rowmap.json"
+        if not (_bin.exists() and _map.exists()):
+            _HYPE_CACHE[key] = "__NONE__"
+            return None
+        import faiss
+        index_h = faiss.read_index(str(_bin))
+        rowmap  = json.load(open(_map, encoding="utf-8"))
+        _HYPE_CACHE[key] = (index_h, rowmap)
+        return (index_h, rowmap)
+
+def _hype_faiss_search(query_expandida: str, idx_dir, registros: list,
+                       indices_validos: list, top_k: int, modelo) -> List[Tuple[int, float]]:
+    """Busca en el side-index HyPE y mapea pregunta->chunk_id->idx_global.
+    Retorna [(idx_global, score)] deduplicado (mejor score por chunk), apto para
+    entrar como una lista FAISS mas al RRF. Gated: si no hay HyPE -> []."""
+    cargado = _cargar_hype(idx_dir)
+    if not cargado:
+        return []
+    index_h, rowmap = cargado
+    # chunk_id -> idx_global (respetando indices_validos = filtro ciudad/RBAC)
+    cache_key = (id(registros), tuple(indices_validos) if len(indices_validos) < 5000 else len(indices_validos))
+    cid2idx = _HYPE_CID_CACHE.get(cache_key)
+    if cid2idx is None:
+        cid2idx = {}
+        for i in indices_validos:
+            cid = registros[i].get("id", "")
+            if cid:
+                cid2idx[cid] = i
+        _HYPE_CID_CACHE[cache_key] = cid2idx
+    vec = _encode_cached(modelo, query_expandida)
+    # sobre-muestrear: varias preguntas mapean al mismo chunk -> pedir mas filas
+    k_rows = min(max(top_k * 6, 60), index_h.ntotal)
+    if k_rows < 1:
+        return []
+    scores_g, idxs_g = index_h.search(vec.reshape(1, -1), k_rows)
+    mejor: Dict[int, float] = {}
+    for fila, s in zip(idxs_g[0], scores_g[0]):
+        if fila == -1:
+            continue
+        cid = rowmap[fila] if 0 <= fila < len(rowmap) else ""
+        gidx = cid2idx.get(cid)
+        if gidx is None:
+            continue
+        sf = float(s)
+        if gidx not in mejor or sf > mejor[gidx]:
+            mejor[gidx] = sf
+    ordenado = sorted(mejor.items(), key=lambda x: x[1], reverse=True)
+    return ordenado[:top_k]
 
 # ---------------------------------------------------------------------------
 # Audit log thread-safe con RotatingFileHandler (PROP 5)
@@ -404,6 +482,66 @@ def _escribir_audit_log(entry: dict) -> None:
         _audit_logger.info(json.dumps(entry, ensure_ascii=False))
     except Exception:
         pass
+
+
+# ---------------------------------------------------------------------------
+# A2 (HANDOFF_EVAL #9) — Clasificar el MOTIVO de un decline en el audit log.
+# $0: heuristica pura sin LLM, solo lee las senales ya disponibles en runtime.
+# Se ejecuta UNICAMENTE cuando la respuesta es insuficiente (decline); anade un
+# campo categorizado `motivo_decline` al log para diagnosticar donde falla el
+# recall SIN re-correr el harness. NO toca retrieval, generacion, guardrail ni
+# el carril vial: es post-loop, read-only sobre los chunks ya recuperados.
+#
+# Taxonomia (ESPEC / VEREDICTO 4-ago):
+#   gap_corpus   -> ningun chunk del doc autoritativo llego (o el evaluador ya
+#                   declaro brecha de corpus via metodo_eval=heuristica_corpus_gap).
+#   metadata_mala-> se recuperaron chunks pero su campo `articulo` diverge del
+#                   articulo real del texto (residuo tipo FIX-B): el encabezado
+#                   equivocado envenena ranking/generacion.
+#   ranking_bajo -> se recuperaron chunks relevantes pero ninguno supero el
+#                   umbral del reranker (MIN_RERANK_SCORE): el chunk correcto
+#                   esta indexado pero no sube al top-K (BUG-RECALL-FLAKY).
+# ---------------------------------------------------------------------------
+_PAT_ART_TEXTO_A2 = re.compile(r"ART[IÍ]CULO\s+(\d+)", re.I)
+
+
+def _clasificar_motivo_decline(chunks_finales, corpus_gap: bool) -> str:
+    """Deriva {gap_corpus|metadata_mala|ranking_bajo} de un decline. $0, sin LLM."""
+    try:
+        # Senal 1: el evaluador ya declaro brecha de corpus, o no llego nada.
+        if corpus_gap or not chunks_finales:
+            return "gap_corpus"
+
+        max_rr = None          # mejor rerank_score real observado
+        hubo_divergencia = False
+        for item in chunks_finales:
+            ch = item.get("chunk", {}) if isinstance(item, dict) else {}
+            # rerank_score: "" = no puntuado por Haiku; numero = score real 0-10
+            rr = item.get("rerank_score", "") if isinstance(item, dict) else ""
+            try:
+                rrf = float(rr)
+                max_rr = rrf if max_rr is None else max(max_rr, rrf)
+            except (TypeError, ValueError):
+                pass
+            # divergencia metadata<->texto (residuo FIX-B): el numero base del
+            # campo `articulo` no aparece entre los encabezados ARTICULO del texto.
+            campo = str(ch.get("articulo", "")).strip().rstrip(".")
+            base = re.match(r"(\d+)", campo)
+            base = base.group(1) if base else ""
+            nums_texto = set(_PAT_ART_TEXTO_A2.findall(ch.get("texto", "") or ""))
+            if base and nums_texto and base not in nums_texto:
+                hubo_divergencia = True
+
+        # Senal 2: hubo chunks puntuados y TODOS bajo umbral -> ranking_bajo.
+        if max_rr is not None and max_rr < MIN_RERANK_SCORE:
+            return "ranking_bajo"
+        # Senal 3: chunks OK de score pero metadata desalineada -> metadata_mala.
+        if hubo_divergencia:
+            return "metadata_mala"
+        # Insuficiente pese a chunks presentes y bien puntuados: recall de ranking.
+        return "ranking_bajo"
+    except Exception:
+        return "indeterminado"
 
 
 # Cache BM25 (P1-A): una sola instancia de BM25Okapi por corpus unico
@@ -2757,9 +2895,64 @@ def buscar(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad: str = "", text
     bm25_abs   = _bm25_search(q_abs,      registros, indices_validos, k_pool)
     faiss_hyde = _faiss_search(doc_hyde,  index, registros, indices_validos, k_pool, modelo)
 
+    # HyPE (capa aditiva): las preguntas HyPE son COLOQUIALES -> alinean mejor con
+    # la query ORIGINAL del usuario (coloquial) que con la traduccion juridica.
+    # Se busca con `query` cruda + q_abs y se suman como listas FAISS extra al RRF.
+    # Gated: si la rama no tiene hype_index.bin -> [] (pipeline identico al anterior).
+    try:
+        from router import ciudades as _ci
+        _hype_idx_dir = Path(str(_ci.paths_ciudad(filtro_ciudad)["index_dir"]))
+    except Exception:
+        _hype_idx_dir = INDEX_DIR
+    hype_orig = _hype_faiss_search(query, _hype_idx_dir, registros, indices_validos, k_pool, modelo)
+    hype_abs  = _hype_faiss_search(q_abs, _hype_idx_dir, registros, indices_validos, k_pool, modelo)
+    _listas_faiss = [faiss_esp, faiss_abs, faiss_hyde]
+    if hype_orig:
+        _listas_faiss.append(hype_orig)
+    if hype_abs:
+        _listas_faiss.append(hype_abs)
+    if verbose and (hype_orig or hype_abs):
+        print(f"  [HyPE]   +{len(hype_orig)}/{len(hype_abs)} chunks (query cruda/abstracta) al RRF")
+
+    # BOOST POR DOCUMENTO NOMBRADO (handoff #11, Opción 1). El abogado nombra la
+    # ley ("Ley del IVA", "Código Fiscal") pero los SATURADORES (RMF/LFD/RGCE)
+    # aplastan la ley específica en el top-K. Solución determinista, $0: buscar
+    # FAISS+BM25 RESTRINGIDO a los chunks de los docs nombrados y sumar esas
+    # listas al MISMO RRF -> los chunks del doc nombrado ganan rank alto en la
+    # lista restringida y suben en la fusión. Aditivo y reversible.
+    # Gate seguro: solo FISCAL-SAT/COMEX tienen mapa -> otras ramas (vial) ->
+    # docs_boost vacío -> no se toca nada (pipeline byte-identico, AGENTS.md #1).
+    _listas_bm25 = [bm25_esp, bm25_abs]
+    _docnom = None
+    try:
+        from router import documentos_nombrados as _docnom
+        _docs_boost = _docnom.detectar_docs_nombrados(query, filtro)
+    except Exception:
+        _docs_boost = set()
+    if _docs_boost and _docnom is not None:
+        _idx_boost = [i for i in indices_validos
+                      if _docnom.doc_coincide(registros[i].get("documento", ""), _docs_boost)]
+        if _idx_boost:
+            faiss_boost_esp = _faiss_search(q_esp, index, registros, _idx_boost, k_pool, modelo)
+            faiss_boost_jur = _faiss_search(query_juridica, index, registros, _idx_boost, k_pool, modelo)
+            bm25_boost_esp  = _bm25_search(q_esp,          registros, _idx_boost, k_pool)
+            bm25_boost_jur  = _bm25_search(query_juridica, registros, _idx_boost, k_pool)
+            for _l in (faiss_boost_esp, faiss_boost_jur):
+                if _l:
+                    _listas_faiss.append(_l)
+            for _l in (bm25_boost_esp, bm25_boost_jur):
+                if _l:
+                    _listas_bm25.append(_l)
+            if verbose:
+                print(f"  [BOOST-DOC] detectados={sorted(_docs_boost)} -> {len(_idx_boost)} chunks priorizados "
+                      f"(+{sum(1 for _l in (faiss_boost_esp,faiss_boost_jur) if _l)} FAISS / "
+                      f"+{sum(1 for _l in (bm25_boost_esp,bm25_boost_jur) if _l)} BM25 listas al RRF)")
+        elif verbose:
+            print(f"  [BOOST-DOC] detectados={sorted(_docs_boost)} pero 0 chunks en la rama -> sin efecto")
+
     rrf_fusionado = _rrf_fusion_multi(
-        listas_faiss=[faiss_esp, faiss_abs, faiss_hyde],
-        listas_bm25=[bm25_esp, bm25_abs],
+        listas_faiss=_listas_faiss,
+        listas_bm25=_listas_bm25,
         peso_bm25=_peso_bm25_para(filtro_ciudad),  # FRENTE 2 #91: 2.0 en COMEX/FISCAL, 1.0 (global) en vial
     )
 
@@ -3705,13 +3898,23 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
 
     try:
         import datetime as _dt_log
+        _suf_final = (historial[-1].get("suficiente", True) if historial else True)
+        _corpus_gap_log = (historial[-1].get("metodo_eval", "") == "heuristica_corpus_gap"
+                           if historial else False)
         _log_entry = {
             "ts":          _dt_log.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
             "query":       query[:200],
             "iteraciones": intento,
-            "suficiente":  (historial[-1].get("suficiente", True) if historial else True),
+            "suficiente":  _suf_final,
             "bloqueado":   (not historial[-1].get("suficiente", True) and intento >= max_iteraciones
                             if historial else False),
+            # A2 (#9): motivo categorizado del decline ($0, sin LLM). Solo cuando
+            # NO fue suficiente; None si la respuesta se sirvio bien.
+            "motivo_decline": (
+                None if _suf_final
+                else _clasificar_motivo_decline(
+                    locals().get("chunks_finales", []), _corpus_gap_log)
+            ),
             "historial":   [
                 {
                     "intento":          p.get("intento"),
@@ -4906,56 +5109,13 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
         # toca chunker ni indice ni el carril vial; matematicamente solo puede
         # convertir bloqueo-falso->permitir (los 3 guards anti-alucinacion corren
         # ARRIBA y no se relajan). FISCAL-SAT no tiene prefijos alfabeticos -> intacto.
-        _re_pref_dotted = re.compile(
-            r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR|TMEC\d+|TMEC"
-            r"|ANEXO\d+DELASRGC|ANEXO20GUIADEL|CARTAPORTE|NOTASNACIONALE|DOFLIGIE)-",
-            re.I,
-        )
-
-        def _formas_art(_a):
-            """Devuelve el conjunto de TODAS las formas comparables de un ID de
-            articulo (misma familia normalizada). Nunca inventa numeros ajenos."""
-            _a = str(_a).strip()
-            formas = set()
-            if not _a:
-                return formas
-            formas.add(_a)
-            # 1) quitar prefijo alfabetico de coleccion (RGCE-/RMF-/IMMEX-/...)
-            _core = _re_pref_dotted.sub("", _a).strip()
-            if _core:
-                formas.add(_core)
-            # 2) quitar punto final y espacios sobrantes ('167.' -> '167')
-            _core2 = _core.rstrip(". ").strip()
-            if _core2:
-                formas.add(_core2)
-            # 3) dotted: agregar SOLO el primer entero embebido ('7.1.2' -> '7')
-            #    como forma adicional (por si Sonnet cita el numero base).
-            if "." in _core2:
-                _md = re.match(r"(\d+)", _core2)
-                if _md:
-                    formas.add(_md.group(1))
-            # 4) sufijo alfabetico con guion/espacio ('15-B' / '29 A' / '137 bis')
-            _ms = re.match(r"^(\d+)\s*[-\s]?\s*([A-Za-z]+)$", _core2)
-            if _ms:
-                _num, _suf = _ms.group(1), _ms.group(2)
-                formas.add(_num)                    # '15'
-                formas.add(_num + _suf)             # '15B'
-                formas.add(_num + "-" + _suf)       # '15-B'
-            # 5) prefijo alfabetico + digitos ('s19' -> '19', conservando 's19')
-            _mp = re.match(r"^([A-Za-z]+)(\d+)$", _core2)
-            if _mp:
-                formas.add(_mp.group(2))            # '19'
-            return formas
-
-        def _expandir(_conjunto):
-            _out = set()
-            for _x in _conjunto:
-                _out |= _formas_art(_x)
-            return _out
-
-        arts_en_contexto  = _expandir(arts_en_contexto)
-        arts_con_score_ok = _expandir(arts_con_score_ok)
-        arts_en_respuesta = _expandir(arts_en_respuesta)
+        # R1d/e/f consolidados en router/legal_ids.py (SPEC §6, HANDOFF #8):
+        # la logica permit-only vive en el modulo unico; los historicos R1a-R1f
+        # quedan documentados en router/legal_ids.py (ver formas_comparables).
+        from router.legal_ids import expandir_conjunto as _expandir_ids
+        arts_en_contexto  = _expandir_ids(arts_en_contexto)
+        arts_con_score_ok = _expandir_ids(arts_con_score_ok)
+        arts_en_respuesta = _expandir_ids(arts_en_respuesta)
     # RECOMPUTAR art_verificado con el contexto YA normalizado. Se calculo arriba
     # (~3995) ANTES de quitar el prefijo, asi que para chunks AERO-/SA-/TABULADOR-
     # daba False ('62' != 'SA-62') aunque el articulo SI este en el contexto. Eso
