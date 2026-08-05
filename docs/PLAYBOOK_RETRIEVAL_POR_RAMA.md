@@ -146,6 +146,86 @@ correcto, no callarlo.
 
 ---
 
+## 6. METADATA DE ARTÍCULO ROTA (FIX-B masivo COMEX/FISCAL) — hallazgo 2026-08-03
+
+**Bug:** El campo `articulo` de la metadata NO coincide con el artículo real del texto en
+el 95% de los chunks COMEX y 52% de FISCAL-SAT que contienen encabezados de artículo
+(auditoría $0, ver docs/INVENTARIO_CORPUS_POR_FAISS.md sección 0). Ejemplo canónico:
+Ley Aduanera, 14 chunks consecutivos etiquetados `articulo='13.'` cuyos textos son
+ARTÍCULO 14, 14-B, 14-C, 14-D, 15, 144. Sólo hay 19 valores DISTINTOS de `articulo` para
+915 chunks — el chunker congeló el artículo del chunk-cabecera y lo arrastró a todas las
+continuaciones.
+
+**Por qué importa (cadena de daño):**
+1. `generar_respuesta` (search.py L4131) arma el encabezado que ve Sonnet como
+   `[Fragmento N | ... Art: {reg.get('articulo')}]`. Con la metadata rota, a Sonnet se le
+   dice que un texto del Art.151 es "Art.13". Sonnet cita según ese encabezado equivocado.
+2. `validar_groundedness` (L4778) construye `arts_en_contexto` desde el MISMO campo roto.
+   Cuando Sonnet cita el número correcto tomándolo de la PROSA (no del encabezado), el
+   guardrail no lo halla en `arts_en_contexto` y VETA una cita correcta -> decline.
+3. Mitigación parcial ya existente: `_PAT_ART_TEXTO` (L4801) cosecha `[Art. N` del INICIO
+   del texto, y la familia R1x normaliza formatos. Pero eso sólo rescata el artículo del
+   chunk-cabecera; los chunks de continuación (la mayoría) siguen con el número errado.
+
+**Causa raíz:** el pipeline de chunking `structure_aware` viejo (COMEX/FISCAL) no re-detecta
+el artículo por chunk; hereda el del bloque. El chunker nuevo (LABORAL 10% / CONSUMIDOR 3%
+de mismatch) sí lo hace bien.
+
+**Fix propuesto (FIX-B, $0 de embeddings, POST-PROCESO de metadata):** recorrer
+metadata.json y, por cada chunk, re-derivar `articulo` del PRIMER encabezado real de su
+texto (`ARTÍCULO N` / `Art. N` / `[Art. N |`), con herencia SÓLO cuando el chunk no abre
+artículo nuevo (continuación real). NO se re-embeddea; el vector no cambia, sólo la
+metadata que alimenta encabezado+guardrail. Verificación: re-correr la auditoría de
+sección 0 (mismatch debe caer <10%) + probe COMEX Sonnet acotado (los declines C1–C7).
+
+**TRANSFERIBLE:** SÍ — misma corrección aplica a FISCAL-SAT y a cualquier rama montada con
+el chunker viejo. Ramas con chunker nuevo ya nacen sanas; igual correr la auditoría $0
+antes de evaluar calidad (metadata rota = evals mienten, igual que el no-determinismo).
+
+**Corrección al handoff #5:** el #5 clasificó 6 declines COMEX como "GAP CORPUS / falta el
+PDF". La auditoría $0 probó que el texto SÍ está indexado en los 6 casos (grep en
+metadata). NO hay FIX-C de documento ausente pendiente. C5 es este bug de metadata; C1,
+C2, C4, C6, C7 son ranking (subir el chunk correcto al top-8: peso BM25 ya en 2.0, faltan
+sub-queries dirigidas por concepto aduanero, hoy OFF en escudo — ver sección 3).
+
+**RESULTADO REAL — FIX-B APLICADO A COMEX (2026-08-03, handoff #6 ejecutado):**
+- `metadata.json` COMEX reescrito: mismatch **90% -> 4%** (6839/7572 -> 306/7572), 17,863/19,003
+  chunks reetiquetados. Backup `metadata.json.bak_fixb_20260803_215143`. `faiss_index.bin`
+  INTOCADO (mtime Jul 30 sin cambios). Idempotente confirmado (re-dry-run = 0 cambios).
+- Probe Sonnet `scripts/_probe_comex_veto.py` (~$0.09, OK del dev). El veto por metadata
+  DESAPARECIÓ: **C2, C4, C6, C7, C8 pasaron de decline a RESPONDE** (guardrail_interceptado=
+  False). `arts_ctx` ahora muestra números reales y variados (121, 154, 156-Bis, 86-A, 104,
+  116, 42...) donde antes había ~19 valores repetidos tipo '13'.
+- Quedan 3 interceptados pero YA NO por el bug de metadata (no es regresión):
+  - C1: `haiku_guardrail` — falta la Regla General Interpretativa 2a en corpus (gap real/ranking).
+  - C3: `heuristica_local` — "articulos citados [] no encontrados": Sonnet no citó NINGÚN
+    artículo en su prosa aunque el contexto tenía 104/116/42 correctos (problema de generación,
+    no de metadata).
+  - C5: `haiku_guardrail` semántico sobre el fondo (subvaluación/embargo precautorio) — ya no
+    es "no halla Art en arts_en_contexto"; es juicio de suficiencia del contenido.
+- CONCLUSIÓN: FIX-B cumplió su objetivo (matar el veto por metadata rota). Los declines
+  residuales son de RANKING/CORPUS/GENERACIÓN, se atacan por separado. NO tocar el guardrail.
+
+**RESULTADO REAL — FIX-B APLICADO A FISCAL-SAT (2026-08-03, handoff EVAL #7 ejecutado):**
+- `metadata.json` FISCAL-SAT reescrito: mismatch **30% -> 4%** (4056/13699 -> 509/13699),
+  10,584/21,141 chunks reetiquetados. Backup `metadata.json.bak_fixb_20260803_220213`.
+  `faiss_index.bin` INTOCADO (mtime 2026-07-29 sin cambios). Idempotente confirmado
+  (re-dry-run = 0 cambios, mismatch estable 4%).
+- Probe Sonnet `scripts/_probe_fiscal_veto.py` (~$0.07, OK del dev; 6 queries article-heavy
+  F1-F5,F7 del eval 2aug). **0 vetos por metadata rota** (objetivo cumplido):
+  - F2, F4, F5 RESPONDEN sustantivo con artículos correctos (17-H/17-J, 143/146-D,
+    responsabilidad solidaria CFF 26/27). `arts_ctx` muestra números reales y variados.
+  - F3 ÚNICO interceptado (heuristica_local): `articulos citados [] ... contexto tiene ['12']`.
+    NO es metadata: recuperó Ley_IEPS+Reglamento_LIVA cuando esperaba Ley_IVA -> fallo de
+    RANKING (trajo el impuesto equivocado), no regresión.
+  - F1, F7 declinan pero en la GENERACIÓN Sonnet (guardrail_interceptado=False): juzgó que el
+    art. específico (140 LISR / prelación embargo) no estaba en los chunks. Decline honesto de
+    contenido, no veto de metadata.
+- CONCLUSIÓN: idéntico patrón a COMEX. FIX-B transferible confirmado en 2ª rama. Declines
+  residuales = ranking/corpus/generación. NO tocar el guardrail.
+
+---
+
 ## 5. LO QUE NO SE DEBE HACER (cementerio de errores caros)
 
 1. NO asumir que "el FAISS no responde" = problema del índice. Diagnostica determinismo
@@ -158,3 +238,88 @@ correcto, no callarlo.
    formato: el handoff EVAL #4 probó que los declines COMEX eran retrieval/corpus, NO
    formato. Los R1x ya funcionan.
 5. NO correr evals caros sobre un pipeline no-determinista: medís azar.
+
+---
+
+## 6. BITÁCORA DE FIXES (AGENTS.md #5)
+
+### 2026-08-04 — Sprint A / A2: campo `motivo_decline` en audit log ($0, sin LLM)
+- BUG/GAP: el audit log registraba `suficiente=False` pero sin categorizar POR QUÉ; cada
+  decline se perdía como texto libre en `razon`. No se podía separar ranking vs corpus vs
+  metadata sin re-correr el harness (gasta).
+- CAUSA: faltaba derivar una etiqueta cerrada de las señales que YA existen en runtime.
+- FIX: `_clasificar_motivo_decline(chunks_finales, corpus_gap)` (search.py ~L430), heurística
+  $0 sin red. Se invoca UNA sola vez en el bloque de audit log (~L3780) y solo cuando
+  `not suficiente`; si la respuesta se sirvió bien el campo es `None`. Taxonomía:
+    gap_corpus   = corpus_gap flag (metodo_eval=heuristica_corpus_gap) o sin chunks.
+    metadata_mala= campo `articulo` diverge de los encabezados ARTICULO del texto (residuo FIX-B).
+    ranking_bajo = hubo chunks pero max(rerank_score) < MIN_RERANK_SCORE (4.0), o fallback.
+- CÓMO SE VERIFICÓ ($0, sin gastar): `scripts/_probe_a2_motivo_decline.py` — syntax+import,
+  4 casos frontera (gap/ranking/metadata/fallback) + robustez a rerank_score no numérico +
+  invocación única. `router/legal_ids.py` autotest verde. TODO VERDE.
+- CARRIL VIAL: intacto. El helper es post-loop, read-only sobre chunks ya recuperados; no
+  toca retrieval, generación ni guardrail. grep confirma invocación aislada al audit log.
+  Por AGENTS.md #1 (rama-scoped, no toca código compartido vial) NO requiere harness vial.
+- TRANSFERIBLE: sí, agnóstico de rama; útil para instrumentar recall en cualquier FAISS nuevo.
+
+### 2026-08-04 — Sprint A / A3: taxonomía cerrada de `materia` ($0, solo docs)
+- Se CONGELÓ la taxonomía de `materia` por rama en ESPEC §6.1 (COMEX 14, FISCAL-SAT 16,
+  LABORAL 12 reservada, VIAL 7 no-reetiquetar, TRANSVERSAL 7). snake_case ASCII, valor único
+  obligatorio + 2ª transversal opcional en `sub_materia`. taxonomia_version:1. Cierra el TODO
+  de ESPEC §6 y habilita el router §4.1 (JSON determinista) y el cruce §4.3 sin re-embeddear.
+
+### 2026-08-05 — BOOST POR DOCUMENTO NOMBRADO (handoff #11→#12, $0, determinista)
+- BUG/GAP: en ramas legales-neutro (FISCAL-SAT/COMEX) el abogado NOMBRA la ley ("Ley del IVA",
+  "Código Fiscal", "Ley Aduanera") pero los documentos SATURADORES de alto volumen (RMF 9,608 ch,
+  LFD 4,058, RGCE+Anexos) aplastan a la ley específica (Ley_IVA 577) en el top-K. HyPE (handoff #11)
+  NO lo resolvía: indexa preguntas coloquiales y el abogado escribe formal.
+- CAUSA: PROPORCIÓN+RANKING, no lenguaje. El chunk correcto está indexado pero no sube.
+- FIX: `router/documentos_nombrados.py` (dicc POR RAMA nombre-de-ley→campo `documento`, regex sobre
+  texto normalizado sin acentos) + bloque en `search.py buscar()` (~L2916): detecta docs nombrados →
+  FAISS+BM25 RESTRINGIDO a esos chunks (q_esp + query_juridica) → suma esas listas al MISMO
+  `_rrf_fusion_multi`. Aditivo, reversible, $0 (sin LLM). Mecanismo A del handoff #11 §4.3.
+- GATE (OJO, el handoff #11 lo tenía INVERTIDO): NO usar `_es_escudo` — FISCAL/COMEX SÍ son escudo.
+  El gate real es "la rama tiene diccionario": solo FISCAL-SAT/COMEX → todo lo demás (vial) →
+  detectar_docs_nombrados()=set() → pipeline byte-idéntico.
+- CÓMO SE VERIFICÓ ($0): `scripts/_probe_boost_doc.py` (detección+gate, TODO VERDE);
+  `scripts/_probe_boost_efecto_rrf.py` (efecto real ranking: Ley_IVA 3→12 chunks en top-12;
+  Ley_Aduanera rank 5→1). Harness ($0.1434): `scripts/_eval_fiscal_comex_handoff11.py` → global 80%,
+  FISCAL 100%, COMEX 60%, 0 MAL, 0 alucinaciones. COMEX 0.5 = artefacto de rúbrica (3 docs_esperados
+  exigentes), no fallo de retrieval — respuestas sustantivas y correctas.
+- CARRIL VIAL: intacto (gate $0 verificado: vial→set vacío). Toca `buscar()` (compartido) → si se
+  commitea, requiere gate vial `tests/harness_produccion.py --si` antes (AGENTS.md #1/#4). NO commiteado aún.
+- TRANSFERIBLE: SÍ a cualquier rama legal-neutro. Al montar rama nueva, añadir su bloque en
+  `_DOCS_POR_RAMA` (router/documentos_nombrados.py) con los nombres EXACTOS de `documento` de su metadata.
+
+### 2026-08-05 — RÚBRICA NÚCLEO (honesta) + gap de recall residual aislado (handoff EVAL #13, $0)
+- QUÉ: recalibrar la métrica del eval a lo que un abogado llamaría "bien" (doc NÚCLEO recuperado +
+  respuesta sustantiva + grounded) y aislar el gap de recall REAL que la rúbrica vieja tapaba.
+- CAMBIOS ($0, solo scripts de eval, NO tocan producción → sin gate vial): en
+  `scripts/_eval_fiscal_comex_handoff11.py` (a) match de cobertura por PREFIJO (exacto | startswith |
+  primeros-12ch) → robusto a docs seccionados (NotasNacionalesTIGIE_SeccionIV matchea el esperado
+  NotasNacionalesTIGIE, arregla el BUG DE RÚBRICA de DC4); (b) campo `doc_nucleo` por query +
+  veredicto = BIEN si núcleo recuperado, 0.5 si núcleo ausente pese a respuesta sustantiva.
+  `cobertura_docs` degradada a métrica SECUNDARIA informativa. Nuevo `scripts/_replay_rubrica_13.py`
+  (replay $0 sobre el jsonl viejo, sin API).
+- RESULTADO (replay $0 sobre la corrida #12 ya pagada, sin gastar): COMEX 5/5 = 100% (DC1/DC2/DC3/DC4
+  suben a BIEN — eran artefacto de rúbrica: núcleo SÍ salía). FISCAL 4.5/5 = 90%. GLOBAL 9.5/10 = 95%.
+  Confirma el diagnóstico del handoff #13 §3: "no hubo retrieval" era FALSO; los 0.5 COMEX eran la vara,
+  no el motor. Re-medir end-to-end (Paso 2, ~$0.14) es OPCIONAL: la generación no cambió, solo la vara.
+- HALLAZGO CLAVE — el gap residual NO estaba donde el handoff predijo (DC3/DC1): la rúbrica honesta
+  DESTAPÓ el único 0.5 real = **DF4 / `Ley_IVA`**. La rúbrica vieja le daba 1.0 por cobertura≥0.5
+  contando el CFF Art.19 (representación) aunque fuera el artículo EQUIVOCADO; la respuesta misma admite
+  "los fragmentos no contienen los artículos de la Ley del IVA". Es recall genuino, 0 alucinación.
+- CAUSA RAÍZ (aislada $0 con `scripts/_diag_retrieval_estres.py`, reapuntado a DF4+DC3): para
+  `Ley_IVA` en la query de devolución, FAISS-crudo lo deja **AUSENTE del top-15** (gap SEMÁNTICO:
+  embedding no matchea; solo BM25 lo ve, #4). En la fusión RRF entra al pool-25 pero hundido (#19 con
+  peso_bm25=1.0, #15 con peso 2.0) y NO sobrevive al top-8 que llega al generador. Subir peso_bm25
+  ayuda pero NO basta por sí solo. Candidatos de fix (diferibles, para track #14): peso_bm25 por-rama
+  más agresivo + boost-por-documento ya cubre Ley_IVA por nombre (verificar por qué no lo rescató en
+  esta query) o reranker que priorice el doc-núcleo nombrado.
+- DC3 / `TMEC_05` (secundario, NO baja puntos, núcleo TMEC_04 sí sale): en simulación RRF local SÍ
+  llega al top-8 (#6). Que en la corrida real entrara TMEC_02 en su lugar apunta al reranker Haiku /
+  Step-Back QE, NO a la fusión. No bloquea (0 alucinación, núcleo presente).
+- NO BLOQUEANTE DEL MVP-DEMO: eje SEGURIDAD sigue VERDE (0 alucinaciones, núcleo siempre presente en
+  9.5/10). El residual es mejora de recall de un secundario/artículo específico, diferible a track #14.
+- CÓMO SE VERIFICÓ ($0): `venv/bin/python scripts/_replay_rubrica_13.py` (95% global) +
+  `venv/bin/python scripts/_diag_retrieval_estres.py` (etapa exacta donde cae cada doc). AST OK.
