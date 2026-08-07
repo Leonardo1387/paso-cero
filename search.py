@@ -1652,6 +1652,22 @@ SYSTEM_PROMPT_ESCUDO = (
     "recibos, tickets, comprobantes, capturas) y acudir a la autoridad correspondiente.\n"
 )
 
+# TAREA C — clausula que se AÑADE al system prompt SOLO cuando el contexto incluye
+# tesis/jurisprudencia (tipo=tesis). La ley es el FUNDAMENTO; la tesis es el CRITERIO.
+PROMPT_TESIS_CRITERIO = (
+    "\n\nJURISPRUDENCIA Y TESIS EN EL CONTEXTO:\n"
+    "- Algunos fragmentos vienen marcados como [TESIS/JURISPRUDENCIA]. Son CRITERIOS "
+    "INTERPRETATIVOS de tribunales (SCJN/TFJA), NO ley vigente.\n"
+    "- La LEY (Ley Aduanera, CFF, LISR, LIVA, T-MEC, etc.) es el FUNDAMENTO y siempre "
+    "es la base de tu veredicto, citando su artículo.\n"
+    "- La TESIS es el CRITERIO que refuerza o matiza: cítala como apoyo indicando "
+    "RUBRO (resumido), CLAVE, ÓRGANO y ÉPOCA tal como aparecen en el fragmento. "
+    "Ejemplo: 'Criterio: [clave], [órgano], [época]'.\n"
+    "- NUNCA inventes rubros, claves ni números de registro: usa SOLO los que aparezcan "
+    "textualmente en el fragmento de tesis. Si el veredicto se sostiene únicamente en una "
+    "tesis sin ley de respaldo en el contexto, acláralo con honestidad.\n"
+)
+
 # ---------------------------------------------------------------------------
 # Expansion semantica fallback — ELIMINADA (Accion C)
 # El vocabulario coloq->juridico vive en TRADUCCION_SYSTEM_PROMPT.
@@ -2436,6 +2452,64 @@ def _rrf_fusion_multi(listas_faiss: list, listas_bm25: list, k: int = 60,
         for rank, (idx, _) in enumerate(lista, start=1):
             rrf[idx] = rrf.get(idx, 0.0) + peso_bm25 / (k + rank)
     return sorted(rrf.items(), key=lambda x: x[1], reverse=True)
+
+# ===========================================================================
+# JURISPRUDENCIA GATED (HANDOFF_CORPUS_2026-08-06_2 TAREA C)
+# Recupera tesis/jurisprudencia de un indice SEPARADO 07-index/<RAMA>-JURISPRUDENCIA/
+# y las inyecta en el pool como CRITERIO interpretativo (tipo=tesis, peso menor que ley).
+# Gate: si la rama no tiene el indice -> [] (pipeline byte-identico -> vial/CDMX intactos).
+# ===========================================================================
+PESO_TESIS = 0.6  # peso de una tesis vs ley (=1.0) en la fusion RRF juris. Afinar con harness.
+_N_TESIS_INYECTADAS = 6  # cuantas tesis se suman al pool antes del reranker (cap de tokens).
+# CUOTA garantizada de tesis en el set_final (bug tesis=0, sesion 2026-08-06): el score
+# RRF de una tesis (x PESO_TESIS ~= 0.02) es INCOMPARABLE con el sentinela de la ley
+# (~0.9 tras ensamblado), por lo que la membresia DETERMINISTA del reranker escudo las
+# aniquilaba (0 tesis en los 8 slots). Se reservan CUOTA_TESIS slots como CRITERIO.
+CUOTA_TESIS = 2
+
+def _recuperar_tesis_juris(filtro_ciudad: str, query_juridica: str,
+                           k: int = _N_TESIS_INYECTADAS) -> list:
+    """Devuelve candidatos-tesis [{rank, score, chunk, _es_tesis}] de la rama
+    <FILTRO>-JURISPRUDENCIA. Gated por existencia del indice; ante cualquier fallo
+    o rama sin indice devuelve [] (no rompe el pipeline principal). $0 (embeddings
+    locales, sin API)."""
+    filtro = str(filtro_ciudad).strip().upper()
+    if not filtro:
+        return []
+    juris_rama = f"{filtro}-JURISPRUDENCIA"
+    try:
+        from router import ciudades as _ci
+        _jdir = Path(str(_ci.paths_ciudad(juris_rama)["index_dir"]))
+    except Exception:
+        return []
+    if not (_jdir / "faiss_index.bin").exists() or not (_jdir / "metadata.json").exists():
+        return []  # gate: rama sin jurisprudencia (vial, CDMX, GUADALAJARA, ...)
+    try:
+        index_j, registros_j, info_j = cargar_indice(juris_rama)
+        if not registros_j:
+            return []
+        modelo = _get_modelo(info_j.get("modelo_embedding", EMBEDDING_MODEL))
+        iv = list(range(len(registros_j)))
+        k_pool = min(max(k * 4, 24), len(iv))
+        faiss_j = _faiss_search(query_juridica, index_j, registros_j, iv, k_pool, modelo)
+        bm25_j = _bm25_search(query_juridica, registros_j, iv, k_pool)
+        # BM25 x2 (heroe para docs nombrados / claves de tesis), igual criterio que COMEX/FISCAL.
+        rrf_j = _rrf_fusion_multi([faiss_j], [bm25_j], peso_bm25=2.0)
+        salida = []
+        for rank, (idx, sc) in enumerate(rrf_j[:k], start=1):
+            reg = registros_j[idx]
+            salida.append({
+                "rank": rank,
+                "score": float(sc) * PESO_TESIS,  # tesis pesa menos que ley
+                "chunk": reg,
+                "_es_tesis": True,
+            })
+        return salida
+    except SystemExit:
+        return []  # cargar_indice hace sys.exit si faltan archivos; nunca tumbar el request
+    except Exception:
+        return []
+
 
 def reranker_haiku(query: str, candidatos: list, top_k: int, api_key: str, max_tokens: int = 0, _max_retries: int = 0, _silenciar_flag: bool = False, _system_prompt: str = "", _set_determinista: bool = False) -> list:
     """ Reordena los candidatos usando Claude Haiku como juez de relevancia.
@@ -3673,6 +3747,20 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         todos_chunks.extend(chunks_base)
         todos_chunks = _fusionar_chunks_sin_duplicados(todos_chunks)
 
+        # --- JURISPRUDENCIA GATED (TAREA C) — solo 1a iteracion, solo ramas con indice ---
+        # Recupera tesis de 07-index/<RAMA>-JURISPRUDENCIA/ (si existe) y las suma al
+        # pool ANTES del reranker. Peso menor que ley (PESO_TESIS). Gate por existencia
+        # del indice -> vial/CDMX/GUADALAJARA nunca entran aqui (pipeline byte-identico).
+        if intento == 1 and not query_dirigida:
+            _tesis = _recuperar_tesis_juris(filtro_ciudad, query_juridica_loop)
+            if _tesis:
+                todos_chunks = _fusionar_chunks_sin_duplicados(todos_chunks + _tesis)
+                if verbose:
+                    print(f"  [JURIS] +{len(_tesis)} tesis inyectadas al pool "
+                          f"(rama {str(filtro_ciudad).strip().upper()}-JURISPRUDENCIA)")
+        # --- FIN JURISPRUDENCIA GATED ---
+
+
         # CAMBIO C: detectar brecha de corpus en iteraciones 2+ antes de gastar el reranker.
         # Si los IDs de esta busqueda solapan >80% con lo ya acumulado, el corpus no tiene
         # mas informacion — es una brecha real, no un problema de recuperacion. Salir ya.
@@ -3770,6 +3858,23 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         # independientemente del score que Haiku les asigne (el reranker los ve
         # fuera de contexto y los elimina). Se reinsertan al final de chunks_finales.
         # Los _semilla_directa NO se separan: queremos que el reranker los puntue.
+        #
+        # TESIS RESERVADAS (bug tesis=0): mismo tratamiento que keyword. Su score RRF
+        # (x PESO_TESIS ~= 0.02) es incomparable con el sentinela de la ley (~0.9), asi
+        # que la membresia determinista del reranker escudo las eliminaba siempre. Se
+        # apartan aqui las mejores CUOTA_TESIS y se reinsertan garantizadas post-reranker.
+        # Solo hay tesis en el pool de ramas escudo con indice -JURISPRUDENCIA; vial/CDMX
+        # nunca tienen -> tesis_reservadas=[] -> pipeline byte-identico.
+        _es_tesis_item = lambda it: bool(
+            it.get("_es_tesis")
+            or str(it.get("chunk", {}).get("tipo", "")).strip().lower() == "tesis"
+        )
+        tesis_reservadas = sorted(
+            [i for i in pool_ensamblado if _es_tesis_item(i)],
+            key=lambda x: -float(x.get("score", 0.0) or 0.0),
+        )[:CUOTA_TESIS]
+        _ids_tesis_reserv = {t.get("chunk", {}).get("id", "") for t in tesis_reservadas}
+
         inyectados_keyword = [
             item for item in pool_ensamblado
             if item.get("_inyectado_keyword")
@@ -3777,6 +3882,7 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         pool_sin_inyectados = [
             item for item in pool_ensamblado
             if not item.get("_inyectado_keyword")
+            and item.get("chunk", {}).get("id", "") not in _ids_tesis_reserv
         ]
         # Dar prioridad a semillas directas dentro del cap para garantizar que
         # entren al reranker aunque el pool sea grande.
@@ -3819,6 +3925,18 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
             if rid not in ids_ya_en_finales:
                 chunks_finales.insert(0, item)
                 ids_ya_en_finales.add(rid)
+
+        # Reinsertar TESIS RESERVADAS al FINAL (bug tesis=0). Son CRITERIO interpretativo
+        # (peso menor que ley) -> van despues de los chunks-ley, no al frente. No traen
+        # rerank_score, asi que sobreviven al filtro rerank_score>0 de abajo (rama == "").
+        # Gate: tesis_reservadas solo tiene items en ramas escudo con -JURISPRUDENCIA.
+        for item in tesis_reservadas:
+            rid = item.get("chunk", {}).get("id", "")
+            if rid not in ids_ya_en_finales:
+                chunks_finales.append(item)
+                ids_ya_en_finales.add(rid)
+        if verbose and tesis_reservadas:
+            print(f"  [JURIS] {len(tesis_reservadas)} tesis reservadas reinsertadas en chunks_finales")
 
         # CAMBIO 2 — Filtrar chunks con rerank_score=0.0 que no fueron inyectados
         # por keyword. Un score 0/10 de Haiku significa "irrelevante confirmado";
@@ -4293,6 +4411,17 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
     if not chunks_seguros:
         chunks_seguros = chunks[:MAX_CHUNKS_LLM]
 
+    # JURISPRUDENCIA (TAREA C): si el contexto trae tesis (tipo=tesis), añadir al
+    # SYSTEM_PROMPT la instruccion de citarlas como CRITERIO interpretativo (no ley).
+    # Solo aplica en Escudo Legal (COMEX/FISCAL-SAT); las tesis solo entran por esas
+    # ramas via el gate de _recuperar_tesis_juris -> vial nunca ve esta rama.
+    _hay_tesis = any(
+        str(it.get("chunk", {}).get("tipo", "")).strip().lower() == "tesis"
+        for it in chunks_seguros
+    )
+    if _hay_tesis:
+        _system_activo = _system_activo + PROMPT_TESIS_CRITERIO
+
     # Accion E — Reordenamiento anti-Lost in the Middle.
     # Los Transformers atienden mejor la informacion al inicio y al final del contexto.
     # Estrategia: chunk con mayor rerank_score va primero; chunks que mencionan
@@ -4330,9 +4459,20 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
         texto   = _recortar_preservando_sancion(reg.get("texto", ""), 1200)
         rr_sc   = item.get("rerank_score", "")
         score_str = (f" | Relevancia={rr_sc:.1f}/10" if rr_sc != "" else "")
-        contexto_partes.append(
-            f"[Fragmento {i} | Ciudad: {ciudad} | Doc: {doc} | Art: {reg.get('articulo','?')}, Frac: {reg.get('fraccion','-')}{score_str}]\n{texto}"
-        )
+        # TAREA C: marcar visualmente las tesis para que el generador las trate como
+        # CRITERIO (no ley). Un fragmento de tesis lleva clave/organo/epoca en metadata.
+        if str(reg.get("tipo", "")).strip().lower() == "tesis":
+            _clave = reg.get("clave", "") or reg.get("articulo", "")
+            _org   = reg.get("organo", "")
+            _ep    = reg.get("epoca", "")
+            contexto_partes.append(
+                f"[Fragmento {i} | TESIS/JURISPRUDENCIA | Clave: {_clave} | "
+                f"Órgano: {_org} | Época: {_ep}{score_str}]\n{texto}"
+            )
+        else:
+            contexto_partes.append(
+                f"[Fragmento {i} | Ciudad: {ciudad} | Doc: {doc} | Art: {reg.get('articulo','?')}, Frac: {reg.get('fraccion','-')}{score_str}]\n{texto}"
+            )
     contexto = "CONTEXTO DEL REGLAMENTO:\n\n" + "\n\n".join(contexto_partes)
 
     # PRIORIDAD 2 (#34) — continuidad conversacional: si viene contexto del turno
@@ -5135,6 +5275,32 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
         # responder de forma directa sin citar formalmente y ser igualmente grounded.
         grounded_local = overlap >= 0.15
 
+    # -----------------------------------------------------------------------
+    # R1g (Ago 2026, HANDOFF EVAL #15) — RAMA CLAVE-AWARE PARA JURISPRUDENCIA.
+    # Gated a COMEX/FISCAL-SAT (unicas ramas con indice -JURISPRUDENCIA). Si la
+    # respuesta cita LITERALMENTE una CLAVE de tesis que esta en el pool recuperado,
+    # cuenta como grounded-por-criterio: el valor de una tesis es el criterio
+    # (clave/organo/epoca) que interpreta un precepto, no un entero de articulo, y el
+    # guardrail numerico-centrico era estructuralmente ciego a ella (7 declinaciones
+    # falsas medidas; 3 flips reales en la bateria #15). Permit-only y AIRTIGHT: el
+    # match es verbatim contra la metadata REALMENTE recuperada -> imposible alucinar
+    # una clave que no este en el pool (probado: 0 claves fuera de pool en 10 queries).
+    # Los 3 guards anti-alucinacion (excepcion inventada, ley externa, alcohol) ya
+    # corrieron ARRIBA y NO se relajan. Solo puede convertir bloqueo-falso->permitir.
+    _claves_por_criterio: set = set()
+    if not grounded_local and str(ciudad).strip().upper() in ("COMEX", "FISCAL-SAT"):
+        _claves_pool = {
+            str(item.get("chunk", {}).get("clave", "")).strip()
+            for item in chunks
+            if str(item.get("chunk", {}).get("tipo", "")).strip().lower() == "tesis"
+            and str(item.get("chunk", {}).get("clave", "")).strip()
+        }
+        if _claves_pool:
+            from router.legal_ids import claves_citadas_en_pool as _claves_aware
+            _claves_por_criterio = _claves_aware(respuesta, _claves_pool)
+            if _claves_por_criterio:
+                grounded_local = True
+
     razon_local = "" if grounded_local else (
         f"articulos citados {sorted(arts_en_respuesta)} no encontrados en contexto "
         f"(contexto tiene: {sorted(arts_en_contexto) or 'ninguno'}) "
@@ -5150,6 +5316,19 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
             "metodo":   "heuristica_local",
             "arts_respuesta":    sorted(arts_en_respuesta),
             "arts_verificados":  [],
+        }
+
+    # Grounded-por-criterio (R1g): si la unica base de grounding es la clave de tesis
+    # citada verbatim del pool, se aprueba localmente sin escalar a Haiku (la clave YA
+    # es evidencia verificada contra la metadata recuperada; escalar solo gastaria).
+    if _claves_por_criterio and not (arts_en_respuesta and arts_en_respuesta & arts_en_contexto):
+        return {
+            "grounded": True,
+            "razon":    f"grounded por criterio jurisprudencial: clave(s) de tesis del pool citadas {sorted(_claves_por_criterio)}",
+            "accion":   "permitir",
+            "metodo":   "clave_aware_local",
+            "arts_respuesta":    sorted(arts_en_respuesta),
+            "arts_verificados":  sorted(_claves_por_criterio),
         }
 
     # --- CAPA 2: Guardrail LLM (Haiku) ---

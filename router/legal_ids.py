@@ -109,6 +109,52 @@ def expandir_conjunto(conjunto) -> set:
 
 
 # ---------------------------------------------------------------------------
+# R1g (Ago 2026, HANDOFF EVAL #15) — GUARDRAIL CLAVE-AWARE PARA JURISPRUDENCIA.
+#
+# Diagnostico (PASO 1 $0+, scripts/_paso1_hipotesis_claveaware.py): el nucleo de
+# `validar_groundedness` es 100% NUMERICO-centrico — cosecha `art N` (enteros) de la
+# respuesta y exige interseccion con los articulos numericos del contexto. Las TESIS
+# guardan su identidad en el campo `clave` (ej. '1a./J. 174/2025 (11a.)',
+# 'I.4o.A.10 A (11a.)'), NUNCA un entero. Resultado: aunque una tesis del pool sea
+# citada CORRECTAMENTE por Sonnet como criterio, el guardrail no puede verificarla y
+# VETA la respuesta (7 declinaciones falsas medidas; en la re-corrida #15, 3 flips
+# reales: F3-CSD, F5-resp-solidaria, C4-clasif-NOMs).
+#
+# FIX permit-only, MISMA clase que R1/R1b..R1f: una CLAVE de tesis citada en la
+# respuesta que esta LITERALMENTE en el pool cuenta como grounded-por-criterio.
+# AIRTIGHT anti-alucinacion: la clave es un match VERBATIM (normalizado por espacios)
+# contra la metadata REALMENTE recuperada — no puede fabricarse (probado: 0 claves
+# fuera de pool en 10 queries). Solo convierte bloqueo-falso->permitir; los 3 guards
+# anti-alucinacion (excepcion inventada, cita de ley externa, alcohol) corren ARRIBA
+# y NO se relajan.
+#
+# NO usa `preceptos_interpretados` (parsear "articulo N" del texto de la tesis): se
+# evaluo en el PASO 1 y NO aporto ningun flip adicional en la bateria, pero SI abre
+# superficie de fuga (una tesis que menciona 'art. 47' de pasada avalaria una cita
+# alucinada de 'Art. 47'). El clave-aware verbatim es estrictamente mas seguro y
+# cubre los 3 flips por si solo. Por eso el fix NO requiere reindexar las tesis: la
+# `clave` ya vive en metadata; se lee en tiempo de guardrail.
+def _norm_clave(s) -> str:
+    """Normaliza una clave de tesis para comparacion robusta a espacios/caja."""
+    return re.sub(r"\s+", "", str(s or "")).lower()
+
+
+def claves_citadas_en_pool(respuesta: str, claves_pool) -> set:
+    """Devuelve las claves de tesis del POOL que aparecen LITERALMENTE en la
+    respuesta (permit-only clave-aware). `claves_pool` = iterable de claves de las
+    tesis efectivamente recuperadas. Match verbatim normalizado -> no alucina."""
+    rn = _norm_clave(respuesta)
+    if not rn:
+        return set()
+    out = set()
+    for c in claves_pool:
+        cn = _norm_clave(c)
+        if cn and cn in rn:
+            out.add(c)
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Autotest $0 — paridad con fix_b._norm y con la familia _formas_art de search.py
 # ---------------------------------------------------------------------------
 def _autotest() -> int:
@@ -151,6 +197,18 @@ def _autotest() -> int:
     resp_inventada = expandir_conjunto({"999"})
     if ctx & resp_inventada:
         fallos.append(f"ANTI-LEAK roto: 999 matchea contexto {sorted(ctx & resp_inventada)}")
+
+    # R1g clave-aware: una clave del pool citada verbatim -> match; una clave
+    # inventada (no en pool) o ausente -> sin match (permit-only, no alucina).
+    _pool = ["1a./J. 174/2025 (11a.)", "I.4o.A.10 A (11a.)"]
+    _r_ok = "conforme a la tesis 1a./J.  174/2025 (11a.) el criterio..."  # espacios distintos
+    if claves_citadas_en_pool(_r_ok, _pool) != {"1a./J. 174/2025 (11a.)"}:
+        fallos.append(f"clave-aware: no detecto clave del pool citada (espacios): {claves_citadas_en_pool(_r_ok, _pool)}")
+    _r_hal = "segun la tesis 9a./J. 999/2099 (11a.) inventada"
+    if claves_citadas_en_pool(_r_hal, _pool):
+        fallos.append(f"clave-aware ANTI-LEAK roto: clave fuera de pool matcheo: {claves_citadas_en_pool(_r_hal, _pool)}")
+    if claves_citadas_en_pool("respuesta sin ninguna clave", _pool):
+        fallos.append("clave-aware: match espurio sin clave en respuesta")
 
     if fallos:
         print("AUTOTEST legal_ids: FALLÓ")

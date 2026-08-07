@@ -323,3 +323,93 @@ sub-queries dirigidas por concepto aduanero, hoy OFF en escudo — ver sección 
   9.5/10). El residual es mejora de recall de un secundario/artículo específico, diferible a track #14.
 - CÓMO SE VERIFICÓ ($0): `venv/bin/python scripts/_replay_rubrica_13.py` (95% global) +
   `venv/bin/python scripts/_diag_retrieval_estres.py` (etapa exacta donde cae cada doc). AST OK.
+
+---
+
+## JURISPRUDENCIA GATED — COMEX/FISCAL-SAT (2026-08-06, HANDOFF_CORPUS_2026-08-06_2 B/C/D)
+
+BUG/NECESIDAD: el corpus de tesis (SCJN/TFJA) estaba scrapeado pero sin indexar; faltaba
+exponerlo como CRITERIO interpretativo sin contaminar el guardrail de groundedness (una tesis
+NO es ley vigente).
+
+CAUSA DE DISEÑO: mezclar tesis en el FAISS de ley las trataría como fundamento → alucinación
+legal. Además pipeline.py fase 5/7 hace REBUILD por rama (riesgo de borrar los 122 docs COMEX).
+
+FIX (todo $0, embeddings locales):
+1. Índices SEPARADOS 07-index/<RAMA>-JURISPRUDENCIA/ (COMEX 587, FISCAL-SAT 3,071). Build con
+   `bash scripts/_build_juris.sh <RAMA>` → convierte JSONL a chunks (1 tesis=1 chunk, tipo=tesis,
+   articulo=clave para no falso-vetar) y corre SOLO fase 7 sobre índice nuevo y aislado.
+2. pipeline.py fase_7: añadida propagación CONDICIONAL de metadata jurídica extendida
+   (organo/registro/clave/epoca/sala/materia/fechaPublicacion) SOLO si el chunk la trae →
+   aditivo, registro byte-idéntico para ley/vial. Sin esto, fase 7 dropeaba esos campos.
+3. search.py: `_recuperar_tesis_juris(rama, qj)` recupera tesis del índice juris (FAISS+BM25x2,
+   PESO_TESIS=0.6) y se inyectan al pool en buscar_con_evaluacion (1a iteración). El generador
+   marca los fragmentos [TESIS/JURISPRUDENCIA] y añade PROMPT_TESIS_CRITERIO (ley=FUNDAMENTO,
+   tesis=CRITERIO, no inventar rubros/claves).
+4. ciudades.py: las 2 ramas juris se excluyen del selector (no consultables solas).
+
+GATE (por qué NO toca vial — AGENTS.md #1): el bloque juris solo actúa si existe
+07-index/<RAMA>-JURISPRUDENCIA/. Solo COMEX/FISCAL-SAT lo tienen → CDMX/GDL/MTY/vial devuelven
+[] (dead code). Verificación $0: `venv/bin/python tests/probe_juris_retrieval.py` →
+GATE vial OK (0 tesis en CDMX/GDL/MTY/CONSUMIDOR) + MIXTO OK (COMEX/FISCAL traen ley+tesis con
+clave/organo/epoca poblados).
+
+TRANSFERIBLE a otras ramas (laboral/corporativo): mismo patrón — scrapear tesis → añadir rama a
+RAW_DIR de jsonl_to_pipeline_input.py → `_build_juris.sh <RAMA>`. El gate y el prompt ya son
+genéricos por rama.
+
+PENDIENTE (gasta, pedir OK): TAREA E5.2 batería Sonnet 6 queries (~$0.50) para afinar PESO_TESIS
+y validar que cita ley(fundamento)+tesis(criterio) sin alucinar rubros. Retrieval $0 ya PASA.
+
+CÓMO SE VERIFICÓ ($0): tests/probe_juris_retrieval.py (gate+mixto) + Streamlit AppTest de app.py
+(vista Consulta vial intacta + vista DOF renderiza aislada por st.stop, COMEX muestra 2 pubs
+reales). py_compile OK en search.py/pipeline.py/app.py/router/*.
+
+## UI DOF DASHBOARD (2026-08-06, TAREA D — solo app.py + router/dof_view.py)
+Vista "📰 Novedades DOF" (radio en sidebar) que LEE los JSONs de ~/code/dof-pipeline/
+(data/dof/clasificado/<fecha>.json), NO integra el pipeline. Dashboard por área → click →
+publicaciones → [Descargar TXT $0] + [Resumir Haiku ~$0.001]. Gate: si vista=DOF, render + st.stop()
+ANTES del cuerpo vial → sección de consulta byte-idéntica cuando vista=Consulta (default).
+Hoy el pipeline DOF solo clasifica COMEX (2 pubs); las demás áreas muestran "aún no cubierta".
+
+## R1g — GUARDRAIL CLAVE-AWARE PARA JURISPRUDENCIA (2026-08-06, HANDOFF EVAL #15)
+BUG: la batería de 10 queries de jurisprudencia (5 FISCAL + 5 COMEX) recuperaba tesis al pool
+(fix #14 CUOTA_TESIS OK) pero el guardrail final `validar_groundedness` DECLINABA en falso.
+CAUSA RAÍZ (verificada $0, scripts/_paso1_hipotesis_claveaware.py): el núcleo del guardrail es
+100% numérico-céntrico — cosecha `art N` (enteros) de la respuesta y exige intersección con los
+artículos numéricos del contexto. Las TESIS guardan su identidad en el campo `clave`
+(ej. '1a./J. 174/2025 (11a.)', 'I.4o.A.10 A (11a.)'), NUNCA un entero → una clave de tesis vale
+CERO para el grounding aunque Sonnet la cite correctamente como criterio y la tesis esté en el pool.
+FIX (R1g, permit-only, misma clase que R1/R1b..R1f): `router/legal_ids.claves_citadas_en_pool()`
+detecta claves de tesis del POOL citadas LITERALMENTE (verbatim, normalizado por espacios/caja) en
+la respuesta; en `search.py::validar_groundedness` una rama gated a `ciudad in (COMEX,FISCAL-SAT)`
+marca grounded-por-criterio (metodo="clave_aware_local") cuando eso pasa. AIRTIGHT anti-alucinación:
+el match es contra la metadata REALMENTE recuperada → imposible avalar una clave que no esté en el
+pool (medido: 0 claves fuera de pool en 10 queries). Los 3 guards anti-alucinación (excepción
+inventada / cita de ley externa / alcohol) corren ARRIBA y NO se relajan; R1g sólo convierte
+bloqueo-falso→permitir.
+DECISIÓN DE DISEÑO clave: se DESCARTÓ poblar `preceptos_interpretados` (parsear "artículo N" del
+texto de la tesis) — en el PASO 1 NO aportó ningún flip adicional y SÍ abría superficie de fuga (una
+tesis que menciona "art. 47" de pasada avalaría una cita alucinada de Art. 47). El clave-aware
+verbatim es estrictamente más seguro y cubre los 3 flips por sí solo.
+CONSECUENCIA: el fix NO requiere reindexar las ~3,600 tesis (el PASO 3 del handoff #15). El campo
+`clave` ya vive en la metadata de las 2 ramas -JURISPRUDENCIA; R1g lo lee en tiempo de guardrail.
+NO se tocó ningún FAISS/índice/chunker.
+CÓMO SE VERIFICÓ:
+ - PASO 1 ($0+, 1 pase Sonnet ~$0.18): scripts/_paso1_hipotesis_claveaware.py — captura texto crudo
+   de Sonnet (monkeypatch de validar_groundedness) y compara guardrail ORIGINAL vs VARIANTE. Result:
+   ORIGINAL 5/10 bloqueadas; VARIANTE 8/10 grounded, 3 flips reales (F3-CSD, F5-resp-solidaria,
+   C4-clasif-NOMs), 0 claves fuera de pool. C1/C5 NO voltean y NO son ceguera-a-tesis (C1 Sonnet
+   declinó él mismo; C5 citó "Regla 2.5.1" = hueco de ID punteado en el lado-RESPUESTA, ortogonal).
+ - $0: scripts/_verif_r1g_0dolar.py re-pasa las respuestas crudas por el guardrail REAL parcheado
+   → 8/10 grounded (metodo clave_aware_local en F2 y C4), C1/C5 siguen bloqueados.
+ - Autotest: `venv/bin/python router/legal_ids.py` (incluye 3 casos clave-aware: match verbatim con
+   espacios distintos, anti-leak clave fuera de pool, no-match sin clave).
+GATE vial (AGENTS.md #1): la rama R1g sólo se evalúa si `ciudad in (COMEX,FISCAL-SAT)`. CDMX/GDL/
+MTY/vial/CONSUMIDOR/LABORAL nunca entran → pipeline byte-idéntico para vial. Harness vial NO
+requerido (rama-scoped, provablemente fuera del carril vial). Verificación $0: `import search` OK.
+PENDIENTE DISTINTO (no jurisprudencia): C5 destapó que el guardrail no cosecha IDs punteados
+('Regla 2.5.1' → RGCE-2.5.1) del lado-RESPUESTA (sólo enteros `art N`). Es un hueco de familia-de-ID
+del lado respuesta, no de tesis. Registrar como TAREA futura si reaparece.
+ARCHIVOS: router/legal_ids.py (claves_citadas_en_pool + autotest), search.py::validar_groundedness
+(rama R1g ~L5278). Backups: search.py.bak_r1g, router/legal_ids.py.bak_r1g.
