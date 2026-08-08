@@ -413,3 +413,96 @@ PENDIENTE DISTINTO (no jurisprudencia): C5 destapó que el guardrail no cosecha 
 del lado respuesta, no de tesis. Registrar como TAREA futura si reaparece.
 ARCHIVOS: router/legal_ids.py (claves_citadas_en_pool + autotest), search.py::validar_groundedness
 (rama R1g ~L5278). Backups: search.py.bak_r1g, router/legal_ids.py.bak_r1g.
+
+---
+
+## R2 — Decline en jurisprudencia: template mezclaba claves de tesis en "los Art." + falso-decline por clave-no-reproducida (2026-08-07, FASE 5, handoff #20)
+RAMAS: COMEX + FISCAL-SAT (gated por presencia de tesis; vial intacto).
+SÍNTOMA (baseline #19, batería Sonnet): 3/10 queries jurisprudencia (F2/C4/C5) devolvían un
+decline con costo $0.0000 pese a suficiente=True; y el template concatenaba CLAVES DE TESIS
+dentro de "verifícalo en los Art. PR.A.C.CN. J/7 A (11a.) … del Código Fiscal" (absurdo: una
+clave de tesis NO es un artículo).
+CAUSA RAÍZ (dos defectos independientes):
+ - DEFECTO A: `_arts_fuente` cosechaba `chunk["articulo"]` de TODOS los chunks_seguros. En ramas
+   con jurisprudencia el chunk-tesis tiene `articulo`==`clave` → la clave entraba al set de
+   artículos del template de decline.
+ - DEFECTO B: NO era un corto-circuito (refuta la hipótesis del #19). costo_usd=0.0 es POR DISEÑO:
+   Sonnet SÍ genera un borrador, `validar_groundedness` lo bloquea y api.py L521-532 devuelve
+   USO_GUARDRAIL sin cobrar ni cachear (blindaje anti-cache-envenenado). El falso-decline ocurría
+   cuando el borrador se apoyaba en un criterio SIN reproducir la clave verbatim → clave_aware_local
+   (R1g) no podía fundarlo. Prueba decisiva: F2 vs F5, mismo pool (2 tesis, 0 ley); F5 pasó porque
+   citó las claves verbatim, F2 falló porque no.
+FIX:
+ - DEFECTO A: helper pura `_cosechar_fuente_decline` en search.py::generar_respuesta — excluye
+   chunks-tesis de `_arts_fuente` (por `_es_tesis`/`tipo=='tesis'`) y los cita aparte como criterios.
+ - DEFECTO B: reforzado `PROMPT_TESIS_CRITERIO` para exigir a Sonnet reproducir la CLAVE verbatim
+   cuando se apoye en un criterio (dispara R1g clave_aware_local de forma fiable). Solo se añade
+   cuando hay tesis en el pool → vial byte-idéntico. + instrumentación $0 aditiva en USO_GUARDRAIL
+   (_diag_borrador_descartado, _diag_arts_en_respuesta, _diag_tokens_borrador).
+CÓMO SE VERIFICÓ:
+ - $0: tests/probe_decline_no_mezcla_tesis.py 9/9 VERDE (arma 1 ley + 1 tesis, fuerza fallback,
+   asserta que la clave NO aparece tras "los Art."; incluye no-regresión vial).
+ - PAGADO (batería real ~$0.1729, con OK): scripts/_spotcheck_tesis_10.py. Resultado vs baseline:
+   C4 (decline $0 → paga $0.0221 fundado Art.47 LA), C5 (decline $0 → paga $0.0206 fundado
+   Art.127 LA). F2 sigue en guardrail $0.0000 PERO ahora cita 2/2 claves como criterio (ya no
+   mezcla en "los Art."). 0 alucinaciones. Evidencia verbatim en handoff #20 §7.
+TRANSFERIBLE: SÍ a cualquier rama futura con jurisprudencia (laboral, corporativo…). El gate por
+`_es_tesis` es genérico; no depende de metadata específica de COMEX/FISCAL.
+LÍMITE CONOCIDO (distinto, no jurisprudencia-generación): F2 sigue bloqueado porque su pool trae
+0 artículos de ley del CFF sobre embargo precautorio (40-A/145) — hueco de RETRIEVAL DE LEY, no de
+generación. El guardrail bloquea CORRECTAMENTE (el borrador se apoyaba en artículos ausentes del
+pool). TAREA futura acotada: diagnosticar $0 si esos artículos están indexados en FISCAL-SAT o si
+el ranking los desplaza. Baja prioridad (degrada con honestidad + criterios citados).
+ARCHIVOS: search.py::generar_respuesta (_cosechar_fuente_decline + PROMPT_TESIS_CRITERIO),
+tests/probe_decline_no_mezcla_tesis.py (NUEVO), scripts/_spotcheck_tesis_10.py + _diag_tesis_10_out.json.
+
+### FIX #25 — la traducción Haiku envenena el retrieval de tesis en queries ya-jurídicas (2026-08-08, HANDOFF_FIX_GLOBAL_2026-08-08_25)
+RAMAS: FISCAL-SAT + COMEX (gated por presencia de índice -JURISPRUDENCIA; vial intacto).
+SÍNTOMA: queries FISCAL/COMEX que piden TESIS respondían "no hay tesis" o citaban tesis
+IRRELEVANTES, PESE a que las tesis correctas SÍ están indexadas y SÍ se recuperan con la query
+cruda. El resto del sistema OK (LEY correcta, groundedness OK). Único subsistema roto: retrieval
+de JURISPRUDENCIA.
+CAUSA RAÍZ: `buscar_con_evaluacion` (rama escudo) traduce la query con Haiku
+(`query_juridica_loop = _traducir_query_a_juridico_escudo`, L3632) y esa query TRADUCIDA se
+pasaba a `_recuperar_tesis_juris` (L3763). La traducción coloquial→jurídico está pensada para
+vial ("me pararon los tránsitos"); las queries FISCAL/COMEX YA vienen en lenguaje jurídico
+experto, así que traducirlas solo mete ruido y DESPLAZA el match del índice -JURISPRUDENCIA hacia
+otro tema. (Reindexar jerarquía LEY — handoff 24 — NO era esto: es ortogonal, no toca el índice
+de tesis ni la query de búsqueda.)
+FIX (1 edit, $0, gated escudo, VIAL-safe): search.py L3763 `query_juridica_loop` → `query`
+(la query CRUDA del usuario). La LEY sigue usando la query traducida; solo las TESIS usan la cruda.
+VIAL-safe porque `_recuperar_tesis_juris` hace gate por existencia de
+07-index/<RAMA>-JURISPRUDENCIA/faiss_index.bin: vial no lo tiene → devuelve [] sea cual sea la
+query (inerte, carril byte-idéntico).
+CÓMO SE VERIFICÓ:
+ - $0 alcance VIAL-safe: `_recuperar_tesis_juris('CUERNAVACA','x')=0 | ('FISCAL-SAT','embargo
+   precautorio cuentas bancarias')=6` → arg de query irrelevante para vial.
+ - $0 sanidad (scripts/_poc_diag_query_exacta.py): ambas FISCAL entregan al generador las tesis
+   correctas (embargo→PR.A.C.CN. J/7 A + XI.1o.A.T. J/46; 69-B→2a./J. 133/2015 + III.7o.A.1 A).
+ - PAGADO e2e (~$0.03, con OK): scripts/_verif_fix25_e2e.py corre buscar_con_evaluacion con key
+   real (Haiku activo) y asserta la tesis esperada en el set final. VEREDICTO GLOBAL VERDE: ambas
+   FISCAL traen la tesis correcta. Evidencia verbatim en handoff #25 §2/§4.
+TRANSFERIBLE: SÍ a cualquier rama con índice -JURISPRUDENCIA (FISCAL, COMEX, futuras
+LABORAL/CORPORATIVO). El gate por existencia de índice es genérico.
+TAREA 2 (COMEX) — RESUELTA 2026-08-08, MISMO HANDOFF #25. El "ruido laboral" que el §5 del
+handoff atribuía a la query resultó ser UNA tesis (PR.P.T.CS. J/22 L, materia='Laboral', RUBRO
+"separación de juicios laborales") que rankeaba #1 en COMEX por tokens genéricos compartidos
+("Tribunales Colegiados", "criterios contradictorios", "procedencia") y robaba un slot de
+CUOTA_TESIS, dejando la tesis Anexo-24 (PR.A.C.CN. J/24 A) fuera del set final.
+ - PALANCAS DEL §5 DESCARTADAS con evidencia $0 (scripts/_poc_diag_comex_tesis_rank.py): peso_bm25
+   está SATURADO (target atascado en rank#4 desde peso 2.0→6.0, no sube); subir CUOTA_TESIS a 4
+   (no basta 3) no sacrifica LEY (se mantiene en 8 chunks, medido con _poc_cuota_tesis_tradeoff.py)
+   pero es una constante GLOBAL que mete tesis marginales en FISCAL.
+ - FIX APLICADO (quirúrgico, $0, determinista, gated escudo, VIAL-safe): helper
+   `_es_tesis_solo_laboral()` + filtro del universo de candidatos `iv` en `_recuperar_tesis_juris`
+   (search.py ~L2500), ANTES de FAISS/BM25. Excluye tesis cuya materia, tras quitar tokens
+   genéricos ('comun'/'general'), sea EXCLUSIVAMENTE laboral. Preserva materia mixta relevante
+   (p.ej. 'Administrativa, Laboral' NO cae). Impacto: COMEX −19 tesis (3%), FISCAL −54 (1%).
+ - VERIFICADO $0: COMEX Anexo-24 sube rank#4→#1 (query real usuario); FISCAL set final idéntico;
+   vial byte-idéntico (`vial->0`). PAGADO e2e (scripts/_verif_fix25_e2e.py, 3 casos): VERDE GLOBAL,
+   COMEX trae PR.A.C.CN. J/24 A + 2a./J. 76/2022 al generador (0 laboral). Evidencia handoff #25.
+ - LECCIÓN: cuando una tesis off-topic gana un slot de cuota por vocabulario procesal genérico, el
+   filtro por `materia` (poblada al 99% en los índices juris) es más limpio y barato que tocar
+   pesos de ranking o cuotas. Transferible a cualquier rama escudo con jurisprudencia.
+ARCHIVOS: search.py L3763 (query_juridica_loop→query), scripts/_verif_fix25_e2e.py (NUEVO),
+scripts/_poc_diag_query_exacta.py + _verif_traduccion_vs_cruda.py (andamiaje $0/pagado).

@@ -1663,9 +1663,17 @@ PROMPT_TESIS_CRITERIO = (
     "- La TESIS es el CRITERIO que refuerza o matiza: cítala como apoyo indicando "
     "RUBRO (resumido), CLAVE, ÓRGANO y ÉPOCA tal como aparecen en el fragmento. "
     "Ejemplo: 'Criterio: [clave], [órgano], [época]'.\n"
+    "- OBLIGATORIO PARA TRAZABILIDAD: cuando tu respuesta se apoye en un criterio "
+    "jurisprudencial, DEBES reproducir su CLAVE EXACTAMENTE (verbatim, carácter por "
+    "carácter, incluida la época entre paréntesis) tal como figura en el fragmento "
+    "[TESIS/JURISPRUDENCIA] — p.ej. 'PR.A.C.CN. J/7 A (11a.)'. NO parafrasees, "
+    "abrevies ni omitas la época: la clave literal es lo único que hace verificable "
+    "la cita. Si mencionas un criterio sin reproducir su clave exacta, la cita se "
+    "considera no fundamentada.\n"
     "- NUNCA inventes rubros, claves ni números de registro: usa SOLO los que aparezcan "
     "textualmente en el fragmento de tesis. Si el veredicto se sostiene únicamente en una "
-    "tesis sin ley de respaldo en el contexto, acláralo con honestidad.\n"
+    "tesis sin ley de respaldo en el contexto, acláralo con honestidad PERO igualmente "
+    "reproduce la clave literal de esa tesis del contexto.\n"
 )
 
 # ---------------------------------------------------------------------------
@@ -2467,6 +2475,25 @@ _N_TESIS_INYECTADAS = 6  # cuantas tesis se suman al pool antes del reranker (ca
 # aniquilaba (0 tesis en los 8 slots). Se reservan CUOTA_TESIS slots como CRITERIO.
 CUOTA_TESIS = 2
 
+_MATERIA_GENERICA = {"comun", "general", ""}
+
+def _es_tesis_solo_laboral(materia) -> bool:
+    """True si la materia de una tesis es EXCLUSIVAMENTE laboral (ruido en ramas
+    fiscal/comex). Quita tokens genericos ('comun'/'general') antes de decidir, de
+    modo que materia mixta relevante (p.ej. 'Administrativa, Laboral') NO cae.
+    FIX #25-TAREA2: una tesis de separacion de juicios laborales rankeaba #1 en
+    COMEX por tokens genericos compartidos y robaba un slot de CUOTA_TESIS. Evidencia:
+    HANDOFF_FIX_GLOBAL_2026-08-08_25 §5. $0, determinista. Solo se aplica en ramas con
+    indice -JURISPRUDENCIA (escudo); vial nunca llega aqui."""
+    import unicodedata as _ud
+    _n = lambda s: "".join(c for c in _ud.normalize("NFKD", str(s)) if not _ud.combining(c)).lower()
+    toks = [_n(t).strip() for t in str(materia).replace("\r", " ").replace("\n", " ").split(",")]
+    dominio = [t for t in toks if t not in _MATERIA_GENERICA]
+    if not dominio:
+        return False  # sin dominio util -> no arriesgar, no filtrar
+    return all("laboral" in t for t in dominio)
+
+
 def _recuperar_tesis_juris(filtro_ciudad: str, query_juridica: str,
                            k: int = _N_TESIS_INYECTADAS) -> list:
     """Devuelve candidatos-tesis [{rank, score, chunk, _es_tesis}] de la rama
@@ -2489,7 +2516,13 @@ def _recuperar_tesis_juris(filtro_ciudad: str, query_juridica: str,
         if not registros_j:
             return []
         modelo = _get_modelo(info_j.get("modelo_embedding", EMBEDDING_MODEL))
-        iv = list(range(len(registros_j)))
+        # FIX #25-TAREA2: excluir tesis puramente laborales del universo de candidatos
+        # ANTES de rankear (ruido en ramas fiscal/comex; robaban slots de CUOTA_TESIS).
+        # Gated: solo corre en ramas con indice -JURISPRUDENCIA. Preserva materia mixta.
+        iv = [i for i, reg in enumerate(registros_j)
+              if not _es_tesis_solo_laboral(reg.get("materia", ""))]
+        if not iv:
+            return []
         k_pool = min(max(k * 4, 24), len(iv))
         faiss_j = _faiss_search(query_juridica, index_j, registros_j, iv, k_pool, modelo)
         bm25_j = _bm25_search(query_juridica, registros_j, iv, k_pool)
@@ -3752,7 +3785,12 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         # pool ANTES del reranker. Peso menor que ley (PESO_TESIS). Gate por existencia
         # del indice -> vial/CDMX/GUADALAJARA nunca entran aqui (pipeline byte-identico).
         if intento == 1 and not query_dirigida:
-            _tesis = _recuperar_tesis_juris(filtro_ciudad, query_juridica_loop)
+            # FIX #25: el retrieval de tesis usa la query CRUDA, no la traducida por
+            # Haiku. La traduccion coloquial->juridico (pensada para vial) DESVIA el match
+            # del indice -JURISPRUDENCIA en queries ya-juridicas (FISCAL/COMEX). Evidencia:
+            # HANDOFF_FIX_GLOBAL_2026-08-08_25 seccion 2. Gated: vial no tiene indice
+            # -JURISPRUDENCIA -> _recuperar_tesis_juris devuelve [] sea cual sea la query.
+            _tesis = _recuperar_tesis_juris(filtro_ciudad, query)
             if _tesis:
                 todos_chunks = _fusionar_chunks_sin_duplicados(todos_chunks + _tesis)
                 if verbose:
@@ -4338,6 +4376,60 @@ def _normalizar_a_vinetas(texto: str) -> str:
     return resultado
 
 
+def _cosechar_fuente_decline(chunks_seguros: list) -> Tuple[list, list, str, str]:
+    """DEFECTO A (HANDOFF_FIX_GLOBAL #19) — helper pura ($0) para el texto de decline.
+
+    De los chunks recuperados cosecha por separado:
+      - _arts_fuente: articulos de LEY (chunks NO tesis) -> "el/los Art. X".
+      - _criterios_fuente: CLAVES de tesis (chunks tipo=='tesis') -> sufijo de
+        criterios jurisprudenciales.
+    En ramas con jurisprudencia el chunk-tesis guarda `articulo` == la CLAVE de la
+    tesis (p.ej. "PR.A.C.CN. J/7 A (11a.)"); si se cosechaba en _arts_fuente producia
+    el absurdo "verificalo en los Art. PR.A.C.CN. J/7 A ... de el CFF" (una clave de
+    tesis NO es un articulo). Aqui se EXCLUYE del set numerico y se cita como criterio.
+    Permit-only sobre el texto de salida; no toca corpus, indice ni guardrail. El
+    carril vial no tiene tesis -> _criterios_fuente=[] -> _criterios_txt="" -> el
+    texto es identico al anterior (probe tests/probe_decline_no_mezcla_tesis.py).
+
+    Retorna (_arts_fuente, _criterios_fuente, _cita_fuente, _criterios_txt).
+    """
+    _arts_fuente: list = []
+    _criterios_fuente: list = []
+    for _it in (chunks_seguros or []):
+        _ch = _it.get("chunk", {}) if isinstance(_it, dict) else {}
+        _es_tesis_it = str(_ch.get("tipo", "")).strip().lower() == "tesis"
+        if _es_tesis_it:
+            _clave_it = str(_ch.get("clave", "") or _ch.get("articulo", "")).strip()
+            if _clave_it and _clave_it not in _criterios_fuente:
+                _criterios_fuente.append(_clave_it)
+            continue
+        _a = str(_ch.get("articulo", "")).strip()
+        if _a and _a not in _arts_fuente:
+            _arts_fuente.append(_a)
+
+    if _arts_fuente:
+        _arts_orden = sorted(_arts_fuente, key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else 0, x))
+        if len(_arts_orden) == 1:
+            _cita_fuente = "el Art. " + _arts_orden[0]
+        else:
+            _cita_fuente = "los Art. " + ", ".join(_arts_orden[:-1]) + " y " + _arts_orden[-1]
+    else:
+        _cita_fuente = "el Reglamento de Tránsito vigente"
+
+    if _criterios_fuente:
+        _crit_orden = sorted(_criterios_fuente)
+        if len(_crit_orden) == 1:
+            _criterios_txt = (" Como criterio orientador puede apoyarte la tesis "
+                              + _crit_orden[0] + ".")
+        else:
+            _criterios_txt = (" Como criterios orientadores pueden apoyarte las tesis "
+                              + ", ".join(_crit_orden[:-1]) + " y " + _crit_orden[-1] + ".")
+    else:
+        _criterios_txt = ""
+
+    return _arts_fuente, _criterios_fuente, _cita_fuente, _criterios_txt
+
+
 def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: str = "claude-sonnet-4-6", meta_loop: Optional[dict] = None, contexto_previo: str = "") -> Tuple[str, dict]:
     """ Genera la respuesta final con Claude Sonnet como abogado vial experto. Retorna (texto: str, uso: dict). """
     USO_VACIO = {"input_tokens": 0, "output_tokens": 0, "costo_usd": 0.0}
@@ -4603,20 +4695,14 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             #       en el/los Art. X" usando los articulos REALES de los chunks recuperados.
             # Determinista, idempotente, no toca corpus ni SYSTEM_PROMPT. py_compile basta.
             _metodo_guard = guard.get("metodo", "")
-            # Cosechar articulos reales de los fragmentos recuperados (fuente verificable).
-            _arts_fuente = []
-            for _it in chunks_seguros:
-                _a = str(_it.get("chunk", {}).get("articulo", "")).strip()
-                if _a and _a not in _arts_fuente:
-                    _arts_fuente.append(_a)
-            if _arts_fuente:
-                _arts_orden = sorted(_arts_fuente, key=lambda x: (not x.isdigit(), int(x) if x.isdigit() else 0, x))
-                if len(_arts_orden) == 1:
-                    _cita_fuente = "el Art. " + _arts_orden[0]
-                else:
-                    _cita_fuente = "los Art. " + ", ".join(_arts_orden[:-1]) + " y " + _arts_orden[-1]
-            else:
-                _cita_fuente = "el Reglamento de Tránsito vigente"
+            # DEFECTO A (HANDOFF_FIX_GLOBAL #19) — la cosecha de articulos/criterios
+            # para el texto de decline vive en la helper pura _cosechar_fuente_decline
+            # (testeable $0 sin Sonnet: tests/probe_decline_no_mezcla_tesis.py). Excluye
+            # chunks tesis de `_arts_fuente` (una clave de tesis NO es un articulo) y
+            # separa sus CLAVES en `_criterios_fuente`/`_criterios_txt`. Vial no tiene
+            # tesis -> _criterios_txt vacio -> comportamiento identico.
+            _arts_fuente, _criterios_fuente, _cita_fuente, _criterios_txt = \
+                _cosechar_fuente_decline(chunks_seguros)
 
             if _es_escudo and str(_ciudad).strip().upper() != "COMEX":
                 # ESCUDO LEGAL: fallback DOMINIO-NEUTRO (no vial). Nombra el marco legal
@@ -4634,6 +4720,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
                     "pueda no ser exacto. Te recomiendo verificarlo directamente en "
                     + _cita_ley + ", o consultarlo con la autoridad correspondiente "
                     "(PROFECO, la autoridad laboral o el SAT/PRODECON según tu caso) antes de actuar."
+                    + _criterios_txt
                 )
             elif _metodo_guard == "anti_no_remision_alcohol_local" and _ciudad in ("", "CDMX"):
                 texto_bloqueado = (
@@ -4662,6 +4749,7 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
                     "pueda no ser exacto. Te recomiendo verificarlo directamente en "
                     + _cita_comex + ", o consultarlo con la autoridad correspondiente "
                     "(SAT/ANAM, tu agente aduanal o un especialista en comercio exterior) antes de actuar."
+                    + _criterios_txt
                 )
             else:
                 texto_bloqueado = (
@@ -4679,6 +4767,17 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
                 "guardrail_razon":        guard.get("razon", "sin cita valida"),
                 "metodo":                 _metodo_guard,
                 "respuesta_segura":       True,
+                # DIAGNOSTICO DEFECTO B (HANDOFF_FIX_GLOBAL #19), $0 y aditivo: el
+                # borrador de Sonnet SI se genero (por eso costo real de tokens > 0),
+                # pero validar_groundedness lo bloqueo -> se descarta y NO se cobra
+                # (blindaje anti-cache; api.py L521-532). Estos campos exponen el
+                # borrador descartado y por que se bloqueo, para que la bateria pagada
+                # sea diagnostica sin gasto extra. No afectan la cara al usuario ni el
+                # cacheo (esas ramas leen guardrail_interceptado/respuesta_segura).
+                "_diag_borrador_descartado": respuesta_texto,
+                "_diag_arts_en_respuesta":   guard.get("arts_respuesta", []),
+                "_diag_tokens_borrador":     {"inp": response.usage.input_tokens,
+                                              "out": response.usage.output_tokens},
             }
             return texto_bloqueado, USO_GUARDRAIL
 
@@ -5115,9 +5214,14 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     terminos_ctx  = set(re.findall(r"\b[a-z0-9]{5,}\b", contexto_n))
     overlap = len(terminos_resp & terminos_ctx) / max(len(terminos_resp), 1)
 
-    arts_en_respuesta = set(re.findall(
-        r"(?:art(?:iculo)?\.?\s*)(\d+)", respuesta_n, re.I
-    ))
+    # R2 (Ago 2026, HANDOFF_FIX_GLOBAL #17) — PARSER ÚNICO reemplaza el regex roto.
+    # Antes: re.findall(r"(?:art(?:iculo)?\.?\s*)(\d+)") exigía la palabra "art" y
+    # solo capturaba \d+ (perdía "Regla 2.5.1", "numeral 5.3", "13-A", "6o"). Ahora
+    # extraer_ids_de_texto cosecha las 5 familias de ID (auditoría §1) en prosa Y en
+    # chunk, SIN gating por rama. Superset compatible: "art 62" sigue dando {"62"},
+    # así que el carril vial ve el mismo comportamiento (probe tests/probe_parser_ids_global.py).
+    from router.legal_ids import extraer_ids_de_texto as _extraer_ids
+    arts_en_respuesta = _extraer_ids(respuesta_n)
     arts_en_contexto = set(
         str(item.get("chunk", {}).get("articulo", "")).strip()
         for item in chunks
@@ -5224,7 +5328,16 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # "cualquier numero" — un 'Art. 999' inventado sigue sin matchear porque 999 no
     # es forma comparable de ningun ID del contexto (verificado por la probe
     # tests/probe_noregresion_r1d.py sobre el corpus COMEX/FISCAL real).
-    if str(ciudad).strip().upper() in ("COMEX", "FISCAL-SAT"):
+    #
+    # R2 (Ago 2026, HANDOFF_FIX_GLOBAL #17) — GATE ELIMINADO. Antes esta expansión
+    # solo corría para COMEX/FISCAL-SAT; ese gating ERA el bug estructural: el
+    # problema no es por rama sino por DOCUMENTO (cualquier rama puede traer un doc
+    # punteado — NOM, tratado, regla). expandir_conjunto es permit-only y monotónico
+    # (solo AGREGA formas de la misma familia; jamás inventa un número ajeno), así que
+    # aplicarlo a TODAS las ramas es seguro: un 'Art. 999' inventado sigue sin matchear.
+    # Para el carril vial (IDs enteros pelados) formas_comparables("62")=={"62"}, así
+    # que es un no-op — el path vial no cambia (probe tests/probe_parser_ids_global.py).
+    if True:  # universal — el parser único ya no gatea por rama (R2)
         # R1e (Jul 2026, HANDOFF #96) — AGREGA el prefijo T-MEC al normalizador de
         # ID. El corpus guarda los articulos del T-MEC como 'TMEC<cap>-<id punteado>'
         # ('TMEC4-4.5', 'TMEC4-4.19'). Sin este prefijo, R1d no reducia 'TMEC4-4.5' a
@@ -5287,8 +5400,15 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # una clave que no este en el pool (probado: 0 claves fuera de pool en 10 queries).
     # Los 3 guards anti-alucinacion (excepcion inventada, ley externa, alcohol) ya
     # corrieron ARRIBA y NO se relajan. Solo puede convertir bloqueo-falso->permitir.
+    # R2 (Ago 2026, HANDOFF_FIX_GLOBAL #17) — GATE ELIMINADO también aquí. La
+    # clave-aware es permit-only y AIRTIGHT (match verbatim contra el pool realmente
+    # recuperado), y solo dispara si hay chunks tipo 'tesis' con 'clave' en el pool —
+    # condición que solo se cumple en ramas con índice -JURISPRUDENCIA. Gatear por
+    # (COMEX, FISCAL-SAT) era el mismo bug estructural que R2 elimina: cualquier rama
+    # nueva con jurisprudencia (LABORAL, CONSUMIDOR...) quedaría ciega. Sin gate, el
+    # guard es universal y sigue siendo imposible de alucinar (0 claves fuera de pool).
     _claves_por_criterio: set = set()
-    if not grounded_local and str(ciudad).strip().upper() in ("COMEX", "FISCAL-SAT"):
+    if not grounded_local:
         _claves_pool = {
             str(item.get("chunk", {}).get("clave", "")).strip()
             for item in chunks
