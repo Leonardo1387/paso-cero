@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Schema AGREGADO para validar offline un CFDI 4.0 con complemento Carta Porte 3.1
+     (y opcionalmente Timbre Fiscal Digital 1.1). lxml no resuelve <cfdi:Complemento>
+     con procesamiento lax contra esquemas externos a menos que esten importados en un
+     mismo arbol. Este archivo importa los tres namespaces para que XMLSchema los conozca.
+     Generado por el motor Carta Porte (Bloque 2, dominio COMEX). NO editar a mano salvo
+     para agregar futuros complementos. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           elementFormDefault="qualified">
+  <xs:import namespace="http://www.sat.gob.mx/cfd/4"
+             schemaLocation="cfdv40.xsd"/>
+  <xs:import namespace="http://www.sat.gob.mx/CartaPorte31"
+             schemaLocation="CartaPorte31.xsd"/>
+  <xs:import namespace="http://www.sat.gob.mx/TimbreFiscalDigital"
+             schemaLocation="TimbreFiscalDigitalv11.xsd"/>
+</xs:schema>

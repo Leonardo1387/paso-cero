@@ -1,0 +1,11 @@
+{
+  "http://www.sat.gob.mx/sitio_internet/cfd/4/cfdv40.xsd": "cfdv40.xsd",
+  "http://www.sat.gob.mx/sitio_internet/cfd/catalogos/catCFDI.xsd": "catCFDI.xsd",
+  "http://www.sat.gob.mx/sitio_internet/cfd/tipoDatos/tdCFDI/tdCFDI.xsd": "tdCFDI.xsd",
+  "http://www.sat.gob.mx/sitio_internet/cfd/timbrefiscaldigital/TimbreFiscalDigitalv11.xsd": "TimbreFiscalDigitalv11.xsd",
+  "http://www.sat.gob.mx/sitio_internet/cfd/CartaPorte/CartaPorte31.xsd": "CartaPorte31.xsd",
+  "http://www.sat.gob.mx/sitio_internet/cfd/catalogos/ComExt/catComExt.xsd": "catComExt.xsd",
+  "http://www.sat.gob.mx/sitio_internet/cfd/catalogos/CartaPorte/catCartaPorte.xsd": "catCartaPorte.xsd",
+  "(reconstruido oficial SAT) TimbreFiscalDigital 1.1": "TimbreFiscalDigitalv11.xsd",
+  "(agregado local) validador CFDI40+CartaPorte31": "_cfdi40_cartaporte31_agg.xsd"
+}
