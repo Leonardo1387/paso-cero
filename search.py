@@ -1524,6 +1524,20 @@ SYSTEM_PROMPT = (
 # La ruta CDMX/vial queda intacta byte a byte (solo se activa por nombre de corpus).
 # ---------------------------------------------------------------------------
 CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX"}
+# PALANCA 2 (handoff FISCAL #4 §5 OPCIÓN A, autorizada por el usuario):
+# En el path ESCUDO, usar la query CRUDA (no la traducida por Haiku) para el
+# retrieval de ley — extiende el criterio del carril neutro que la sonda $0 probó
+# verde (recall 11/11 con query cruda). Reversible: poner False para volver al
+# comportamiento previo (traducción Haiku ON en escudo). Gateado por _es_escudo,
+# NO toca el carril vial/CDMX. La traducción escudo se sigue calculando SOLO para
+# el reranker (query_juridica_loop), no para la membresía del pool.
+PALANCA2_LEY_CRUDA_ESCUDO = True
+
+# PALANCA 3 (handoff FISCAL #5): re-escala el score de los chunks INYECTADOS
+# (cruzados/expandidos/vecinos) en el carril escudo para que no aplasten a la ley
+# recuperada orgánicamente (causa raíz H-B probada a $0). True=fix activo.
+# Poner False revierte al comportamiento previo (inyectados @0.9 dominan el top-8).
+PALANCA3_ESCUDO = True
 # COMEX añadido (handoff #91, Opción A): la sonda $0 demostró que el carril VIAL
 # (_traducir_query_a_juridico + semillas/subqueries CDMX) REESCRIBE la query y
 # DESTRUYE los tokens exactos (T-MEC, Anexo 20, Autotransporte, Código Fiscal)
@@ -3658,6 +3672,15 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     else:
         query_juridica_loop = _traducir_query_a_juridico(query, api_key)
 
+    # PALANCA 2 (handoff FISCAL #4, autorizada): el retrieval de LEY en escudo usa
+    # la query CRUDA (recall $0 verde 11/11), NO la traducida por Haiku. El reranker
+    # sigue usando query_juridica_loop (traducida). Gateado por _es_escudo + flag;
+    # el carril vial/CDMX conserva su comportamiento (usa query_juridica_loop).
+    if _es_escudo and PALANCA2_LEY_CRUDA_ESCUDO:
+        query_retrieval_ley = query
+    else:
+        query_retrieval_ley = query_juridica_loop
+
     # FIX C — semillas determinísticas por keyword. SOLO ruta vial: los mapas de
     # keywords->artículo y _ARTS_PRIORITARIOS son de CDMX y colisionan por número
     # con LFT/CCF/CFF. En Escudo Legal se desactivan (retrieval neutro).
@@ -3730,7 +3753,7 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
             "publico",
             query_dirigida if query_dirigida else None,
             _indice_precargado,
-            query_juridica_loop if not query_dirigida else None,
+            query_retrieval_ley if not query_dirigida else None,  # PALANCA 2: cruda en escudo
             True,  # _skip_reranker
             _es_escudo,
         )
@@ -3862,6 +3885,54 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         pool           = _inyectar_vecinos(pool, registros, ventana=1, top_n=60)
         pool_ensamblado = _ensamblar_contexto_articulo(pool, registros)
 
+        # PALANCA 3 (handoff FISCAL #5 §5, causa raíz H-B PROBADA a $0 con
+        # scripts/_diag_etapas_fiscal.py): las funciones de expansión/inyección
+        # (_inyectar_cruzados_obligatorios score=0.9, _expandir_con_relacionados
+        # 0.85*top, _inyectar_vecinos 0.9*item) estampan scores ABSOLUTOS fuera de
+        # la escala RRF orgánica (máx ~0.033 = 1/(60+rank), ver _rrf_fusion_multi).
+        # En el carril ESCUDO la membresía del top-MAX_CHUNKS_LLM la fija
+        # sorted(-score) determinista (reranker_haiku _set_determinista). Efecto:
+        # cada chunk inyectado @0.9 aplasta 27x a la ley recuperada orgánicamente
+        # (~0.03) y satura los 8 slots -> el articulado-objetivo (que venía #1 del
+        # RRF crudo) NO llega a Sonnet. Diag: 10/11 objetivos en #1 del pool crudo,
+        # 0/11 en el top-8 final; los 8 slots = 100% CRUZADO@0.9. Esto explica el
+        # 0/11 e2e del _5 SIN que el recall crudo (verde en _4) sea falso.
+        #
+        # FIX (gateado _es_escudo, reversible con PALANCA3_ESCUDO=False, NO toca
+        # vial/CDMX ni el pool orgánico): re-escalar el score de los items INYECTADOS
+        # para que queden estrictamente por debajo del mínimo score orgánico RRF,
+        # preservando su orden relativo. Así la membresía determinista prioriza la
+        # ley recuperada de verdad; los cruzados/expandidos entran solo como relleno
+        # de contexto si sobran slots (su texto además ya se re-inyecta luego en
+        # _agregar_contexto_relacionados_v2). El reranker Haiku sigue reordenando.
+        if _es_escudo and PALANCA3_ESCUDO:
+            _MARCAS_INY = ("_cruzado_desde", "_expandido_desde", "_hermano_art", "_vecino_de")
+            def _es_inyectado(it):
+                return any(it.get(m) is not None for m in _MARCAS_INY)
+            def _score_de(it):
+                try:
+                    return float(it.get("score", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    return 0.0
+            _organicos = [i for i in pool_ensamblado if not _es_inyectado(i)]
+            _inyectados = [i for i in pool_ensamblado if _es_inyectado(i)]
+            if _organicos and _inyectados:
+                _min_org = min(_score_de(i) for i in _organicos)
+                # Piso robusto: si el mínimo orgánico es 0, usar la escala RRF típica.
+                _techo_iny = _min_org if _min_org > 0 else (1.0 / (60 + 1))
+                # Ordenar inyectados por su score previo (desc) y comprimirlos al
+                # rango (0, _techo_iny) preservando su ranking relativo.
+                _iny_ord = sorted(_inyectados, key=lambda x: -_score_de(x))
+                _n = len(_iny_ord)
+                for _r, _it in enumerate(_iny_ord):
+                    # factor en (0, 0.9]: el mejor inyectado queda en 0.9*_techo_iny,
+                    # estrictamente por debajo de cualquier orgánico.
+                    _factor = 0.9 - 0.8 * (_r / _n if _n > 1 else 0)
+                    _it["score"] = _techo_iny * _factor
+                if verbose:
+                    print(f"  [PALANCA3] escudo: {_n} inyectados re-escalados < min_org={_min_org:.5f} "
+                          f"(techo={_techo_iny:.5f}); {len(_organicos)} orgánicos intactos")
+
         # FASE 9.2 — Recorte del pool ANTES del reranker.
         # pool_ensamblado puede crecer a 40-80 items tras las expansiones
         # (_inyectar_vecinos top_n=60, cruzados, relacionados_v2).
@@ -3981,9 +4052,18 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         # dejar estos chunks ocupa slots utiles y puede confundir a Sonnet.
         # Los inyectados por keyword se preservan siempre (su score no es fiable
         # porque Haiku los ve fuera de contexto).
+        #
+        # FIX #27 (2026-08-11): GATEADO a `not _es_escudo`. En ESCUDO la membresia
+        # del pool la fija el RRF determinista (top-8, _set_determinista); Haiku SOLO
+        # reordena, jamas elimina. Sin este gate, un rerank_score=0/10 de Haiku sobre
+        # una ley experta la borraba y el pool colapsaba a las 2 tesis reservadas ->
+        # Sonnet declinaba (bug del demo, playbook #27). Alinea con el fix de
+        # determinismo 2026-08-03 (AGENTS.md regla 1). Vial CONSERVA el filtro (carril
+        # con evaluador y semantica de sancion propia; no esta en CORPUS_ESCUDO_LEGAL).
         chunks_finales = [
             item for item in chunks_finales
-            if item.get("_inyectado_keyword")
+            if _es_escudo
+            or item.get("_inyectado_keyword")
             or item.get("rerank_score", "") == ""
             or float(item.get("rerank_score", 1)) > 0.0
         ]

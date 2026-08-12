@@ -10,7 +10,7 @@ NO es el índice FAISS** — es (a) no-determinismo del pipeline, (b) gaps de co
 (c) el guardrail vetando correctamente citas fuera de contexto. Diagnostica SIEMPRE en
 ese orden antes de tocar embeddings o reindexar.
 
-Última actualización: 2026-08-03
+Última actualización: 2026-08-12 (PALANCA 3: score de inyección aplasta ley orgánica en escudo — ver sección fechada al final)
 
 ---
 
@@ -506,3 +506,160 @@ CUOTA_TESIS, dejando la tesis Anexo-24 (PR.A.C.CN. J/24 A) fuera del set final.
    pesos de ranking o cuotas. Transferible a cualquier rama escudo con jurisprudencia.
 ARCHIVOS: search.py L3763 (query_juridica_loop→query), scripts/_verif_fix25_e2e.py (NUEVO),
 scripts/_poc_diag_query_exacta.py + _verif_traduccion_vs_cruda.py (andamiaje $0/pagado).
+
+### FIX GLOBAL CANDIDATO #27 — EL FILTRO `rerank_score>0` MUTILA EL POOL DE LEY EN ESCUDO (Haiku-only) — 2026-08-11
+RAMAS: FISCAL-SAT + COMEX (escudo). ESTE es el bug que hizo fracasar el demo pese a semanas de fixes.
+SÍNTOMA (log producción logs/consultas_legal.jsonl): las respuestas llegan MUTILADAS. De 20
+consultas Streamlit, el generador recibió típicamente **2–3 chunks** (casi siempre las 2 TESIS
+reservadas, 0 ley) → Sonnet declina honestamente ("los fragmentos no contienen…"). Distribución
+real del log: 17/20 declinan; en FISCAL las que traen `docs=2(ley0/tes2)` son el patrón puro del bug.
+CAUSA RAÍZ (verificada, cadena completa):
+ 1. El path $0 (`api_key=""`, TODOS los probes del playbook) hace que `reranker_haiku` retorne
+    en su rama temprana `if not api_key:` (search.py L2561-2570) SIN asignar `rerank_score`.
+ 2. El filtro "CAMBIO 2" (search.py L3984-3989) elimina chunks con `rerank_score==0.0`, pero
+    PRESERVA los que tienen el campo AUSENTE (`rerank_score,"")==""`). En $0 ningún chunk-ley
+    tiene el campo → TODOS sobreviven → el generador recibe 10 chunks (8 ley + 2 tesis).
+ 3. En PRODUCCIÓN (Streamlit, Haiku real) `reranker_haiku` SÍ asigna `rerank_score` a CADA
+    chunk (L2650-2652: `sc = scores_haiku.get(i, 0.0)`). En queries jurídicas expertas Haiku
+    puntúa a la LEY con 0/10 con frecuencia (la ve "fuera de contexto"/densa) → esos chunks-ley
+    caen al filtro L3988 y se ELIMINAN. Sobreviven solo las TESIS RESERVADAS (reinsertadas SIN
+    rerank_score, campo ausente, L3971-3975) → el pool colapsa a las 2 tesis → decline.
+ 4. El filtro NO está gated: corre para escudo Y vial. En escudo CONTRADICE FRONTALMENTE el fix
+    de determinismo 2026-08-03 (sección 1): ahí se decidió que "la MEMBRESÍA la fija el RRF, Haiku
+    SOLO reordena, ya no decide quién ENTRA". Este filtro deja a Haiku decidir quién SALE →
+    reintroduce por la puerta de atrás justo lo que ese fix cerró.
+POR QUÉ NINGÚN PROBE LO VIO (la razón de "semanas de fixes que no funcionan"): TODA la batería $0
+del repo (harness_slang, _spotcheck_*, _diag_retrieval_estres, _poc_*) corre con `api_key=""` →
+BYPASSEA el reranker Haiku → el pool nunca se mutila en probe. La brecha local-vs-Streamlit que el
+dev intuyó es EXACTAMENTE esto: el "paso extra de Haiku" que solo ocurre en Streamlit es la
+asignación de `rerank_score`, y ese paso es el que dispara el filtro asesino.
+EVIDENCIA $0 (scripts/_diag_colapso_tesis.py + _diag_rerank_score_ausente.py, key=""):
+ - 4/4 queries del log entregan 10 chunks (8 ley + 2 tesis) por el camino $0.
+ - Todos los chunks-ley traen `rerank_score` AUSENTE en $0 → confirma que el filtro no muerde sin Haiku.
+ - Contraste directo con el log de producción (mismas queries): 2-3 chunks, 0-1 ley.
+FIX PROPUESTO (NO aplicado aún — pedir OK, toca search.py compartido):
+ (A) Gatear el filtro L3984 a `not _es_escudo` — en escudo la membresía ya la fijó el RRF
+     determinista (top-8), Haiku solo debe REORDENAR, jamás eliminar. Alinea con el fix 2026-08-03.
+     Vial conserva el filtro (ahí sí es un carril con evaluador y semántica de sanción distinta).
+ O (B, más conservador) en escudo, preservar todo chunk-ley (tipo!=tesis) sin importar rerank_score.
+VALIDACIÓN OBLIGATORIA antes de commitear:
+ - $0: re-correr _diag_colapso_tesis.py DEBE seguir dando 8 ley + 2 tesis (no-regresión del path $0).
+ - $0 CRÍTICO (lo que faltaba): un probe que ejercite el filtro CON rerank_score simulados (inyectar
+   scores 0.0 a mano sin llamar Haiku) para reproducir producción a $0. Sin esto seguimos ciegos.
+ - PAGADO (pedir OK): re-correr las queries exactas del log con key real; el generador debe recibir
+   ~10 chunks (no 2) y Sonnet debe RESPONDER sustantivo citando ley, no declinar.
+ - Vial: gate $0 (grep _es_escudo) + harness vial 12/12 si se confirma que toca el carril vial.
+LECCIÓN TRANSFERIBLE (dura): un probe $0 con `api_key=""` NO valida el pipeline de producción si el
+bug vive en un paso Haiku. Todo fix de retrieval en escudo debe tener AL MENOS un probe que simule
+los `rerank_score` reales, o el veredicto "verde" es falso. Este es el agujero metodológico que
+dejó pasar el bug semanas.
+ARCHIVOS: search.py L3984-3989 (filtro), L2650-2652 (asignación score), L2561-2570 (rama $0).
+Diagnóstico: scripts/_diag_colapso_tesis.py, scripts/_diag_rerank_score_ausente.py (NUEVOS, $0).
+
+
+### FIX #28 (2026-08-11) — TAREA 0 CERRADA (probe prod-simulada) + EL CONFOUND DE METADATA `articulo`
+Track FISCAL-SAT. Ejecuta el plan $0 del HANDOFF_FISCAL_2026-08-11_3. Dos resultados duros:
+
+1) TAREA 0 (el probe $0 que faltaba, exigido por FIX #27): CONSTRUIDO y VERDE.
+   scripts/_probe_prod_simulada.py monkeypatchea search.reranker_haiku por una versión
+   determinista que asigna rerank_score SIMULADOS (0.0 a la ley densa, 8.0 a las tesis) SIN
+   llamar a la API, y corre buscar_con_evaluacion() escudo real. Verifica:
+     (i) con FIX #27 [gate _es_escudo] el pool final = 8 ley + 2 tesis (sobrevive);
+     (ii) contrafactual filtro viejo sin gate -> 0 chunks (reproduce el colapso del demo).
+   VERDE en V1/V3/N7. => #27 evita el colapso del pool en escudo, PROBADO a $0. El agujero
+   metodológico que dejó pasar el bug queda CERRADO.
+   COMANDO: ANTHROPIC_API_KEY="" ./venv/bin/python scripts/_probe_prod_simulada.py
+
+2) CONFOUND DE METADATA `articulo` (hallazgo transferible, DURO): el campo `articulo` de los
+   chunks está MAL en muchos casos. Ej: el texto "Artículo 5o.-A. Los actos jurídicos que
+   carezcan de una razón de negocios..." está guardado con articulo=46. Un diag que juzgue
+   "objetivo encontrado" por el campo `articulo` da FALSOS "AUSENTE/corpus-ciego".
+   - Diag por metadata (_diag_ranking_fiscal.py) daba 6/11 AUSENTE.
+   - Diag por FIRMA DE TEXTO (_diag_recall_por_texto_fiscal.py, regex sobre texto del chunk)
+     da 11/11 material-objetivo DENTRO del top-8 RRF con QUERY CRUDA. Recall suficiente.
+   - RESICO (V2), que el handoff _2 creyó "FAISS-ciego/ausente del top-200", aparece en top-8
+     por texto (22 hits). Esa "ceguera" se midió por metadata: mismo confound. NO re-enriquecer
+     RESICO por ahora.
+   LECCIÓN: TODO diag de recall por rama debe clasificar por firma de TEXTO del artículo-
+   objetivo, NUNCA por el campo metadata `articulo`. Si no, se declara corpus-ciego falso y se
+   dispara re-enriquecimiento innecesario.
+
+RE-ENCUADRE: el cuello de botella de los declines NO es el recall (RRF ya mete el material al
+top-8 en 11/11 con query cruda). Es AGUAS ABAJO: filtro #27 (ya resuelto/gateado) y/o la
+traducción Haiku de producción (invisible al $0). Clases corpus-ciego y cobertura NO
+confirmadas en este set (salvo N8 tocando LFT, parcial y no urgente).
+
+PENDIENTE (decisión usuario, nada aplicado): (A) Palanca 2 = traducción-off para ley escudo
+($0 aplicar, reversible, punto search.py L3657) — su efecto es invisible al $0, solo se ve
+contra producción, por eso no se aplicó a ciegas; (B) batería pagada Sonnet e2e sobre las 11
+(pedir OK). Recomendación: correr B como BASELINE con el código actual (#27 ON, traducción ON)
+ANTES de tocar nada; si responde 11/11, Palanca 2 es innecesaria.
+
+ARCHIVOS NUEVOS ($0): scripts/_probe_prod_simulada.py, scripts/_diag_recall_por_texto_fiscal.py,
+scripts/_diag_metadata_articulo_fiscal.py. MODIFICADO: scripts/_diag_ranking_fiscal.py (11 queries).
+CÓDIGO DE PRODUCCIÓN E ÍNDICES: SIN CAMBIOS. Handoff: HANDOFF_FISCAL_2026-08-11_4.md.
+
+
+---
+
+## BUG CRÍTICO RESUELTO 2026-08-12 — "score hardcoded de inyección aplasta la ley orgánica" (PALANCA 3)
+
+RAMA: FISCAL-SAT (transferible a TODO carril escudo: CONSUMIDOR, LABORAL, COMEX).
+SEVERIDAD: máxima. Causaba 0/11 respuestas fundadas e2e pese a recall crudo PERFECTO.
+Handoff: HANDOFF_FISCAL_2026-08-12_5.md (§4 hipótesis H-B) — CONFIRMADA a $0.
+
+SÍNTOMA: en producción escudo, Sonnet declinaba 0/11 diciendo "los fragmentos NO
+contienen el artículo X", aunque los diags de recall $0 mostraban el artículo-objetivo
+en el TOP del pool RRF crudo (verde en handoff _4). Antilavado y reglamentos genéricos
+"contaminaban" el top-6 de casi todas las queries.
+
+CAUSA RAÍZ (probada con scripts/_diag_etapas_fiscal.py, $0): las funciones de expansión
+estampan scores ABSOLUTOS fuera de la escala RRF:
+  - _inyectar_cruzados_obligatorios (L~3404): score = 0.9 HARDCODED
+  - _expandir_con_relacionados (L~3320): 0.85 * top_score
+  - _inyectar_vecinos (L~3178): 0.9 * item_score
+Pero el RRF orgánico (FAISS+BM25) vive en escala ~0.033 máx = 1/(60+rank) (_rrf_fusion_multi,
+k=60). En el carril ESCUDO la membresía del top-8 la fija sorted(-score) determinista
+(reranker_haiku _set_determinista=True, L~2678). Efecto: cada chunk inyectado @0.9 supera
+27x a la ley recuperada orgánicamente (~0.03) y SATURA los 8 slots. El articulado-objetivo,
+que venía #1 del RRF crudo, cae fuera del top-8 -> nunca llega a Sonnet.
+EVIDENCIA: diag por etapas, 10/11 objetivos en #1 del pool crudo (E0), 0/11 en el top-8
+final (E6); los 8 slots = 100% chunks 'CRUZADO@0.9'. Esto reconcilia el _4 (verde en pool
+crudo) con el _5 (0/11 e2e) SIN que ninguno mienta: miden capas distintas del pipeline.
+
+FIX (PALANCA 3, search.py, gateado _es_escudo + flag PALANCA3_ESCUDO=True, reversible,
+$0, NO toca vial/CDMX ni el pool orgánico): tras las expansiones y antes del recorte
+pre-reranker, re-escalar el score de TODOS los items inyectados (marcas _cruzado_desde /
+_expandido_desde / _hermano_art / _vecino_de) al rango (0, min_score_orgánico), preservando
+su orden relativo. Así la membresía determinista prioriza la ley recuperada de verdad; los
+cruzados entran solo como relleno si sobran slots. Su texto ya se re-inyecta aparte en
+_agregar_contexto_relacionados_v2, así que no se pierde contexto. El reranker Haiku sigue
+reordenando dentro del set.
+
+VALIDACIÓN $0 (scripts/_valida_palanca3_fiscal.py, pipeline REAL buscar_con_evaluacion,
+api_key vacía = membresía determinista idéntica a producción):
+  BASELINE PALANCA3=OFF: objetivo presente 10/11 pero enterrado en slot #9-#10 (bajo los
+    8 cruzados) -> Sonnet lo ignora = decline. (En 4 casos ni siquiera aparecía útilmente.)
+  FIX PALANCA3=ON: objetivo presente 11/11, en slot #1 en 10/11 (y #2 en la otra).
+El delta 10@fondo -> 11@tope es la condición necesaria que fallaba.
+CONFIRMADO E2E 2026-08-12 (HANDOFF_FISCAL_2026-08-12_7): batería pagada Sonnet real
+($0.2553, 11 queries). Lectura MANUAL contra tabla objetivo (el clasificador automático
+da FALSO POSITIVO 0/11 — su regex no reconoce "Art.X"/línea FUENTE): **10/11 respuestas
+FUNDADAS con cita de ley correcta**, vs 0/11 baseline honesto del _5. Único decline: N6
+(asistencia técnica extranjero), que ya NO es ranking sino COBERTURA de corpus (faltan
+ISR 167-168 en el índice). BUG 0/11 FISCAL CERRADO.
+
+TRANSFERIBLE: SÍ, a todo carril escudo. El bug es estructural del pipeline escudo
+(inyección @score-absoluto + membresía determinista por score), no específico de FISCAL.
+Al montar una rama nueva, PALANCA3_ESCUDO ya la cubre por el gate _es_escudo.
+
+LECCIÓN PARA EL PLAYBOOK: cuando un carril decide membresía por sorted(-score), NINGÚN
+paso posterior puede estampar scores en una escala distinta a la del RRF. Un "score=0.9"
+que parecía inofensivo (pensado como "prioridad alta") era en realidad 27x la escala real
+y secuestró el ranking. Regla: los boosts de inyección deben ser RELATIVOS al score del
+pool vigente (multiplicador sobre el score orgánico), nunca constantes absolutas.
+
+ARCHIVOS: MODIFICADO search.py (constante PALANCA3_ESCUDO L~1537; bloque re-escala en
+buscar_con_evaluacion tras _ensamblar_contexto_articulo). NUEVOS $0:
+scripts/_diag_etapas_fiscal.py (traza rank por etapa), scripts/_valida_palanca3_fiscal.py
+(valida fix vs baseline). ÍNDICES/FAISS: INTOCADOS. Carril vial/CDMX: INTOCADO.

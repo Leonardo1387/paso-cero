@@ -1,0 +1,67 @@
+====================================================================================================
+BATERIA PALANCA 2 — FISCAL-SAT e2e (Sonnet, key produccion). PALANCA2_LEY_CRUDA_ESCUDO=True
+====================================================================================================
+
+[V1] Estoy redactando un amparo indirecto contra un embargo precautorio del SAT...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 918c $0.0198 27.9s
+      top: Codigo_Fiscal_Federaci:148 Reglamento_CFF:84 Codigo_Fiscal_Federaci:84 Reglamento_LISR:144 Ley_ISR:144 Ley_ISR:142
+
+[V2] cuales son las obligaciones del regimen simplificado de confianza...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 908c $0.0199 14.0s
+      top: Ley_Antilavado:65 Reglamento_LISR:27 Ley_ISR:10 Reglamento_LISR:10 Ley_ISR:27 Ley_Antilavado:10
+
+[V3] Estoy preparando un recurso de revocacion por un credito fiscal...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 1104c $0.0209 21.2s
+      top: Codigo_Fiscal_Federaci:5 Ley_IEPS:5 Ley_IEPS:22 Reglamento_CFF:5 Ley_del_SAT:5 Ley_ISR:5
+
+[N1] Estoy redactando un dictamen corporativo-fiscal para una fusion de empresas, don...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 528c $0.0000 15.9s
+      top: Codigo_Fiscal_Federaci:5 Ley_IEPS:5 Ley_Antilavado:53 Reglamento_CFF:5 Reglamento_LIVA:62 Reglamento_LISR:62
+
+[N2] Estoy elaborando una solicitud de devolucion de saldos a favor para una empresa ...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 1271c $0.0211 17.7s
+      top: Reglamento_LIEPS:2 RMF_2026-DOF-28122025:11 Ley_del_SAT:2 RMF_2026-DOF-28122025:2 Ley_ISR:2 Reglamento_LISR:11
+
+[N3] Estoy preparando un amparo indirecto para proteger el patrimonio de un accionist...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 1259c $0.0212 16.7s
+      top: Codigo_Fiscal_Federaci:49 RMF_2026-DOF-28122025:183 Ley_IEPS:89 Ley_Antilavado:89 Ley_ISR:183 RMF_2026-DOF-28122025:225
+
+[N4] Estoy armando el soporte documental para una demanda de nulidad, ya que el SAT n...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 531c $0.0000 21.0s
+      top: Ley_ISR:27 Ley_Antilavado:31 Ley_ISR:31 Reglamento_LISR:27 Ley_Federal_de_Derecho:31 Ley_ISR:69
+
+[N5] Estoy contestando una resolucion definitiva donde la autoridad, en ejercicio de ...
+   -> VERDE | sustantivo=True cita_ley=True declino=False | 1016c $0.0202 13.9s
+      top: Reglamento_LIVA:24 Ley_Federal_de_Derecho:24 Ley_IVA:24 Ley_Antilavado:53 Reglamento_CFF:5 Reglamento_LISR:24
+
+[N6] Estoy redactando la contestacion a una auditoria donde el SAT rechaza la deducci...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 1338c $0.0202 18.7s
+      top: Ley_ISR:2 Ley_del_SAT:2 RMF_2026-DOF-28122025:2 Reglamento_LIEPS:2 Reglamento_LIVA:25 Ley_Antilavado:25
+
+[N7] Estoy formulando un recurso de revocacion contra una multa impuesta a mi cliente...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 528c $0.0000 18.2s
+      top: RMF_2026-DOF-28122025:30 Ley_Antilavado:31 Ley_ISR:31 Ley_ISR:30 Ley_Federal_de_Derecho:31 Ley_Antilavado:30
+
+[N8] Estoy armando un alegato contra un credito fiscal donde el SAT exige el pago de ...
+   -> AMARILLO(sin-cita-ley) | sustantivo=True cita_ley=False declino=False | 1329c $0.0230 15.6s
+      top: Ley_ISR:31 Ley_Antilavado:31 Ley_IEPS:89 Ley_Federal_de_Derecho:31 Ley_Antilavado:89 Codigo_Fiscal_Federaci:31
+
+====================================================================================================
+RESUMEN
+====================================================================================================
+  V1   -> AMARILLO(sin-cita-ley) $0.0198
+  V2   -> AMARILLO(sin-cita-ley) $0.0199
+  V3   -> AMARILLO(sin-cita-ley) $0.0209
+  N1   -> AMARILLO(sin-cita-ley) $0.0000
+  N2   -> AMARILLO(sin-cita-ley) $0.0211
+  N3   -> AMARILLO(sin-cita-ley) $0.0212
+  N4   -> AMARILLO(sin-cita-ley) $0.0000
+  N5   -> VERDE                  $0.0202
+  N6   -> AMARILLO(sin-cita-ley) $0.0202
+  N7   -> AMARILLO(sin-cita-ley) $0.0000
+  N8   -> AMARILLO(sin-cita-ley) $0.0230
+
+  VERDES: 1/11  |  COSTO TOTAL: $0.1662
+
+Reporte verbatim -> /home/leoncio13_/code/paso-cero/tests/reporte_palanca2_fiscal.txt
