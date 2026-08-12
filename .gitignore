@@ -42,6 +42,18 @@ router/_ultimo_run_*.txt
 # === Cuarentena de limpieza (reversible; borrar manualmente cuando se confirme) ===
 _cuarentena_limpieza/
 
+# === Respaldos manuales con prefijo _ (red de seguridad; NO versionar, ~362MB) ===
+07-index/_COMEX_bak_preNOMs/
+07-index/_FISCAL-SAT_bak_74/
+07-index/_FISCAL-SAT_bak_75/
+07-index/FISCAL-SAT-POC/
+01-ocr/_input_bak_fiscal/
+01-ocr/_parqueo/
+data/_backup_cache_wipe_20260727_140030/
+07-index/FISCAL-SAT/hype_index.bin
+07-index/FISCAL-SAT/hype_questions.jsonl
+07-index/FISCAL-SAT/hype_rowmap.json
+
 # === Binarios de tooling local (cloudflared, etc.) ===
 bin/
 
@@ -70,3 +82,6 @@ zapopan.py
 # === Scratch de diagnostico de esta sesion ===
 scripts/_repro_q8.py
 scripts/_probe_q8_static.py
+
+# Logs de auditoría de app_legal.py (datos, no código)
+logs/
