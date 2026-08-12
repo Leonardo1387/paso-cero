@@ -21,6 +21,15 @@ PASO CERO PARA SISTEMA RAG
    docs/PLAYBOOK_RETRIEVAL_POR_RAMA.md (bug -> causa raiz -> fix -> como se verifico ->
    si es transferible a otras ramas). Objetivo: no re-descubrir desde cero al montar
    FAISS de una rama nueva (laboral, corporativo, etc.).
+6. HANDOFFS CON EVIDENCIA DE PROBES (regla dura, act. 2026-08-07): TODO handoff que
+   afirme un estado "verde"/"rojo" debe llevar EMBEBIDO, para cada probe que respalda la
+   afirmacion: (a) el COMANDO EXACTO que se corrio (copy-paste, con la key blanqueada si
+   es $0), y (b) su SALIDA VERBATIM (bloque de texto tal cual la imprimio, no un resumen
+   ni "18/18 OK" a secas). Sin eso, el handoff es invalido y el siguiente agente DEBE
+   re-correr el probe antes de confiar. Motivo: handoffs previos solo decian el veredicto
+   y al retomar hubo que re-correr todo para tener la evidencia -> se pierde tiempo y no
+   hay trazabilidad de que el numero salio de una corrida real. La evidencia se pega en
+   una seccion "EVIDENCIA DE PROBES (verbatim)" del handoff.
 
 
 PASO CERO: Arquitectura de RAG Agéntico para Producción

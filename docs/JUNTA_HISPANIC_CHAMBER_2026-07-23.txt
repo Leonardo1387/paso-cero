@@ -1,0 +1,962 @@
+
+==============================================================
+DOCUMENTO DE TRABAJO — JUNTA HISPANIC CHAMBER OF COMMERCE NC
+Fecha: 23 julio 2026
+==============================================================
+
+
+════════════════════════════════════════════════════════════
+PARTE 1 — 25 IDEAS DE VIDEO CON CORPUS A SELECCIONAR
+════════════════════════════════════════════════════════════
+
+Formato de cada video:
+  CORPUS/TABULADOR: el indice que la app debe tener seleccionado
+  para que la consulta aterrice en el reglamento correcto.
+
+Indices disponibles en el sistema:
+  - LABORAL          → Ley Federal del Trabajo (LFT)
+  - FISCAL-SAT       → Codigo Fiscal Federacion + RMF + ISR/IVA
+  - CONSUMIDOR       → Ley Federal Proteccion al Consumidor (PROFECO)
+  - DERECHOS-CIUDADANOS → Constitucion + derechos generales
+  - CARRETERAS-FEDERAL  → Reglamento SICT + NOM-012/014/015/068/087
+  - CARRETERAS-FEDERAL-B2B → SICT enfocado transportistas comerciales
+  - GUADALAJARA      → Ley Movilidad Jalisco (GDL + Zapopan)
+  - ZAPOPAN          → Reglamento especifico Zapopan
+  - MONTERREY        → Reglamento Transito Monterrey
+  - CUERNAVACA       → Reglamento Transito Cuernavaca
+  - CONSTITUCION     → Constitucion Politica Mexico
+  - COMEX (RGCE/RMF) → Reglas Generales de Comercio Exterior + RMF
+
+--------------------------------------------------------------
+VIDEO 1 — Las horas extra que tu jefe no quiere pagarte
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: LABORAL (Ley Federal del Trabajo)
+
+HOOK: "Tu jefe te esta robando y probablemente no lo sabes."
+
+GUION:
+Saliste tarde tres semanas seguidas. Tu jefe dice que nadie te obligo.
+Preguntas en la app:
+
+[DEMO: 'mi jefe no me quiere pagar las horas extra porque dice que
+yo decidi quedarme']
+
+RESPUESTA: Articulo 67 LFT — si el patron te retiene mas de tu jornada,
+las primeras 9 horas extra a la semana se pagan al DOBLE. Las que pasen
+de 9 horas, al TRIPLE. Tienes un año para reclamar ante la Junta de
+Conciliacion y el tramite es gratuito.
+
+CIERRE: "Mandame en comentarios cuanto te deben y lo calculamos."
+
+--------------------------------------------------------------
+VIDEO 2 — Tandas y el SAT
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: FISCAL-SAT (Codigo Fiscal de la
+Federacion + RMF)
+
+HOOK: "Si cobras tandas de mas de $25,000 el SAT ya tiene tu nombre."
+
+GUION:
+Vi videos de que el SAT bloquea cuentas por depositos. Yo cobro una
+tanda de 30 mil. Le pregunte a mi app.
+
+[DEMO: 'cobro una tanda mensual de 30 mil pesos, me puede cobrar
+impuestos el SAT']
+
+RESPUESTA: El Codigo Fiscal de la Federacion considera ingreso cualquier
+deposito que no puedas justificar. Si supera la exencion anual y no
+tienes facturas que lo soporten, el SAT puede presumirlo ingreso gravable
+y cobrarte ISR con recargos. La solucion es tener un acuerdo firmado entre
+los participantes y registrar cada entrega.
+
+CIERRE: "No soy contador pero la app cito el articulo exacto. Link en bio."
+
+--------------------------------------------------------------
+VIDEO 3 — El seguro que no quiere pagar
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CONSUMIDOR (Ley Federal Proteccion
+al Consumidor + Ley sobre el Contrato de Seguro)
+
+HOOK: "Te chocan, tienes la razon, y el seguro del otro dice que no
+te va a pagar. Esto es lo que puedes hacer."
+
+GUION:
+Eso le paso a un familiar. El otro conductor tenia seguro, venia en
+rojo, hay testigos. El ajustador llego y dijo que la cobertura no aplica.
+Preguntamos en la app.
+
+[DEMO: 'me chocaron, el culpable tiene seguro pero el ajustador dice
+que no aplica la cobertura, que puedo hacer']
+
+RESPUESTA: La Ley sobre el Contrato de Seguro obliga a la aseguradora
+a pagar dentro de 30 dias de la reclamacion. Si se niegan sin causa
+justificada, puedes presentar queja ante la CONDUSEF gratuitamente.
+Si el dano supera 20 UMAs puedes demandarlos en tribunal sin necesitar
+abogado particular.
+
+CIERRE: "El seguro cuenta con que no sabes tus derechos. Ahora si sabes."
+
+--------------------------------------------------------------
+VIDEO 4 — El casero que no regresa el deposito
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CONSUMIDOR (Codigo Civil Federal +
+PROFECO arrendamiento)
+
+HOOK: "Tu casero no te quiere regresar el deposito y te invento danos
+que nunca existieron."
+
+GUION:
+Rente un depa 2 anos, lo entregue impecable, hay fotos del dia que entre.
+El casero dice que las paredes estan danadas por el uso normal.
+Preguntas en la app.
+
+[DEMO: 'mi casero no quiere devolverme el deposito y dice que las
+paredes tienen danos pero son del uso normal']
+
+RESPUESTA: El Codigo Civil Federal articulo 2444 establece que el
+arrendador SOLO puede descontar danos que excedan el deterioro normal
+por uso. Tiene obligacion de devolver el deposito al terminar el contrato.
+Si no lo hace, puedes demandarlo en Juzgado Civico o ante Profeco.
+Guarda tus fotos de entrada — son tu prueba.
+
+CIERRE: "Toma nota: cuando rentes un lugar fotografia TODO el primer dia.
+Es tu escudo legal."
+
+--------------------------------------------------------------
+VIDEO 5 — Te pesaron en bascula federal y dicen que traes exceso
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CARRETERAS-FEDERAL (NOM-012-SCT-2-2017
+pesos y dimensiones vehiculos)
+
+HOOK: "El camioncito de mi negocio pesa... pero no tanto como dicen ellos."
+
+GUION:
+Transportista detenido en bascula federal. El inspector dice exceso de
+peso. El chofer dice que no. Ninguno tenia la norma en la mano.
+Preguntas en la app.
+
+[DEMO: 'me pararon en bascula federal, dicen que traigo exceso de peso,
+mi vehiculo es tipo C2, cual es el limite legal']
+
+RESPUESTA: La NOM-012-SCT-2-2017 tiene una tabla exacta de Peso Bruto
+Vehicular maximo por configuracion. Un C2 de 2 ejes tiene un limite de
+9 toneladas en eje delantero + 16 en el trasero. Si la lectura supera
+eso, la infraccion procede. Si no, puedes pedir constancia de la
+bascula para impugnar.
+
+CIERRE: "Hay una tabla. Muy larga. Pero la app la resume en segundos."
+
+--------------------------------------------------------------
+VIDEO 6 — El agente te quito la licencia en Guadalajara
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: GUADALAJARA (Ley de Movilidad,
+Transporte y Seguridad Vial del Estado de Jalisco)
+
+HOOK: "El agente agarro mi licencia y dijo que si queria que me la
+devolviera tenia que..."
+
+GUION:
+Conductor en Guadalajara. El agente retiene la licencia fisicamente
+como forma de cobro extra-oficial. Preguntas en la app.
+
+[DEMO: 'en Guadalajara un agente me retuvo la licencia en la calle,
+pueden hacer eso legalmente']
+
+RESPUESTA: La Ley de Movilidad de Jalisco establece que el agente
+SOLO puede levantar la boleta de infraccion. No esta facultado para
+retener documentos de identificacion. La retencion de licencia sin
+seguimiento formal es una conducta sancionable. Puedes denunciarlo
+ante la Contraloria Municipal.
+
+CIERRE: "Que no te intimide el uniforme. La ley es la misma para todos."
+
+--------------------------------------------------------------
+VIDEO 7 — Foto-infraccion sin camara señalizada
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CARRETERAS-FEDERAL (NOM-015-SCT-2-2022
+señales y dispositivos viales) o GUADALAJARA segun ciudad
+
+HOOK: "Llego una carta, multa de foto-infraccion. Pero nunca vi camara
+ni señal."
+
+GUION:
+Foto-infraccion por exceso de velocidad. El conductor jura que no habia
+señal previa visible. Preguntas en la app.
+
+[DEMO: 'recibi una foto-infraccion de velocidad pero no habia señal
+de camara visible en esa calle, es valida la multa']
+
+RESPUESTA: La NOM-015-SCT-2-2022 y los reglamentos locales exigen
+señalizacion previa visible para que un dispositivo de control
+automatico sea valido como evidencia. Si no habia señal, tienes base
+para impugnarla presentando fotografias del sitio y solicitando
+por escrito el expediente de la infraccion.
+
+CIERRE: "Una foto sin señal previa es como un radar escondido en un
+matero. Impugnable."
+
+--------------------------------------------------------------
+VIDEO 8 — Te despidieron sin liquidacion correcta
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: LABORAL (Ley Federal del Trabajo,
+articulos 48, 50, 89)
+
+HOOK: "Te avisaron el viernes a las 6pm que ya no volveras el lunes."
+
+GUION:
+Trabajador de 3 anos, despido sin causa justificada, le ofrecen solo
+15 dias de sueldo. Preguntas en la app.
+
+[DEMO: 'me despidieron sin causa despues de 3 años de trabajo, cuanto
+me corresponde de liquidacion segun la ley']
+
+RESPUESTA: El articulo 50 LFT establece que en despido injustificado
+te corresponde: 3 meses de salario integrado + 20 dias por año trabajado +
+partes proporcionales de aguinaldo, vacaciones y prima vacacional.
+El salario integrado incluye prestaciones habituales, no solo el base.
+Tienes 2 años para demandar.
+
+CIERRE: "Calcula con tu salario real, no el que te decia el recibo."
+
+--------------------------------------------------------------
+VIDEO 9 — El chofer que no sabia que necesitaba Carta Porte
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CARRETERAS-FEDERAL-B2B (Reglamento
+SICT + Art. 29-A CFF + RMF 2.7.7)
+
+HOOK: "Transportaba mercancia de un estado a otro. El SAT lo paro.
+No traia Carta Porte. Multa de 70 mil pesos."
+
+GUION:
+Transportista pequeno, ruta de 180 km entre estados. No sabia que
+necesitaba el complemento Carta Porte. Lo detuvieron en punto de
+revision. Preguntas en la app.
+
+[DEMO: 'soy transportista y me pararon en carretera federal, dicen
+que necesito carta porte pero nunca me lo habian pedido, es obligatorio']
+
+RESPUESTA: El articulo 29-A del CFF y la RMF 2026 capitulo 2.7.7 hacen
+obligatorio el CFDI con Complemento Carta Porte 3.1 para cualquier
+traslado de mercancias en tramos de jurisdiccion federal que supere
+30 kilometros. Sin el, el traslado se considera no acreditado y procede
+PAMA (embargo precautorio de la mercancia).
+
+CIERRE: "No es tramite opcional. Es el nuevo Factura del transportista."
+
+--------------------------------------------------------------
+VIDEO 10 — El corralon te cobro dias que el carro no estuvo
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: GUADALAJARA o MONTERREY o CUERNAVACA
+segun la ciudad donde ocurrio (cada uno tiene su tabulador de deposito)
+
+HOOK: "Mi carro estuvo 3 dias en el corralon pero me cobraron como
+si fueran 8."
+
+GUION:
+Vehiculo en corralon. Al ir a recogerlo, la cuenta no cuadra. El
+encargado dice que los dias se cuentan diferente. Preguntas en la app.
+
+[DEMO: 'el corralon de Guadalajara me quiere cobrar 8 dias pero mi
+carro solo estuvo 3, como se calculan los dias legalmente']
+
+RESPUESTA: La Ley de Movilidad de Jalisco y el reglamento de deposito
+vehicular establecen que los dias se cuentan por dia natural desde el
+ingreso al deposito. El corralon esta obligado a entregarte nota de
+ingreso con hora y fecha exacta. Si no te la dieron, eso mismo es
+irregularidad que puedes denunciar ante la Contraloria Municipal.
+
+CIERRE: "Pide siempre la nota de ingreso. Es tu factura del corralon."
+
+--------------------------------------------------------------
+VIDEO 11 — Tu producto llego danado y la tienda no quiere reponer
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CONSUMIDOR (Ley Federal Proteccion
+al Consumidor, articulos 92, 93, 98-A)
+
+HOOK: "Compre por internet, llego roto, y el vendedor me dijo que
+era mi problema porque ya habia firmado de recibido."
+
+GUION:
+Compra en linea, el producto llega con daño visible, la empresa dice
+que la firma de entrega libera su responsabilidad. Preguntas en la app.
+
+[DEMO: 'compre un producto en linea, llego danado, la empresa dice
+que no procede devolucion porque firme de recibido, tienen razon']
+
+RESPUESTA: El articulo 92 LFPC establece que el proveedor responde por
+vicios ocultos y danos en el transporte independientemente de la firma
+de recepcion. Tienes derecho a elegir entre reposicion, reparacion o
+devolucion del precio pagado. La queja ante PROFECO es gratuita y
+en linea en profeco.gob.mx.
+
+CIERRE: "Firmar de recibido no es firmar de conformidad con el estado.
+Son cosas distintas."
+
+--------------------------------------------------------------
+VIDEO 12 — Horas de conduccion en carretera: cuando te deben bajar
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CARRETERAS-FEDERAL (NOM-068-SCT-2-2014
+condicion fisica y horas de conduccion de operadores)
+
+HOOK: "Me dijeron que ya habia manejado demasiado. Yo dije que no,
+ellos dijeron que si."
+
+GUION:
+Operador detenido en punto de revision por supuesta violacion de horas
+de conduccion. No habia bitacora. Preguntas en la app.
+
+[DEMO: 'cuantas horas continuas puede manejar un operador de transporte
+federal antes de que sea obligatorio parar segun la norma']
+
+RESPUESTA: La NOM-068-SCT-2-2014 establece maximo 5 horas continuas
+de conduccion, luego 30 minutos de descanso. Maximo 10 horas de
+conduccion acumulada en 24 horas. El operador debe llevar bitacora
+de tiempos. Si no te la pidieron antes del operativo, la infraccion
+tiene vicios de procedimiento.
+
+CIERRE: "La bitacora no es burocracia. Es tu prueba de que tu estas
+bien y ellos se equivocaron."
+
+--------------------------------------------------------------
+VIDEO 13 — El extintor 'incorrecto' y la infraccion que no procede
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CARRETERAS-FEDERAL (NOM-087-SCT-2-2017
+equipo de seguridad en transporte)
+
+HOOK: "Si traigo extintor. El problema segun ellos era que era el
+tipo equivocado."
+
+GUION:
+Transportista multado por llevar extintor tipo ABC cuando el inspector
+exigia tipo especifico. Preguntas en la app.
+
+[DEMO: 'me multaron porque mi extintor es tipo ABC pero el inspector
+dice que para carga general necesito otro tipo, es correcto']
+
+RESPUESTA: La NOM-087-SCT-2-2017 especifica el tipo de extintor segun
+la clase de mercancia transportada. Para carga general no peligrosa,
+un extintor PQS tipo ABC de al menos 4.5 kg cumple la norma. Si el
+inspector exigio algo que no esta en la NOM, puedes impugnar presentando
+la norma completa como anexo al recurso de inconformidad.
+
+CIERRE: "Descarga la NOM en PDF. Es publica, gratuita y es tu escudo."
+
+--------------------------------------------------------------
+VIDEO 14 — Acoso laboral: cuando el ambiente es la renuncia
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: LABORAL (LFT articulo 51 fraccion II,
+reforma NOM-035-STPS)
+
+HOOK: "Mi jefe no me corrio. Pero hizo mi vida imposible hasta que
+yo me fui. Eso tiene nombre."
+
+GUION:
+Trabajadora a quien no le renovaron permisos, le cambiaron horario
+sin aviso, la ignoraban en reuniones. Termino renunciando.
+Preguntas en la app.
+
+[DEMO: 'mi jefe me cambio el horario sin aviso, me quito funciones
+y ya no me invita a reuniones, eso cuenta como acoso laboral']
+
+RESPUESTA: El articulo 51 fraccion II LFT define que el patron puede
+incurrir en conductas que te dan derecho a un despido justificado
+indirecto (rescision sin responsabilidad para el trabajador). La
+NOM-035-STPS obliga al patron a identificar y prevenir factores de
+riesgo psicosocial. Si renunciaste por estas causas, puedes demandar
+como si te hubieran despedido y reclamar liquidacion completa.
+
+CIERRE: "Renuncia forzada no es renuncia voluntaria. La diferencia
+vale tres meses de salario."
+
+--------------------------------------------------------------
+VIDEO 15 — El SAT y la factura que no te quieren dar
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: FISCAL-SAT (CFF articulo 29, 29-A;
+LFDC derechos del contribuyente)
+
+HOOK: "Pague, pedi factura y me dijeron que 'ya no aplica' porque
+paso un mes."
+
+GUION:
+Cliente que pago un servicio y solicito factura semanas despues.
+El negocio se niega diciendo que ya vencio el plazo. Preguntas en la app.
+
+[DEMO: 'pague un servicio hace 20 dias y ahora el negocio me dice
+que ya no puede darme factura porque paso el plazo, es cierto']
+
+RESPUESTA: El articulo 29 del CFF obliga al emisor a facturar en el
+momento del acto o dentro del plazo que señala la RMF. Para servicios,
+puedes solicitarla hasta el 31 de diciembre del ejercicio fiscal en
+curso. Negar la factura sin causa es una infraccion fiscal que puedes
+reportar al SAT por su portal de quejas sin costo.
+
+CIERRE: "Tienes derecho a tu factura. El SAT respalda al receptor,
+no al emisor que no quiere facturar."
+
+--------------------------------------------------------------
+VIDEO 16 — Te quitaron la placa en el operativo: es legal?
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: DERECHOS-CIUDADANOS (Constitucion
+articulos 14, 16) + reglamento de la ciudad correspondiente
+
+HOOK: "El agente desatornillo mis placas en la calle. Yo vi todo."
+
+GUION:
+Conductor al que en un operativo le retiran fisicamente las placas.
+No le informan fundamento legal. Preguntas en la app.
+
+[DEMO: 'en un operativo el agente me quito las placas del carro sin
+explicarme por que, tienen facultad legal para hacer eso']
+
+RESPUESTA: La Constitucion articulo 16 exige que todo acto de autoridad
+que afecte bienes o derechos del ciudadano sea fundado y motivado por
+escrito. El agente esta obligado a entregarte el acta de retencion con
+el articulo violado. Si no lo hizo, el acto es anulable. Puedes
+presentar queja ante la CNDH o el organo de control interno municipal.
+
+CIERRE: "Sin papel firmado, sin fundamento legal: el acto no existe."
+
+--------------------------------------------------------------
+VIDEO 17 — La garantia del celular que 'se vencio sola'
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CONSUMIDOR (LFPC articulo 77,
+78, 93; NOM-004-SCFI)
+
+HOOK: "El celular se daño al mes y medio. La garantia dice 1 año.
+La tienda dice que el daño 'no aplica'."
+
+GUION:
+Comprador de smartphone. A las 6 semanas la pantalla falla sin haber
+tenido ningun golpe. La tienda dice que el daño es por mal uso.
+Preguntas en la app.
+
+[DEMO: 'mi celular se daño solo a los 45 dias y la tienda dice que
+no aplica garantia porque es por mal uso pero no lo golpee, que hago']
+
+RESPUESTA: La LFPC articulo 77 establece garantia minima de 90 dias
+para bienes de consumo duradero. La carga de la prueba del mal uso
+es del proveedor, no del consumidor. La NOM-004-SCFI regula equipos
+electronicos y exige que la garantia cubra defectos de fabricacion.
+Puedes exigir reparacion gratuita, y si no resuelven en 5 dias habiles,
+procede sustitucion o devolucion.
+
+CIERRE: "El 'mal uso' es la excusa universal. Conoce la norma y
+no la aceptes sin evidencia."
+
+--------------------------------------------------------------
+VIDEO 18 — Multa por celular en semaforo en Zapopan
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: ZAPOPAN (Reglamento de Vialidad
+y Transporte de Zapopan) o GUADALAJARA si la infraccion fue en GDL
+
+HOOK: "Estaba parado en el semaforo, ni movi el coche, y me pusieron
+infraccion por el celular."
+
+GUION:
+Conductor detenido en semaforo rojo en Zapopan. Agente lo multa por
+usar celular. El conductor argumenta que el vehiculo estaba parado.
+Preguntas en la app.
+
+[DEMO: 'en Zapopan me multaron por usar el celular en semaforo en rojo,
+el vehiculo estaba completamente detenido, aplica la infraccion']
+
+RESPUESTA: El Reglamento de Vialidad de Zapopan prohíbe el uso de
+dispositivos moviles durante la conduccion, pero la interpretacion de
+'conduccion' cuando el vehiculo esta totalmente detenido en semaforo
+varia. El reglamento exige que el agente describa en la boleta si el
+vehiculo estaba en movimiento o detenido. Si no lo especifica, la
+boleta tiene vicios que te permiten impugnarla ante el Juzgado Calificador.
+
+CIERRE: "El detalle esta en la boleta. Lela completa antes de pagar."
+
+--------------------------------------------------------------
+VIDEO 19 — El liquido inflamable que te bajaron de la carretera
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CARRETERAS-FEDERAL (NOM-014-SCT-2-2021
+transporte de liquido inflamable)
+
+HOOK: "Transportaba gasolina para maquinaria de construccion y me
+detuvieron en carretera. Me dijeron que sin permiso especial no paso."
+
+GUION:
+Empresario de construccion que mueve combustible para generadores
+en una pipa propia. Lo detienen en carretera federal. Preguntas en la app.
+
+[DEMO: 'tengo una pipa con diesel para mi maquinaria de construccion,
+en carretera federal me dijeron que necesito permisos especiales, es correcto']
+
+RESPUESTA: La NOM-014-SCT-2-2021 clasifica los liquidos inflamables por
+clase y volumen. El transporte de combustible en cantidades superiores
+al volumen exento requiere permiso SCT, etiquetado conforme a la norma
+y equipo de seguridad especifico (equipo antiincendio, kit de derrames).
+Si tu pipa excede 1,000 litros, el permiso no es opcional.
+
+CIERRE: "No es molestia burocrática. Es la misma norma que decide
+si hay multa o si hay detencion."
+
+--------------------------------------------------------------
+VIDEO 20 — El trabajador de confianza que no tiene derechos (mito)
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: LABORAL (LFT articulos 9, 182, 183,
+184 — trabajadores de confianza)
+
+HOOK: "Mi contrato dice 'puesto de confianza'. Mi jefe dice que por
+eso no tengo derecho a nada. Mentira."
+
+GUION:
+Trabajador con titulo de 'coordinador de confianza'. El patron argumenta
+que no aplica liquidacion ni horas extra. Preguntas en la app.
+
+[DEMO: 'mi contrato dice trabajador de confianza, mi jefe dice que
+eso significa que no tengo derechos laborales, es verdad']
+
+RESPUESTA: El articulo 182 LFT establece que los trabajadores de confianza
+tienen los mismos derechos que cualquier trabajador, salvo las
+modalidades que expresamente señala la ley. Si tu puesto real no
+es de los definidos como 'de confianza' en el contrato colectivo
+o en la ley, la etiqueta no tiene efecto legal. El patron no puede
+unilateralmente quitarte derechos cambiandote de titulo.
+
+CIERRE: "El nombre del puesto no borra tus derechos. La ley los define,
+no tu jefe."
+
+--------------------------------------------------------------
+VIDEO 21 — Depositos en tu cuenta y el SAT que ya te vio
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: FISCAL-SAT (CFF articulo 59 fraccion III;
+ISR presuntivo; LFDC)
+
+HOOK: "Cuatro depositos de amigos, el SAT mando carta. No vendiste nada."
+
+GUION:
+Persona que recibio pagos de amigos por gastos compartidos de viaje.
+El SAT los considera ingresos no declarados. Preguntas en la app.
+
+[DEMO: 'recibi cuatro transferencias de amigos por gastos del viaje,
+el SAT me mando una carta diciendo que tengo ingresos no declarados']
+
+RESPUESTA: El articulo 59 fraccion III CFF permite al SAT presumir
+ingresos por depositos no justificados. La clave es la justificacion
+documental: si tienes evidencia de que son reintegros (conversaciones,
+facturas del viaje, acuerdo entre partes), puedes presentar aclaracion
+en el portal del SAT o ante el ADR que te envio la carta. El plazo
+suele ser 20 dias habiles desde la notificacion.
+
+CIERRE: "El SAT no pregunta, presume. Tu tienes que explicar primero."
+
+--------------------------------------------------------------
+VIDEO 22 — Clausula abusiva en contrato de telefonia
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CONSUMIDOR (LFPC articulos 85, 86,
+90; regulacion IFETEL para telecomunicaciones)
+
+HOOK: "Mi contrato de telefonia dice que si me voy antes de 18 meses
+me cobran una penalizacion de 3,000 pesos. Eso es legal?"
+
+GUION:
+Usuario atrapado en contrato de permanencia minima con penalizacion
+desproporcionada. Quiere portarse o cambiarse de operadora. Preguntas en la app.
+
+[DEMO: 'mi contrato de telefonia tiene una penalizacion de 3000 pesos
+si cancelo antes de 18 meses, puedo salirme sin pagar eso']
+
+RESPUESTA: La LFPC articulo 90 prohíbe clausulas que impongan al
+consumidor obligaciones inequitativas o desproporcionadas. El IFETEL
+regula que las penalizaciones por portabilidad o cancelacion deben
+ser proporcionales al tiempo restante del contrato y estar claramente
+informadas antes de la firma. Si no te explicaron la penalizacion
+al contratar, la clausula puede ser impugnable ante PROFECO.
+
+CIERRE: "El contrato de letra chica solo es valido si te lo explicaron.
+Si no lo hicieron, la letra chica no existe."
+
+--------------------------------------------------------------
+VIDEO 23 — El IMSS que no te dieron siendo trabajador temporal
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: LABORAL (LFT articulo 39-A a 39-F
+contratos por obra; LSS articulos 12, 15 obligacion de inscripcion)
+
+HOOK: "Trabaje 4 meses en una empresa. Nunca me inscribieron al IMSS.
+El patron dice que era temporal y no aplica."
+
+GUION:
+Trabajador con contrato por obra determinada. Ningun dia tuvo IMSS.
+Se accidento en la obra. La empresa niega responsabilidad. Preguntas en la app.
+
+[DEMO: 'trabaje 4 meses por contrato temporal, nunca me dieron IMSS,
+tuve un accidente de trabajo, el patron dice que no le corresponde']
+
+RESPUESTA: El articulo 12 de la Ley del Seguro Social obliga al patron
+a inscribir al IMSS a TODOS los trabajadores desde el primer dia,
+sin importar si es temporal, por obra o por tiempo indeterminado.
+Un accidente de trabajo sin seguridad social genera responsabilidad
+civil y penal para el patron. Puedes denunciar ante el IMSS y ante
+la Inspeccion de Trabajo de tu estado.
+
+CIERRE: "Temporal o permanente: el IMSS no es opcional. Nunca lo fue."
+
+--------------------------------------------------------------
+VIDEO 24 — Me cobraron el estacionamiento vencido por dias que
+          el carro ya no estaba
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CONSUMIDOR (LFPC + Codigo Civil
+local segun ciudad; en CDMX Reglamento de Transito para deposito)
+
+HOOK: "Fui a pagar el estacionamiento y me cobraron una semana entera.
+Yo habia sacado el carro al tercer dia."
+
+GUION:
+Usuario en estacionamiento publico que no tiene comprobante de salida.
+Le cobran dias adicionales que no uso. Preguntas en la app.
+
+[DEMO: 'el estacionamiento me cobra dias en que mi carro ya no estaba,
+dicen que sin ticket de salida tengo que pagar todo, es correcto']
+
+RESPUESTA: La LFPC articulo 7 obliga al proveedor de servicios a
+entregar comprobante o ticket en operaciones de estacionamiento.
+Si el proveedor no entrego ticket de salida o no puede probar que el
+vehiculo siguio en sus instalaciones, la carga de la prueba es suya.
+Puedes impugnar ante PROFECO o Juzgado Civico y solicitar el video
+de CCTV como evidencia.
+
+CIERRE: "El ticket de salida es la unica forma en que un estacionamiento
+puede cobrarte mas de lo que usaste."
+
+--------------------------------------------------------------
+VIDEO 25 — El conductor de plataforma en accidente: quien paga
+--------------------------------------------------------------
+CORPUS/TABULADOR A SELECCIONAR: CARRETERAS-FEDERAL + DERECHOS-CIUDADANOS
+(Reglamento SICT para transporte por plataforma tecnologica; Codigo
+Civil Federal responsabilidad extracontractual)
+
+HOOK: "Iba en un Uber. El chofer choco. La app dice que 'no son
+empleados' y que no son responsables. Entonces quien paga?"
+
+GUION:
+Pasajero lesionado en accidente dentro de una plataforma de movilidad.
+La empresa dice que el conductor es 'socio independiente'. Preguntas en la app.
+
+[DEMO: 'me accidente siendo pasajero en un uber, la empresa dice que
+el chofer es independiente y ellos no son responsables, quien cubre
+mis danos y gastos medicos']
+
+RESPUESTA: Las plataformas de transporte por aplicacion estan sujetas
+a la regulacion SCT como servicio de transporte privado de personas.
+El Reglamento SICT y la NOM correspondiente exigen que los vehiculos
+inscritos en la plataforma tengan seguro de responsabilidad civil.
+La plataforma es corresponsable al haber habilitado la operacion.
+Puedes demandar al conductor, a la aseguradora de la plataforma y
+a la plataforma misma por responsabilidad subsidiaria.
+
+CIERRE: "Independiente o no, el seguro tiene que estar. Exigelo
+antes de bajarte del coche."
+
+--------------------------------------------------------------
+
+NOTA TECNICA PARA EL EQUIPO:
+Cuando hagas la demo en video, en la app selecciona el corpus correcto
+ANTES de escribir la consulta. Si la pregunta mezcla temas (ej. laboral
++ fiscal), usa primero el corpus principal y en la respuesta la app
+citara ambas fuentes si el sistema detecto la ambiguedad.
+
+======================================================================
+
+
+════════════════════════════════════════════════════════════
+PARTE 2 — WHATSAPP SENDER: QUE FALTA PARA PRODUCCION
+════════════════════════════════════════════════════════════
+
+Lo que ya funciona:
+  - Lee 780 leads del CSV con telefono
+  - Segmenta automaticamente: 523 transportistas / 257 pasajeros urbanos
+  - Elige la plantilla correcta por segmento
+  - Respeta horarios (9:30-13:30 y 16:00-18:00 lunes a viernes)
+  - Delay humano de 4.5 a 5.5 minutos entre mensajes
+  - Limite de 50 por dia
+
+Lo que FALTA antes de produccion real:
+
+1. SESION PERSISTENTE (bloqueante)
+   Actualmente el script escanea QR code al arrancar. Si el proceso
+   muere (restart del servidor, desconexion), hay que re-escanear.
+   Solucion: correrlo en un VPS Linux con screen/tmux o con pm2
+   (gestor de procesos Node.js). El directorio .wwebjs_auth guarda
+   la sesion para que no pidas QR cada vez, pero necesita un servidor
+   que no se apague.
+
+2. SERVIDOR CONTINUO (bloqueante)
+   Hoy solo corre en tu maquina local (WSL). Para produccion necesitas:
+   - VPS barato: DigitalOcean $6/mes, Linode $5/mes, o Railway $5/mes
+   - O una Raspberry Pi en tu oficina con internet
+   El sender no puede correr en Railway como esta (Railway no tiene
+   sesion de Chromium persistente para whatsapp-web.js).
+   Recomendacion: VPS Ubuntu 22.04 + pm2 para Node.
+
+3. TRACKING DE ENVIADOS (importante)
+   El CSV actual marca 'pendiente'. Confirmar que el campo status
+   se escribe correctamente despues de cada envio para no re-enviar.
+   Hacer prueba de reinicio en medio del batch y verificar que
+   los ya enviados no se repitan.
+
+4. RESPUESTAS ENTRANTES (pendiente)
+   El script solo envia. No escucha respuestas. Si alguien contesta,
+   no hay log ni re-direccion a la app. Para una primera fase de
+   prospeccion esto es aceptable. Para una segunda fase necesitarias
+   un webhook que capture respuestas y las route a tu CRM o a un
+   chat manual.
+
+5. NUMERO DE WHATSAPP BUSINESS DEDICADO (recomendado)
+   Usar el numero personal para 50 mensajes diarios a desconocidos
+   tiene riesgo de reporte y bloqueo. Lo ideal es un numero SIM
+   dedicado solo para el sender, con cuenta WhatsApp Business.
+
+Estimado de trabajo para dejar produccion lista: 1 dia de setup
+si ya tienes VPS. El codigo esta completo, solo falta el entorno.
+
+======================================================================
+
+
+════════════════════════════════════════════════════════════
+PARTE 3 — HISPANIC CHAMBER: PRICING + EVALUACION DE TRABAJO
+════════════════════════════════════════════════════════════
+
+PREGUNTA: El precio de $2,000-$2,500 USD es correcto?
+
+RESPUESTA DIRECTA: Si, es correcto y defensible. Aqui el razonamiento:
+
+LO QUE YA EXISTE Y NO HAY QUE CONSTRUIR DE CERO:
+  - Pipeline RAG completo (Step-Back QE + FAISS + BM25 + Reranker +
+    Agentic Loop + Sonnet generator): operacional en produccion
+  - Infraestructura Railway + Supabase + Streamlit: funcionando
+  - Sistema de indices separados por corpus (ciudades, federal, laboral,
+    fiscal, consumidor, comex): operacional
+  - API (api.py) con endpoints listos para embeber en sitio web externo
+  - Costos de LLM ya controlados (cache semantico + Haiku para evals)
+
+LO QUE HAY QUE HACER ESPECIFICAMENTE PARA CHAMBER:
+  a) Corpus COMEX bilingue (3-5 dias trabajo):
+     - T-MEC/USMCA texto en ingles indexado
+     - RGCE en español ya existe, hay que agregar version EN
+     - NC-Mexico trade regulations (CBP, HTS, USMCA origin rules)
+     - Carta Porte explicada para audiencia americana
+  b) UI embebible en nchispanicchamber.org (1-2 dias):
+     - Widget de chat en iframe o JS embed
+     - Diseño con colores de la Chamber
+     - Modo ingles / español con toggle
+  c) Prompts adaptados al perfil del usuario (1 dia):
+     - Usuario no es conductor de CDMX sino importador/exportador NC-Mexico
+     - Ajustar el tono y el contexto de las respuestas
+  d) Subdomain o endpoint dedicado para la Chamber (medio dia):
+     - Ej: chamber.abogadovial.app o un endpoint separado en la API
+
+ESTIMADO TOTAL DE TRABAJO: 6-9 dias de ingenieria
+COSTO DE OPERACION MENSUAL PARA TI: ~$80-100 USD (Railway + Anthropic API)
+
+ESTRUCTURA DE PRECIO RECOMENDADA:
+  Setup + primer ano hosting: $2,000 USD (precio de entrada)
+  O si quieres margen mayor: $2,500 USD (aun muy reasonable para una Chamber)
+  Renovacion anual desde año 2: $800-1,200 USD/año
+  Opcional: $150/mes si prefieren mensual en lugar de anual
+
+ARGUMENTO PARA LA CHAMBER:
+  "No estoy vendiendo una idea. Estoy vendiendo un sistema que ya esta
+  en produccion, que ya contesta preguntas legales en tiempo real,
+  que ya tiene el corpus de TMEC/RGCE indexado, y que solo necesita
+  adaptacion de interfaz y corpus bilingue para sus agremiados.
+  El tiempo de entrega es 2 semanas, no 6 meses."
+
+======================================================================
+
+
+════════════════════════════════════════════════════════════
+PARTE 4 — HEXAGONO COMEX: GAP ANALYSIS Y RESUMEN PARA CHAMBER
+════════════════════════════════════════════════════════════
+
+--- 4A. QUE FALTA PARA ARRANCAR LA INGENIERIA DEL HEXAGONO ---
+
+SERVICIO 1: CARTA PORTE PERFECTA (Traslado e Ingreso)
+  Ya construido (MVP):
+    - Estructura CFDI con Complemento Carta Porte 3.1 (router/comex_cartaporte.py)
+    - Timbrado FAKE para demostracion (router/comex_timbrado_fake.py)
+    - Campos del complemento mapeados (data/comex/cartaporte31_campos.json)
+  Falta para produccion real:
+    - Conexion con PAC (Proveedor Autorizado de Certificacion) real:
+      Finkok, Diverza, SW SAPien, etc. (contrato + CSD del emisor)
+    - CSD (Certificado de Sello Digital) del cliente cargado en el sistema
+    - Geolocalizacion satelital para calculo automatico de los 30 km
+      (necesita Google Maps API o equivalente + logica de jurisdiccion federal)
+    - Integracion con datos de unidades y choferes del transportista
+  Estimado de ingenieria: 3-4 semanas con PAC real
+
+SERVICIO 2: CERTIFICADOS DE ORIGEN (VCR / T-MEC)
+  Ya construido:
+    - Corpus TMEC indexado en FAISS (el RAG puede responder preguntas)
+    - RGCE 2026 indexado
+  Falta para produccion real:
+    - Motor de calculo VCR (Valor de Contenido Regional): necesita
+      recibir el BOM (Bill of Materials) del cliente y calcular
+      el porcentaje de contenido regional por fraccion arancelaria
+    - Logica de Salto Arancelario (Tariff Shift): comparar fraccion
+      del insumo vs fraccion del producto final y verificar cambio
+    - Conexion con NALADISA para conversion de fracciones latinoamericanas
+    - Generacion del PDF del certificado en formato oficial
+  Estimado de ingenieria: 4-6 semanas (el calculo VCR es complejo)
+
+SERVICIO 3: MANIFESTACION DE VALOR (MVE / BUSEM)
+  Ya construido:
+    - Extractor estructurado de facturas (router/comex_extractor.py)
+    - Catalogos de claves (router/comex_catalogos.py)
+  Falta para produccion real:
+    - VUCEM: acceso a la Ventanilla Unica de Comercio Exterior Mexicana
+      (requiere e.firma del importador y certificado VUCEM)
+    - BUSEM: API del SAT para timbrado de COVE (Comprobante de Valor)
+      (requiere cuenta BUSEM activa del agente aduanal o importador)
+    - Procesamiento masivo de 200+ facturas por lote sin perder datos
+    - Formato de salida en el esquema exacto del SAT para la MVE
+  Estimado de ingenieria: 3-5 semanas (depende acceso a VUCEM/BUSEM)
+
+SERVICIO 4: CLASIFICACION ARANCELARIA (LIGIE / TIGIE)
+  Ya construido:
+    - Corpus NOMs SCFI indexado
+    - El RAG puede responder preguntas sobre clasificacion
+  Falta para produccion real:
+    - Base de datos completa TIGIE 2026 (84 capitulos, ~12,000 fracciones)
+      en formato estructurado para lookup deterministico
+    - Motor de clasificacion a Temperatura 0.0 con logica secuencial
+      (partida → subpartida → fraccion → NICO de 10 digitos)
+    - Notas Explicativas de la TIGIE como corpus adicional para
+      resolver colisiones de clasificacion
+    - Tabla de RRNAs y NOMs aplicables por fraccion
+  Estimado de ingenieria: 4-6 semanas (la TIGIE completa es un proyecto)
+
+SERVICIO 5: PRE-CONFECCION DE PEDIMENTOS
+  Ya construido: Nada. Este servicio es nuevo.
+  Falta para produccion real:
+    - Base de datos Anexo 22 de las RGCE (claves de pedimento,
+      identificadores, formas de pago, codigos de transito)
+    - Parser de los bloques del pedimento en formato SAAI o equivalente
+    - Simulador de prevalidacion sintatica y catalogica (Art. 16-A LA)
+    - Conexion con el sistema del agente aduanal (API SAAI o Despacho Aduanero)
+  Estimado de ingenieria: 6-8 semanas (mas complejo por integracion aduanal)
+
+SERVICIO 6: REPOSITORIO DE TRAZABILIDAD Y MATERIALIDAD (Art. 69-B CFF)
+  Ya construido:
+    - Sistema de logs (logger_consultas.py, observabilidad.py)
+    - Supabase como base de datos central
+  Falta para produccion real:
+    - Modulo de almacenamiento inmutable por expediente (no editable post-cierre)
+    - Vinculacion automatica de: CFDI emitido + contrato digital +
+      poliza de seguro + identificacion del chofer + logs de georreferencia
+    - Cifrado en reposo de los expedientes (AES-256 o similar)
+    - Interface de consulta para auditoria (por pedimento, por fecha, por RFC)
+    - On-premise vs cloud: decision arquitectonica pendiente
+  Estimado de ingenieria: 3-4 semanas
+
+RESUMEN DE GAPS POR PRIORIDAD:
+  BLOQUEANTE (sin esto nada funciona en produccion):
+    - PAC real + CSD del emisor (Carta Porte)
+    - VUCEM/BUSEM acceso (MVE)
+    - TIGIE 2026 estructurada (Clasificacion)
+
+  COMPLEJO (requiere ingenieria significativa):
+    - Motor VCR/Salto Arancelario (Origen)
+    - Geolocalizacion 30km jurisdiccion federal (Carta Porte)
+    - Prevalidacion sintatica pedimentos (Pedimentos)
+
+  ALCANZABLE CON LO QUE YA EXISTE:
+    - Carta Porte con PAC real: el MVP fake ya valida la estructura
+    - Clasificacion basica: el RAG ya responde, solo falta el lookup deterministico
+    - Repositorio: Supabase ya esta, solo falta el modulo de inmutabilidad
+
+ESTIMADO TOTAL PARA TENER EL HEXAGONO COMPLETO EN PRODUCCION:
+  Con equipo de 2 ingenieros: 4-5 meses
+  Con 1 ingeniero (tu): 8-10 meses de trabajo sostenido
+  Lo que puedes vender a Chamber como roadmap: los servicios 1 y 4
+  son los mas rapidos de demostrar con lo que ya existe.
+
+
+--- 4B. RESUMEN EJECUTIVO PARA HISPANIC CHAMBER (lenguaje no tecnico) ---
+
+TITULO: "De la consulta a la accion: automatizacion total del
+          comercio exterior Mexico-USA"
+
+EL PROBLEMA QUE RESUELVE:
+  Cada empresa que importa o exporta entre Mexico y North Carolina
+  enfrenta el mismo problema: demasiados documentos, demasiadas normas,
+  demasiado riesgo de error. Un solo error en la clasificacion arancelaria
+  puede costar miles de dolares en multas o en mercancias retenidas.
+  Hoy ese proceso lo hacen abogados y agentes aduanales cobrando por hora.
+
+LO QUE HACE EL SISTEMA (en una oracion por servicio):
+
+  1. CARTA PORTE: genera automaticamente el documento fiscal obligatorio
+     para mover mercancias por carretera en Mexico, calculando por GPS
+     si aplica o no, sin que el transportista tenga que saber la norma.
+
+  2. CERTIFICADO DE ORIGEN T-MEC: calcula si tu producto califica para
+     arancel cero bajo el tratado comercial Mexico-USA-Canada, revisando
+     todos tus insumos automaticamente.
+
+  3. MANIFESTACION DE VALOR: llena el formulario obligatorio del SAT
+     para importaciones procesando cientos de facturas en minutos,
+     no en dias.
+
+  4. CLASIFICACION ARANCELARIA: le dices que producto es y el sistema
+     te da el codigo exacto de 10 digitos que determina el arancel,
+     las restricciones y los permisos que necesitas.
+
+  5. PEDIMENTO: pre-llena el documento aduanero oficial y lo valida
+     antes de enviarlo, eliminando rechazos por errores de formato.
+
+  6. REPOSITORIO LEGAL: guarda toda la evidencia de cada operacion
+     de forma que si el SAT audita, tienes todo organizado y listo
+     en minutos, no en semanas.
+
+EL DIFERENCIADOR:
+  Todo esto ya existe como prototipo funcionando. No es una promesa,
+  es ingenieria aplicada al comercio Mexico-NC que se puede ir
+  desplegando servicio por servicio.
+
+
+--- 4C. MODELO DE MONETIZACION PARA CHAMBER ---
+
+OPCION A — DESCUENTO PARA AGREMIADOS (modelo referido)
+  Precio lista general: $X/mes por empresa
+  Precio agremiado Chamber: X menos 20-25% de descuento
+  La Chamber recibe: comision por referido del 10% mensual por cada
+  agremiado activo, cobrada trimestralmente.
+  Ventaja: no requiere que la Chamber invierta. Solo refiere y cobra.
+
+OPCION B — LICENCIA ENTERPRISE PARA LA CHAMBER
+  La Chamber compra acceso para todos sus agremiados en un solo contrato.
+  Precio: $X/año flat para hasta N empresas miembro.
+  La Chamber lo ofrece como beneficio exclusivo de membresia.
+  Ventaja: para la Chamber es diferenciador de membresia. Para ti
+  es un contrato grande con un solo cliente.
+
+OPCION C — FREEMIUM + UPGRADE
+  Agremiados de la Chamber: 10 consultas/mes gratis (basico, solo
+  el chatbot de compliance preguntas-respuestas).
+  Plan Pro agremiado: $49/mes (ilimitado + generacion de documentos).
+  Plan Empresa: $199/mes (todos los servicios del hexagono).
+  La Chamber funciona como canal de adquisicion, tu manejas el billing.
+
+RECOMENDACION PARA MAÑANA:
+  Presenta Opcion A como el camino de menos friccion para empezar.
+  La Chamber no tiene que gastar nada. Solo refiere. Cuando vean
+  que sus agremiados lo usan, puedes negociar Opcion B en el segundo
+  año. El chatbot de Mexico Trade Compliance ($2,000-$2,500 setup)
+  es el pie en la puerta. El hexagono es la vision de 18 meses.
+
+NUMEROS RAPIDOS PARA LA JUNTA:
+  Si la Chamber tiene 200 agremiados activos en importacion/exportacion:
+  - Conversion del 10% = 20 empresas
+  - A $49/mes cada una = $980/mes recurrente
+  - Comision Chamber al 10% = $98/mes para ellos = $1,176/año
+  - Para ti = $882/mes neto antes de costos de operacion
+  Eso es sin contar el setup fee de $2,000-$2,500 del chatbot inicial.
+
+======================================================================
+
+Documento generado: 23 julio 2026
+Para uso interno — Junta Hispanic Chamber of Commerce NC

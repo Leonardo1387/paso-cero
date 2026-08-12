@@ -987,6 +987,31 @@ with st.sidebar:
 
 
 # ===========================================================================
+# NAVEGACION (TAREA D) — vista de Consulta (default) vs Novedades DOF.
+# Gate no invasivo: si el usuario elige DOF, se renderiza el dashboard DOF y
+# se hace st.stop() ANTES del cuerpo de consulta -> la seccion vial queda 100%
+# intacta (byte-identica) cuando la vista es "Consulta".
+# ===========================================================================
+with st.sidebar:
+    st.divider()
+    _vista = st.radio(
+        "Vista",
+        ["⚖️ Consulta", "📰 Novedades DOF"],
+        key="vista_activa",
+        index=0,
+    )
+
+if st.session_state.get("vista_activa", "").startswith("📰"):
+    try:
+        if str(BASE_DIR) not in sys.path:
+            sys.path.insert(0, str(BASE_DIR))
+        from router import dof_view as _dof_view
+        _dof_view.render(api_key=st.session_state.get("llm_api_key", ""))
+    except Exception as _e:
+        st.error(f"No se pudo cargar la vista DOF: {type(_e).__name__}: {_e}")
+    st.stop()
+
+# ===========================================================================
 # AREA PRINCIPAL
 # ===========================================================================
 st.title("⚖️ Consulta de Reglamento Vial")

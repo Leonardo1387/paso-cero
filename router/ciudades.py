@@ -144,7 +144,11 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
     SIEMPRE_EXCLUIDAS = {"EMBEDDINGS", "INPUT", "HYBRID-SEARCH",
                          "CARRETERAS-FEDERAL-AEROPUERTO",
                          "DERECHOS-CIUDADANOS",
-                         "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL"}
+                         "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL",
+                         # Indices de jurisprudencia: NO son ramas consultables por si
+                         # solas; el retriever gated de search.py los inyecta como CRITERIO
+                         # dentro de su rama-ley (COMEX/FISCAL-SAT). Fuera del selector.
+                         "COMEX-JURISPRUDENCIA", "FISCAL-SAT-JURISPRUDENCIA"}
     # Colecciones gateadas por entitlement B2B
     SOLO_B2B = {"CARRETERAS-FEDERAL-B2B"}
     # Colecciones solo visibles para el admin (escudo legal — en beta, sin abrir al publico aun)

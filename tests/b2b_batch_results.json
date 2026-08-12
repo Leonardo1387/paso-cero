@@ -1,0 +1,261 @@
+[
+  {
+    "codigo": "Q01-bitacora-digital",
+    "consulta": "Me paró la Guardia Nacional y me quieren multar porque dicen que mi bitácora electrónica no vale si no la firmo en físic",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-87-SCT-2-2017",
+      "NOM-015-SCT-2-2022",
+      "NOM-068-SCT-2-2014",
+      "NOM-012-SCT-2-2017",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "VEREDICTO: La bitácora electrónica en tu celular es válida; el oficial no tiene base para multarte por no traerla impresa ni firmada a mano.\n\n- La NOM-87-SCT-2-2017 numeral 4.3 establece expresamente que el registro puede hacerse en \"formatos impresos o electrónicos\", sin exigir firma física en cada parada.\n- El Reglamento de Tránsito Federal Art. 83 solo exige que la bitácora esté \"debidamente requisitada\" con los datos mínimos, no que sea papel con firma manuscrita.\n- Muéstrale al oficial la bitácora completa en la app con calma; puedes grabar discretamente el número de placa y folio del age",
+    "uso": {
+      "input_tokens": 8234,
+      "output_tokens": 309,
+      "costo_usd": 0.029337,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q02-eje-retractil",
+    "consulta": "Traigo un full doble semi con un eje retráctil levantado porque vengo vacío de regreso. En la báscula de la federal me q",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-012-SCT-2-2017",
+      "NOM-068-SCT-2-2014",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "**No te pueden contar el eje retráctil levantado: la NOM establece expresamente que los ejes retráctiles que no estén rodando no se consideran en la verificación de la configuración.**\n\n- Tu configuración T-S aplica la regla del numeral 10.3.8: el eje retráctil levantado NO se contabiliza, y la configuración resultante (sin ese eje) es la que determina el peso bruto vehicular máximo autorizado.\n- La restricción de ejes retráctiles levantados aplica SOLO a configuraciones T-S-R; en T-S (doble semi = T-S-S) sí se permite el eje retráctil y el levantado no se considera en la verificación.\n- Con c",
+    "uso": {
+      "input_tokens": 7563,
+      "output_tokens": 319,
+      "costo_usd": 0.027474,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q03-eslinga-correctiva",
+    "consulta": "Venía en la de cuota y un inspector de la SCT me detuvo en un operativo. Vio que una de mis eslingas de amarre se aflojó",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-015-SCT-2-2022",
+      "NOM-068-SCT-2-2014",
+      "NOM-012-SCT-2-2017",
+      "NOM-87-SCT-2-2017",
+      "NOM-014-sct-2-2021",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "**NO deben multarte:** la NOM-015-SCT-2-2022 te da derecho expreso a reapretar la eslinga en sitio y continuar sin sanción.\n\n- La norma establece que si los amarres se detectan sin tensión adecuada, se permite reapretarlos conforme a la NOM y continuar el tránsito en condiciones seguras, sin que ello implique sanción.\n- Pide al inspector que identifique su número de placa/folio con calma y documenta la situación de forma serena antes de cualquier firma.\n- Si insiste en multar sin darte oportunidad de corregir, la boleta sería impugnable: el numeral 7.7.1 anula expresamente esa sanción.\n\nFUENTE",
+    "uso": {
+      "input_tokens": 8305,
+      "output_tokens": 220,
+      "costo_usd": 0.028215,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q04-freno-corralonero",
+    "consulta": "Un federal me metió al corralón mi tracto porque según él traía una manguera de aire de los frenos un poco floja y una c",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-068-SCT-2-2014",
+      "NOM-015-SCT-2-2022",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "VEREDICTO: La remisión al depósito es ilegal — con 10 frenos totales se necesitan mínimo 2 defectuosos para proceder al corralón, y tú solo tienes 1.\n\n- Tu tracto tiene 10 frenos: el umbral del 20% exige 2 frenos defectuosos para justificar retiro de circulación; 1 solo freno desajustado NO alcanza ese umbral.\n- Un freno en el límite exacto de ajuste ni siquiera cuenta como defectuoso; si la cámara está apenas floja, el agente debe demostrarte con medición que supera 6.5 mm fuera del límite.\n- La NOM exige que la infracción se acompañe de descripción detallada de las condiciones físico-mecánic",
+    "uso": {
+      "input_tokens": 9011,
+      "output_tokens": 319,
+      "costo_usd": 0.031818,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q05-defensa-trasera-GN",
+    "consulta": "Me detuvieron en un operativo de revisión a media carretera y el oficial de la Guardia Nacional se puso a medir con cint",
+    "n_chunks": 19,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b+derechos",
+    "docs": [
+      "NOM-014-sct-2-2021",
+      "NOM-068-SCT-2-2014",
+      "NOM-012-SCT-2-2017",
+      "NOM-015-SCT-2-2022",
+      "reglamento-de-transito-en-carreteras-y-p",
+      "derechos_ciudadanos"
+    ],
+    "respuesta_extracto": "VEREDICTO: La NOM-014-SCT-2-2021 prohíbe expresamente verificar esa norma en vehículos en tránsito, por lo que la medición del oficial carece de sustento legal y cualquier multa derivada de ese acto sería nula.\n\n- El numeral 7.5 de la NOM-014-SCT-2-2021 establece textualmente: \"Esta Norma Oficial Mexicana no se verifica en los vehículos en tránsito.\"\n- La defensa trasera (parachoques) es un requisito regulado por esa NOM, por lo que medirla mientras circulas en carretera está fuera del alcance legal del operativo.\n- Con calma y respeto, dile al oficial: \"Agente, el numeral 7.5 de la NOM-014-SC",
+    "uso": {
+      "input_tokens": 8149,
+      "output_tokens": 291,
+      "costo_usd": 0.028812,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q06-deflector-longitud",
+    "consulta": "Traigo un tractocamión con su tumba-viento aerodinámico arriba de la cabina. Un oficial me paró en la autopista federal ",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-012-SCT-2-2017",
+      "NOM-068-SCT-2-2014",
+      "NOM-014-sct-2-2021",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "**El deflector de viento SÍ cuenta como estructura sólida para medir el largo, pero si excedes el límite, la sanción se aplica conforme a la Tabla C-2, no a criterio del agente.**\n\n- El copete/tumba-viento se considera parte de la estructura sólida del vehículo para efectos de medición de largo (numeral 10.3.21 de la NOM-012).\n- Si el semirremolque mide hasta 16.16 m (53 pies), tienes derecho a 30 cm adicionales al largo máximo autorizado de la Tabla C-2 antes de que proceda sanción.\n- Si el exceso es real, la multa es de 30 a 40 veces la cuota diaria (≈ $3,519 MXN a $4,692 MXN) del Reglamento",
+    "uso": {
+      "input_tokens": 7801,
+      "output_tokens": 354,
+      "costo_usd": 0.028713,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q07-faro-fundido-multa",
+    "consulta": "Se me fundió un faro delantero manejando de noche en la autopista y me paró una patrulla federal. El oficial me quiere a",
+    "n_chunks": 17,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "reglamento-de-transito-en-carreteras-y-p",
+      "NOM-068-SCT-2-2014",
+      "reglamento_sict",
+      "NOM-012-SCT-2-2017",
+      "NOM-015-SCT-2-2022"
+    ],
+    "respuesta_extracto": "VEREDICTO: Si tu vehículo es particular, la multa es menor y el oficial no puede aplicarte la tarifa de autotransporte federal.\n\n- Vehículo particular: 20 a 25 veces la cuota diaria (≈ $2,346 MXN a $2,933 MXN) por faro delantero fundido; vehículo de autotransporte federal: 30 a 40 veces la cuota diaria (≈ $3,519 MXN a $4,692 MXN) — son rangos distintos y el oficial debe acreditar que tu unidad es autotransporte antes de aplicar la tarifa mayor.\n- Exige que el oficial describa en la boleta las condiciones físico-mecánicas que originan la sanción; sin esa descripción detallada, la infracción es ",
+    "uso": {
+      "input_tokens": 8734,
+      "output_tokens": 348,
+      "costo_usd": 0.031422,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q08-remolque-fallido",
+    "consulta": "Me pararon en un punto de revisión físico-mecánica de la SCT. Resulta que una de las cajas de arrastre de mi doble semi ",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-068-SCT-2-2014",
+      "NOM-015-SCT-2-2022",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "Sobre este punto me falta información para confirmártelo con total certeza a partir de la fuente disponible, así que prefiero no afirmar algo que pueda no ser exacto. Te recomiendo verificarlo directamente en los Art. 74, 80, 217, NOM015-7.7.2, NOM068-12.7, NOM068-2.3, NOM068-3.2, NOM068-4.4.2, NOM068-4.4.3, NOM068-5.2, NOM068-6.5 y NOM068-7.2 del Reglamento de Tránsito, o consultarlo con la autoridad correspondiente antes de actuar.",
+    "uso": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "costo_usd": 0.0,
+      "guardrail_interceptado": true,
+      "guardrail_razon": "El fragmento [2] (Art.NOM068-4.4.3) está incompleto y truncado ('donde las unidades de arrastre Semirremolque o Remolque",
+      "metodo": "haiku_guardrail",
+      "respuesta_segura": true
+    }
+  },
+  {
+    "codigo": "Q09-caja-sellada",
+    "consulta": "Vengo manejando una caja seca completamente cerrada y sellada con los candados del cliente desde la planta. En un retén ",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-015-SCT-2-2022",
+      "NOM-068-SCT-2-2014",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "**NO pueden obligarte a abrir la caja: la NOM te protege expresamente y la inspección de sujeción interior no procede.**\n\n- La NOM establece que en vehículos completamente cerrados NO se verificará la sujeción de la carga, a menos que el vehículo presente daño visible por movimiento de carga en paredes laterales, pared frontal o puertas traseras.\n- Tu caja no presenta golpes ni abultamientos visibles, por lo que la condición de excepción NO se cumple y la inspección interior es improcedente.\n- Muestra este numeral al agente con calma, solicita su número de placa o identificación con respeto, y",
+    "uso": {
+      "input_tokens": 8490,
+      "output_tokens": 232,
+      "costo_usd": 0.02895,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q10-municipio-federal",
+    "consulta": "Iba transitando con mi camión de carga pesada por un tramo de carretera federal libre que cruza por la zona urbana de un",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-068-SCT-2-2014",
+      "NOM-012-SCT-2-2017",
+      "reglamento_sict",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "VEREDICTO: El municipio NO tiene autoridad para multarte en ese tramo federal — la multa es improcedente.\n\n- La competencia en carreteras federales corresponde exclusivamente a la SCT y a la Guardia Nacional, no a la policía municipal.\n- El Art. 5 del Reglamento de Tránsito en Carreteras Federales establece que cuando una vía federal atraviesa zona urbana sigue siendo carretera federal para efectos de tránsito vehicular.\n- Solicita con calma el número de identificación del agente, graba discretamente la situación y NO firmes ninguna boleta; impugna por escrito ante la SCT.\n- El reglamento inde",
+    "uso": {
+      "input_tokens": 7904,
+      "output_tokens": 266,
+      "costo_usd": 0.027702,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q11-horas-accidente",
+    "consulta": "Me quedé atorado casi seis horas en la autopista federal porque hubo un choque muy fuerte adelante que bloqueó toda la c",
+    "n_chunks": 16,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b",
+    "docs": [
+      "NOM-87-SCT-2-2017",
+      "NOM-068-SCT-2-2014",
+      "NOM-015-SCT-2-2022",
+      "reglamento_sict",
+      "reglamento-de-transito-en-carreteras-y-p"
+    ],
+    "respuesta_extracto": "**No deben multarte:** el exceso de horas está amparado por la excepción de percance vial de la NOM-87-SCT-2-2017.\n\n- La NOM-087 numeral 3.4 permite prolongar la conducción cuando un percance vial interrumpe el tráfico, siempre que quede evidenciado documentalmente.\n- Documenta ahora: fotografía la bitácora, el bloqueo, la hora de apertura del paso y solicita al agente su número de identificación con calma; esa evidencia respalda tu excepción.\n- Pide al oficial, con respeto, que registre en la boleta el motivo del exceso (percance vial) y que consulte el numeral 3.4 antes de levantar la infrac",
+    "uso": {
+      "input_tokens": 7758,
+      "output_tokens": 262,
+      "costo_usd": 0.027204,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  },
+  {
+    "codigo": "Q12-grua-cobro-excesivo",
+    "consulta": "Tuve un percance en carretera federal y una empresa de grúas autorizada por la SCT me cobró un dineral que no correspond",
+    "n_chunks": 19,
+    "b2b_gate": true,
+    "estrategia": "router_A+federal_b2b+derechos",
+    "docs": [
+      "NOM-068-SCT-2-2014",
+      "NOM-015-SCT-2-2022",
+      "NOM-012-SCT-2-2017",
+      "reglamento_sict",
+      "reglamento-de-transito-en-carreteras-y-p",
+      "derechos_ciudadanos"
+    ],
+    "respuesta_extracto": "VEREDICTO: La Dirección General de Autotransporte Federal (DGAF) de la SICT es la oficina federal obligada a recibir tu queja contra la empresa de grúas y corralón, y tiene atribuciones para sancionarlos o retirarles el permiso.\n\n- Presenta tu queja formalmente ante la DGAF federal (no el Centro SCT estatal): tiene atribución expresa de recibir y atender quejas contra servicios auxiliares del autotransporte federal, incluyendo grúas y corralones autorizados.\n- Adjunta el cobro que te hicieron vs. el tabulador oficial de servicios auxiliares para acreditar el exceso; la DGAF puede iniciar proce",
+    "uso": {
+      "input_tokens": 9021,
+      "output_tokens": 287,
+      "costo_usd": 0.031368,
+      "guardrail_interceptado": false,
+      "correccion_determinista": false
+    }
+  }
+]

@@ -29,14 +29,21 @@ Autotest: `python router/legal_ids.py`  (corre los casos de abajo, exit!=0 si fa
 """
 import re
 
-__all__ = ["normalizar_id_articulo", "formas_comparables", "expandir_conjunto"]
+__all__ = [
+    "normalizar_id_articulo",
+    "formas_comparables",
+    "expandir_conjunto",
+    "extraer_ids_de_texto",
+    "claves_citadas_en_pool",
+]
 
 # --- Prefijos de colección que preceden a un ID punteado/sintético -----------
 # Consolidado de R1d/R1e/R1f (search.py L4909). 'TMEC\d+' cubre 'TMEC4-...'.
-# 'ANEXO\d+DELASRGC' cubre ANEXO1/ANEXO5 de un golpe.
+# 'ANEXO\d+DELASRGC' cubre ANEXO1/ANEXO5 de un golpe. 'NOM\d+' (R2, Ago 2026)
+# cubre 'NOM068-5.3' -> '5.3' para que un numeral de NOM citado en prosa matchee.
 _RE_PREFIJO_COLECCION = re.compile(
     r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR|TMEC\d+|TMEC"
-    r"|ANEXO\d+DELASRGC|ANEXO20GUIADEL|CARTAPORTE|NOTASNACIONALE|DOFLIGIE)-",
+    r"|ANEXO\d+DELASRGC|ANEXO20GUIADEL|CARTAPORTE|NOTASNACIONALE|DOFLIGIE|NOM\d+)-",
     re.I,
 )
 
@@ -106,6 +113,73 @@ def expandir_conjunto(conjunto) -> set:
     for x in conjunto:
         out |= formas_comparables(x)
     return out
+
+
+# ---------------------------------------------------------------------------
+# R2 (Ago 2026, HANDOFF_FIX_GLOBAL #17) — EXTRACTOR ÚNICO DE IDs DE TEXTO.
+#
+# Reemplaza el regex roto de search.py:5118 `(?:art(?:iculo)?\.?\s*)(\d+)`, que
+# tenía DOS defectos estructurales (auditoría §1):
+#   1) EXIGE la palabra "art": no veía "Regla 2.5.1", "numeral 5.3", "NOM-068".
+#   2) SOLO captura \d+: "artículo 2.5.1" -> "2"; "13-A" -> "13"; "6o" -> "6".
+#      Perdía jerarquía/sufijo/ordinal.
+#
+# Este extractor cosecha TODOS los IDs citables de un texto (respuesta O chunk)
+# reconociendo las familias NUMÉRICAS de la §1 (numeral entero, ordinal, sufijo/
+# bis, punteado con/sin prefijo de colección). Devuelve tokens CRUDOS
+# normalizados; el matching permit-only lo sigue haciendo `formas_comparables`/
+# `expandir_conjunto` (misma familia, nunca inventa un número ajeno). Es un
+# SUPERSET compatible del regex viejo: para "el artículo 62 dispone" devuelve
+# {"62"}, así que el carril vial ve exactamente el mismo "62" de antes.
+#
+# CLAVES DE TESIS: se mantienen en `claves_citadas_en_pool` (abajo) porque su
+# validación REQUIERE el pool recuperado (match verbatim airtight). Unificar
+# ambas en este módulo elimina el "canal separado" que diagnosticaba la SPEC,
+# sin relajar el anti-alucinación de tesis. NO se mete la clave al set numérico.
+#
+# ROMANOS (fracción IV): NO se cosechan aquí. La verificación art+fracción vive
+# en su propio bloque de `validar_groundedness` (pares art/frac); meter romanos
+# al set de artículos sólo muddearía la intersección numérica sin ganar nada.
+#
+# Palabras-guía que introducen un ID legal en prosa. Sin una de ellas NO se
+# cosecha un número pelado (evita cosechar años, montos, cantidades del texto).
+_RE_CITA_ID = re.compile(
+    r"\b(?:art[íi]culos?|art\.?|regla|numeral|apartado|inciso|fracci[óo]n(?:es)?)\s*"
+    r"("
+    r"\d+(?:\.\d+)+"              # punteado: 2.5.1, 7.1.2, 5.3
+    r"|\d+\s*-\s*[A-Za-z]{1,4}\b"  # sufijo alfabético: 13-A, 29-A, 288-A
+    r"|\d+\s+bis\b"               # bis: 137 bis
+    r"|\d+\s*[oº]\b"             # ordinal: 6o, 1o, 2º
+    r"|\d+"                        # numeral entero: 62, 167
+    r")",
+    re.I,
+)
+# NOM con numeral: "NOM-068 ... numeral 5.3" / "NOM-068-SCFI". Cosecha la clave
+# NOM normalizada ('NOM068') para que matchee metadata 'NOM068-<numeral>' vía
+# el prefijo NOM\d+ de _RE_PREFIJO_COLECCION (el numeral 5.3 lo cosecha _RE_CITA_ID).
+_RE_NOM = re.compile(r"\bNOM-?(\d+)\b", re.I)
+
+
+def extraer_ids_de_texto(texto: str) -> set:
+    """Cosecha TODOS los IDs citables (familias numéricas) de un texto —
+    respuesta de Sonnet o texto de un chunk. Reconoce numeral, ordinal, sufijo/
+    bis y punteado (con o sin prefijo de colección). Permit-only: devuelve tokens
+    crudos normalizados; jamás inventa. Drop-in para el regex roto de L5118.
+
+    Devuelve un set de strings listos para pasar por `expandir_conjunto`.
+    """
+    ids: set = set()
+    if not texto:
+        return ids
+    for m in _RE_CITA_ID.finditer(texto):
+        tok = normalizar_id_articulo(m.group(1))
+        # ordinal '6º' -> '6o' para que formas_comparables (regla 4, ASCII) lo abra.
+        tok = tok.replace("º", "o")
+        if tok:
+            ids.add(tok)
+    for m in _RE_NOM.finditer(texto):
+        ids.add("NOM" + m.group(1))
+    return ids
 
 
 # ---------------------------------------------------------------------------
@@ -198,6 +272,43 @@ def _autotest() -> int:
     if ctx & resp_inventada:
         fallos.append(f"ANTI-LEAK roto: 999 matchea contexto {sorted(ctx & resp_inventada)}")
 
+    # R2 extraer_ids_de_texto: cosecha las familias numéricas de la §1 en PROSA
+    # (lo que el regex viejo `art (\d+)` NO podía). Cada tupla: (texto, id que
+    # DEBE aparecer en el set crudo cosechado).
+    for texto, debe in [
+        ("el artículo 62 dispone la sanción", "62"),          # numeral (NO-REGRESION VIAL)
+        ("conforme a la Regla 2.5.1 del RGCE", "2.5.1"),        # punteado sin 'art' (C5!)
+        ("según el numeral 5.3 aplicable", "5.3"),              # numeral sin 'art'
+        ("de acuerdo con el artículo 13-A", "13-A"),           # sufijo alfabético
+        ("lo previsto en el artículo 137 bis", "137 bis"),      # bis
+        ("el artículo 6o constitucional", "6o"),               # ordinal
+        ("art. 167 de la Ley del ISR", "167"),                 # abreviatura art.
+    ]:
+        got = extraer_ids_de_texto(texto)
+        if debe not in got:
+            fallos.append(f"extraer({texto!r}) no contiene {debe!r}: {sorted(got)}")
+
+    # R2 NOM: 'NOM-068 numeral 5.3' -> cosecha 'NOM068' Y '5.3', y matchea la
+    # metadata 'NOM068-5.3' vía expandir_conjunto (prefijo NOM\d+ + numeral).
+    _ids_nom = extraer_ids_de_texto("conforme a la NOM-068 numeral 5.3")
+    if "NOM068" not in _ids_nom or "5.3" not in _ids_nom:
+        fallos.append(f"extraer NOM: {sorted(_ids_nom)} no trae NOM068 y 5.3")
+    if not (expandir_conjunto(_ids_nom) & expandir_conjunto({"NOM068-5.3"})):
+        fallos.append("NOM: respuesta 'NOM-068 numeral 5.3' no matchea metadata 'NOM068-5.3'")
+
+    # R2 NO-REGRESION VIAL end-to-end: el path vial ve el MISMO '62' de antes.
+    if extraer_ids_de_texto("el artículo 62 dispone") != {"62"}:
+        fallos.append(f"NO-REGRESION VIAL: extraer('...art 62...')={extraer_ids_de_texto('el artículo 62 dispone')} != {{'62'}}")
+
+    # R2 ANTI-FUGA: un número pelado SIN palabra-guía (año, monto) NO se cosecha;
+    # y una clave/numero inventado no matchea contexto real.
+    if extraer_ids_de_texto("en el año 2026 pagó 5000 pesos de multa"):
+        fallos.append(f"ANTI-FUGA: cosechó números sin palabra-guía: {sorted(extraer_ids_de_texto('en el año 2026 pagó 5000 pesos'))}")
+    _ctx_real = expandir_conjunto({"RGCE-7.1.2", "IMMEX-s19"})
+    _resp_hal = expandir_conjunto(extraer_ids_de_texto("según el artículo 999 esto se permite"))
+    if _ctx_real & _resp_hal:
+        fallos.append(f"ANTI-FUGA: art 999 inventado matcheó contexto {sorted(_ctx_real & _resp_hal)}")
+
     # R1g clave-aware: una clave del pool citada verbatim -> match; una clave
     # inventada (no en pool) o ausente -> sin match (permit-only, no alucina).
     _pool = ["1a./J. 174/2025 (11a.)", "I.4o.A.10 A (11a.)"]
@@ -215,7 +326,7 @@ def _autotest() -> int:
         for f in fallos:
             print("  -", f)
         return 1
-    print("AUTOTEST legal_ids: OK (5 norm + 11 formas + 1 anti-leak)")
+    print("AUTOTEST legal_ids: OK (norm + formas + anti-leak + R2 extractor + clave-aware)")
     return 0
 
 

@@ -1,0 +1,30 @@
+{
+  "_meta": {
+    "descripcion": "Banco de slang por rama (Nivel 0 del HANDOFF_DIAGNOSTICO_2026-08-07_21). Instrumento de medicion recall@12 $0. El gold NO se ancla en el label 'articulo' (ralo/inestable, cambia tras re-chunk) sino en HUELLAS DE TEXTO del cuerpo del articulo correcto: metadata-independiente y estable antes/despues del fix jerarquico. Un hit = algun chunk del top-12 contiene (norm NFKD) alguna huella gold. Correr: venv/bin/python tests/harness_slang_recall.py",
+    "recall_at": 12,
+    "creado": "2026-08-08",
+    "regla_gold": "consulta MAL solo si el doc gold ESTA indexado (verificado a $0 contra 07-index/<RAMA>/metadata.json)"
+  },
+  "FISCAL-SAT": [
+    {"slang": "cuales son las obligaciones de los resico", "gold_doc": "Ley_ISR", "concepto": "RESICO 113-G obligaciones/pagos", "huellas": ["determinaran los pagos mensuales considerando el total de los ingresos"]},
+    {"slang": "obligaciones del regimen simplificado de confianza", "gold_doc": "Ley_ISR", "concepto": "RESICO 113-G", "huellas": ["determinaran los pagos mensuales considerando el total de los ingresos"]},
+    {"slang": "en cuanto tiempo prescribe un credito fiscal", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "prescripcion 146", "huellas": ["el credito fiscal se extingue por prescripcion en el termino de cinco anos"]},
+    {"slang": "cuando caducan las facultades del sat para revisar", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "caducidad 67", "huellas": ["las facultades de las autoridades fiscales para determinar las contribuciones o aprovechamientos"]},
+    {"slang": "que pasa si me meten a la lista de efos del 69-b", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "EFOS 69-B", "huellas": ["cuando la autoridad fiscal detecte que un contribuyente ha estado emitiendo comprobantes sin contar con los activos"]},
+    {"slang": "como pido la devolucion de mi saldo a favor", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "devolucion 22", "huellas": ["las autoridades fiscales devolveran las cantidades pagadas indebidamente"]},
+    {"slang": "que gastos puedo deducir en el isr", "gold_doc": "Ley_ISR", "concepto": "deducciones 25/27", "huellas": ["los contribuyentes podran efectuar las deducciones siguientes"]}
+  ],
+  "COMEX": [
+    {"slang": "como me defiendo en un pama", "gold_doc": "Ley_Aduanera", "concepto": "PAMA 153 pruebas y alegatos", "huellas": ["ofrecer por escrito, las pruebas y alegatos"]},
+    {"slang": "procedimiento administrativo en materia aduanera plazo para pruebas", "gold_doc": "Ley_Aduanera", "concepto": "PAMA 153", "huellas": ["ofrecer por escrito, las pruebas y alegatos"]}
+  ],
+  "LABORAL": [
+    {"slang": "es legal el outsourcing", "gold_doc": "LFT", "concepto": "subcontratacion 15 registro", "huellas": ["proporcionen los servicios de subcontratacion, deberan contar con registro"]},
+    {"slang": "cuanto me toca de aguinaldo", "gold_doc": "LFT", "concepto": "aguinaldo 87", "huellas": ["derecho a un aguinaldo anual que debera pagarse antes del dia veinte de diciembre"]},
+    {"slang": "cuanto debe pagar de indemnizacion por despido injustificado", "gold_doc": "LFT", "concepto": "despido 48/50", "huellas": ["importe de tres meses de salario"]}
+  ],
+  "CONSUMIDOR": [
+    {"slang": "puedo cancelar una compra a los pocos dias", "gold_doc": "LFPC", "concepto": "retracto 56", "huellas": ["el consumidor tendra el derecho de revocar su consentimiento"]},
+    {"slang": "la publicidad enganosa es ilegal", "gold_doc": "LFPC", "concepto": "publicidad 32", "huellas": ["deberan ser veraces, comprobables, claros"]}
+  ]
+}

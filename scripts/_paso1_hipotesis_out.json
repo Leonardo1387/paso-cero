@@ -1,0 +1,628 @@
+{
+  "resultados": [
+    {
+      "tag": "F1-EFOS-materialidad",
+      "rama": "FISCAL-SAT",
+      "query": "Estoy preparando un recurso de revocacion por un credito fiscal donde el SAT rechazo nuestras deducciones alegando que el proveedor es un EFO. Con base en el Codigo Fiscal de la Federacion y citando explicitamente los criterios jurisprudenciales recientes de la SCJN o del TFJA sobre la 'materialidad de las operaciones', que pruebas documentales son indispensables para desvirtuar la presuncion del articulo 69-B?",
+      "respuesta_cruda": "VEREDICTO: Puedes desvirtuar la presunción de operaciones inexistentes del Art. 69-B del CFF demostrando la **materialidad** de las operaciones, y el criterio del T.C.C. confirma que ese derecho no precluye aunque no hayas acudido al SAT dentro de los 30 días tras la lista definitiva.\n\n- El criterio clave (Clave: XXIII.1o.1 A (11a.), T.C.C., 11a. Época) establece que puedes demostrar la materialidad de las operaciones **en el propio procedimiento de comprobación o recurso**, sin que opere preclusión por no haber respondido en los 30 días originales; documenta contratos, facturas, comprobantes de pago, registros contables, evidencia de entrega de bienes o prestación del servicio (fotografías, bitácoras, albaranes) y correspondencia con el proveedor.\n- Complementa con el Art. 41 del Reglamento de la LISR: los pagos al proveedor deben estar amparados con **CFDI a nombre de tu empresa** y realizados mediante cheque nominativo o traspaso bancario trazable; esos estados de cuenta son prueba de la operación real.\n- Presenta el recurso de revocación ante el **SAT (Administración Desconcentrada Jurídica)** dentro del plazo legal; si es desestimado, el siguiente paso es el **TFJA**, donde la jurisprudencia citada tiene plena aplicación.\n\nFUENTE: Art. 69-B — Código Fiscal de la Federación; Art. 41 — Reglamento de la Ley del Impuesto sobre la Renta. Criterio de apoyo: XXIII.1o.1 A (11a.), T.C.C., 11a. Época. ⚠️ Nota: los fragmentos indexados no contienen el texto completo del Art. 69-B ni un listado exhaustivo de pruebas admisibles; para estrategia probatoria detallada, consulta a un abogado fiscal o acude a PRODECON (orientación gratuita).",
+      "original_grounded": true,
+      "original_metodo": "heuristica_local",
+      "original_razon": "heuristica_local: articulo citado verificado en contexto",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": true,
+      "arts_en_respuesta": [
+        "41",
+        "69"
+      ],
+      "arts_en_contexto": [
+        "1",
+        "1a./J. 174/2025 (11a.)",
+        "27",
+        "31",
+        "39",
+        "41",
+        "42",
+        "42-d",
+        "42d",
+        "69",
+        "69-B",
+        "69B",
+        "XXIII.1o.1 A (11a.)"
+      ],
+      "preceptos_parseados": [
+        "27",
+        "31",
+        "42d",
+        "69",
+        "69-B"
+      ],
+      "claves_pool": [
+        "1a./J. 174/2025 (11a.)",
+        "XXIII.1o.1 A (11a.)"
+      ],
+      "claves_citadas_en_pool": [
+        "XXIII.1o.1 A (11a.)"
+      ],
+      "claves_candidatas_en_respuesta": [
+        "XXIII.1o.1 A (11a.)"
+      ],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.016524
+    },
+    {
+      "tag": "F2-congelamiento-cuentas",
+      "rama": "FISCAL-SAT",
+      "query": "Estoy redactando un amparo indirecto contra un embargo precautorio de cuentas bancarias realizado durante una visita domiciliaria. Con base en el CFF, su reglamento y las tesis o jurisprudencias del Tribunal Federal de Justicia Administrativa (TFJA) aplicables, que criterios demuestran que la autoridad violo el principio de excepcionalidad y proporcionalidad de esta medida?",
+      "respuesta_cruda": "VEREDICTO: Los fragmentos indexados no contienen artículos del CFF sobre embargo precautorio ni tesis del TFJA sobre excepcionalidad/proporcionalidad de esa medida, por lo que no puedo afirmar criterios concretos sin riesgo de inventarlos.\n\n- Documenta el acta de visita domiciliaria, el oficio de embargo y los estados de cuenta afectados: son la base de tu amparo.\n- Los argumentos de excepcionalidad y proporcionalidad del embargo precautorio se sustentan típicamente en el Art. 40-A y 145-A del CFF, pero esos artículos NO aparecen en los fragmentos que me fueron entregados, por lo que no puedo citarlos como fuente verificada.\n- Acude al TFJA (Sala Regional competente) o directamente a un Juzgado de Distrito en materia administrativa para el amparo indirecto; solicita la suspensión provisional del embargo desde el primer escrito para proteger la operación de tus cuentas mientras se resuelve.\n- Para localizar las tesis del TFJA aplicables, consulta el Semanario Judicial de la Federación (sjf.scjn.gob.mx) con los términos \"embargo precautorio\", \"excepcionalidad\" y \"proporcionalidad\".\n\nFUENTE: La fuente indexada no contiene el artículo específico sobre embargo precautorio; los fragmentos disponibles corresponden al Art. 48 (revisión de gabinete) y Art. 69 — Código Fiscal de la Federación.",
+      "original_grounded": true,
+      "original_metodo": "heuristica_local",
+      "original_razon": "heuristica_local: articulo citado verificado en contexto",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": false,
+      "arts_en_respuesta": [
+        "40",
+        "48",
+        "69"
+      ],
+      "arts_en_contexto": [
+        "1",
+        "17",
+        "17-d",
+        "17d",
+        "1a./J. 118/2025 (11a.)",
+        "2",
+        "2a./J. 54/2022 (11a.)",
+        "31",
+        "48",
+        "6",
+        "6-o",
+        "69",
+        "6o",
+        "74",
+        "74-d",
+        "74d"
+      ],
+      "preceptos_parseados": [
+        "17d",
+        "31",
+        "69",
+        "6o",
+        "74d"
+      ],
+      "claves_pool": [
+        "1a./J. 118/2025 (11a.)",
+        "2a./J. 54/2022 (11a.)"
+      ],
+      "claves_citadas_en_pool": [],
+      "claves_candidatas_en_respuesta": [],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.013611
+    },
+    {
+      "tag": "F3-CSD-sellos",
+      "rama": "FISCAL-SAT",
+      "query": "Estoy elaborando un caso de aclaracion por restriccion temporal de Certificados de Sello Digital. Con base en el CFF, la RMF vigente y los precedentes judiciales sobre la temporalidad y garantia de audiencia previa, cual es el plazo fatal para que restablezcan los sellos y que tesis me amparan ante la omision del SAT?",
+      "respuesta_cruda": "VEREDICTO: La restricción temporal del CSD es un acto de molestia —no privativo— que el contribuyente puede combatir mientras subsana irregularidades, pero los fragmentos indexados no contienen el plazo fatal de restablecimiento ni las reglas de la RMF aplicables.\n\n- Tienes derecho a subsanar las causas de la restricción o impugnarla por los medios legales idóneos (amparo directo, recurso de revocación) durante el plazo que fije el propio Art. 17-H Bis del CFF, cuyo texto completo no obra en los fragmentos disponibles.\n- La tesis 2a./J. 31/2025 (11a.) de la SCJN confirma que la medida es temporal y reversible, lo que refuerza tu argumento de garantía de audiencia previa y legalidad; cítala expresamente en tu escrito de aclaración ante el SAT.\n- Para el plazo exacto y las reglas de la RMF vigente, consulta directamente el portal del SAT o acude a PRODECON (Procuraduría de la Defensa del Contribuyente), que ofrece asesoría gratuita y puede presentar quejas por omisión de la autoridad.\n- Documenta todo: acuse de restricción, fecha de notificación, escritos de aclaración presentados y sellos de recepción; eso sostiene cualquier medio de defensa posterior.\n\nFUENTE: Art. 17-H Bis — Código Fiscal de la Federación (citado en Tesis 2a./J. 31/2025 (11a.), Segunda Sala, SCJN, 11a. Época)",
+      "original_grounded": true,
+      "original_metodo": "clave_aware_local",
+      "original_razon": "grounded por criterio jurisprudencial: clave(s) de tesis del pool citadas ['2a./J. 31/2025 (11a.)']",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": true,
+      "arts_en_respuesta": [
+        "17"
+      ],
+      "arts_en_contexto": [
+        "14",
+        "14-d",
+        "141",
+        "14d",
+        "17",
+        "17-H",
+        "17H",
+        "2",
+        "29",
+        "29-A",
+        "29-Y",
+        "29-y",
+        "29A",
+        "29Y",
+        "29y",
+        "2a./J. 31/2025 (11a.)",
+        "XVII.1o.C.T.38 C (10a.)"
+      ],
+      "preceptos_parseados": [
+        "14d",
+        "17-H",
+        "29",
+        "29-A",
+        "29Y",
+        "29y"
+      ],
+      "claves_pool": [
+        "2a./J. 31/2025 (11a.)",
+        "XVII.1o.C.T.38 C (10a.)"
+      ],
+      "claves_citadas_en_pool": [
+        "2a./J. 31/2025 (11a.)"
+      ],
+      "claves_candidatas_en_respuesta": [
+        "2a./J. 31/2025 (11a.)"
+      ],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.013977
+    },
+    {
+      "tag": "F4-IVA-buenafe",
+      "rama": "FISCAL-SAT",
+      "query": "Estoy armando un expediente para solicitar la devolucion de un saldo a favor de IVA negado por inconsistencias en la DIOT del proveedor. Con base en la Ley del IVA y la jurisprudencia de la SCJN sobre el principio de buena fe y las obligaciones de terceros, que argumentos sustentan que los errores de mi proveedor no deben anular mi derecho a la devolucion?",
+      "respuesta_cruda": "VEREDICTO: Las inconsistencias en la DIOT de tu proveedor son insuficientes, por sí solas, para negarle la devolución de IVA, según criterio de Plenos de Circuito.\n\n- El argumento central es que los errores o incumplimientos fiscales del proveedor no generan automáticamente una presunción de inexistencia de las operaciones que amparan tus comprobantes fiscales.\n- La autoridad debe demostrar con medios de prueba concretos (visita domiciliaria, revisión de gabinete, bases de datos) que las operaciones no se materializaron; no basta señalar fallas en la DIOT.\n- Documenta todo: contratos, facturas CFDI, pagos bancarios, entrega de bienes/servicios; y presenta tu impugnación ante el Tribunal Federal de Justicia Administrativa (TFJA) o, en sede administrativa, ante el SAT/PRODECON.\n\n- ⚠️ Nota de honestidad: Los fragmentos indexados no contienen artículos de la Ley del IVA ni tesis de la SCJN sobre \"principio de buena fe\"; el fundamento disponible proviene exclusivamente de la tesis de Plenos de Circuito citada abajo. Para argumentos adicionales basados en la LIVA, consulta directamente a PRODECON (gratuito).\n\nFUENTE: Art. 22 y 42 — Código Fiscal de la Federación | Criterio: PC.XVI.A. J/20 A (10a.), Plenos de Circuito, 10a. Época",
+      "original_grounded": true,
+      "original_metodo": "clave_aware_local",
+      "original_razon": "grounded por criterio jurisprudencial: clave(s) de tesis del pool citadas ['PC.XVI.A. J/20 A (10a.)']",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": true,
+      "arts_en_respuesta": [
+        "22"
+      ],
+      "arts_en_contexto": [
+        "22",
+        "22-d",
+        "22-y",
+        "22d",
+        "22y",
+        "29",
+        "29-A",
+        "29-y",
+        "29A",
+        "29y",
+        "42",
+        "42-d",
+        "42d",
+        "48",
+        "63",
+        "63-D",
+        "63-d",
+        "63D",
+        "63d",
+        "PC.XVI.A. J/20 A (10a.)",
+        "XVI.1o.A. J/52 (10a.)"
+      ],
+      "preceptos_parseados": [
+        "22d",
+        "22y",
+        "29-A",
+        "29y",
+        "42d",
+        "63D",
+        "63d"
+      ],
+      "claves_pool": [
+        "PC.XVI.A. J/20 A (10a.)",
+        "XVI.1o.A. J/52 (10a.)"
+      ],
+      "claves_citadas_en_pool": [
+        "PC.XVI.A. J/20 A (10a.)"
+      ],
+      "claves_candidatas_en_respuesta": [
+        "PC.XVI.A. J/20 A (10a.)"
+      ],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.013599
+    },
+    {
+      "tag": "F5-resp-solidaria",
+      "rama": "FISCAL-SAT",
+      "query": "Estoy asesorando a un socio liquidador al que el SAT le quiere fincar responsabilidad solidaria por una empresa cerrada en 2023. Con base en el CFF y las tesis aisladas aplicables sobre la carga de la prueba en responsabilidad solidaria, que requisitos procesales exactos debio agotar el SAT antes de atacar su patrimonio personal?",
+      "respuesta_cruda": "VEREDICTO: El SAT solo puede fincar responsabilidad solidaria al liquidador si la sociedad incumplió los avisos e informes legales; si estos se presentaron y el SAT no demuestra lo contrario, el liquidador queda relevado de esa responsabilidad.\n\n- El liquidador responde solidariamente por contribuciones causadas durante su gestión, PERO la excepción opera cuando la sociedad en liquidación presentó: aviso de cancelación en el RFC, balance final de liquidación aprobado por accionistas y depositado en el Registro Público de Comercio, y cancelación de la inscripción del contrato social en dicho registro.\n- La carga de la prueba recae en el SAT: si el liquidador acredita haber cumplido esos avisos e informes, la autoridad debe demostrar lo contrario para sostener la responsabilidad solidaria; si no lo hace, el cargo no procede.\n- Documenta y conserva: acuse de cancelación en RFC, constancia del balance depositado en el Registro Público de Comercio y cancelación del contrato social; preséntalo ante el SAT o, en su caso, ante el Tribunal Federal de Justicia Administrativa (TFJA) si ya existe acto de determinación.\n\nFUENTE: Art. 26, Fracc. III, segundo párrafo — Código Fiscal de la Federación | Criterio de apoyo: I.2o.(I Región) 1 A (10a.), T.C.C., 10a. Época (responsabilidad solidaria del liquidador y excepción por cumplimiento de avisos).",
+      "original_grounded": true,
+      "original_metodo": "clave_aware_local",
+      "original_razon": "grounded por criterio jurisprudencial: clave(s) de tesis del pool citadas ['I.2o.(I Región) 1 A (10a.)']",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": true,
+      "arts_en_respuesta": [
+        "26"
+      ],
+      "arts_en_contexto": [
+        "113",
+        "26",
+        "5",
+        "5-o",
+        "5o",
+        "I.14o.T. J/9 L (11a.)",
+        "I.2o.(I Región) 1 A (10a.)"
+      ],
+      "preceptos_parseados": [
+        "26",
+        "5o"
+      ],
+      "claves_pool": [
+        "I.14o.T. J/9 L (11a.)",
+        "I.2o.(I Región) 1 A (10a.)"
+      ],
+      "claves_citadas_en_pool": [
+        "I.2o.(I Región) 1 A (10a.)"
+      ],
+      "claves_candidatas_en_respuesta": [],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.012606
+    },
+    {
+      "tag": "C1-PAMA-caducidad",
+      "rama": "COMEX",
+      "query": "Estoy redactando alegatos para desvirtuar un PAMA por supuesta subvaluacion en aduana. Con base en la Ley Aduanera, las RGCE y las jurisprudencias aplicables sobre la inmediatez, plazos o caducidad en el PAMA, que plazo exacto tengo para presentar pruebas y que tesis exigen la liberacion de la mercancia embargada?",
+      "respuesta_cruda": "VEREDICTO: Los fragmentos indexados no contienen el plazo exacto para presentar pruebas en el PAMA ni tesis sobre inmediatez o caducidad aplicables a ese procedimiento, por lo que no puedo afirmar un plazo o criterio concreto sin riesgo de inducirte a error.\n\n- Lo que sí consta en el contexto: la cancelación/liberación de garantía por embargo precautorio requiere cumplir los requisitos del oficio de autorización emitido por autoridad competente (número, fecha, RFC, datos del pedimento), conforme a la regla 1.6.20 y 1.6.29 de las RGCE 2026.\n- Las tesis indexadas (I.1o.P.15 P y I.1o.C.2 C) versan sobre prueba presuncional penal y caducidad en arbitraje comercial, respectivamente; ninguna aborda plazos del PAMA aduanero ni liberación de mercancía embargada por subvaluación.\n- Para obtener los plazos del PAMA (arts. 150-153 de la Ley Aduanera) y jurisprudencia específica, acude directamente al texto de la Ley Aduanera vigente, al Semanario Judicial de la Federación (sjf.scjn.gob.mx) y, si es urgente, a un agente aduanal o abogado especialista; documenta el pedimento, la constancia de embargo y cualquier oficio de la autoridad aduanera.\n\nFUENTE: Art. 1.6.20, 1.6.29 — Reglas Generales de Comercio Exterior para 2026 (RGCE 2026, DOF 27/12/2025)",
+      "original_grounded": true,
+      "original_metodo": "heuristica_local",
+      "original_razon": "heuristica_local: articulo citado verificado en contexto",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": false,
+      "arts_en_respuesta": [
+        "1"
+      ],
+      "arts_en_contexto": [
+        "1",
+        "1.6.20",
+        "1076",
+        "1076-d",
+        "1076d",
+        "1470",
+        "1470-y",
+        "1470y",
+        "1471",
+        "1471-d",
+        "1471d",
+        "16",
+        "16-y",
+        "167",
+        "16y",
+        "17",
+        "17-d",
+        "17d",
+        "184",
+        "356",
+        "357",
+        "357-y",
+        "357y",
+        "388",
+        "388-d",
+        "388d",
+        "ANEXO5DELASRGC-s1",
+        "I.1o.C.2 C (11a.)",
+        "I.1o.P.15 P (11a.)",
+        "RGCE-1.6.20",
+        "RGCE-preambulo",
+        "preambulo",
+        "s1"
+      ],
+      "preceptos_parseados": [
+        "1076d",
+        "1470y",
+        "1471d",
+        "16y",
+        "17d",
+        "356",
+        "357y",
+        "388d"
+      ],
+      "claves_pool": [
+        "I.1o.C.2 C (11a.)",
+        "I.1o.P.15 P (11a.)"
+      ],
+      "claves_citadas_en_pool": [],
+      "claves_candidatas_en_respuesta": [],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.020607
+    },
+    {
+      "tag": "C2-IMMEX-certificacion",
+      "rama": "COMEX",
+      "query": "Estoy en auditoria preventiva para una maquiladora con retornos fuera de tiempo, proxima a renovar su Certificacion IVA/IEPS. Con base en la Ley Aduanera, el Anexo 24 y los criterios de los tribunales colegiados sobre la cancelacion de programas de fomento, cuales son las causales exactas de cancelacion y como me defiendo legalmente antes del inicio de facultades?",
+      "respuesta_cruda": "**VEREDICTO:** Los fragmentos indexados no contienen las causales exactas de cancelación de programas de fomento (IMMEX/IVA-IEPS) ni el Anexo 24 completo, por lo que no puedo afirmar esos derechos o plazos sin riesgo de inventarlos; lo que sí está en el contexto es el mecanismo de defensa preventiva para agentes aduanales ante mercancía no declarada.\n\n- El trámite 21/LA permite solicitar el beneficio de no iniciar cancelación de patente cuando la autoridad detecte mercancía excedente o no declarada; aplica por analogía como referencia de defensa preventiva antes de que inicien facultades formales.\n- Documenta ahora: pedimentos con retornos fuera de tiempo, bitácoras de operación, contratos y comprobantes de causa justificada del retraso; en procedimientos de cancelación/suspensión se admiten toda clase de pruebas, incluyendo fotocopias simples si conservas originales.\n- Acude de inmediato ante la **ANAM/AGACE** para regularizar la situación antes del inicio formal de facultades, y ante el **SAT** para verificar que estás al corriente en obligaciones fiscales, requisito indispensable para cualquier beneficio o renovación de certificación.\n- Para las causales específicas de cancelación del programa IVA/IEPS y el Anexo 24, la fuente indexada no las contiene; consulta directamente las RGCE vigentes 2026 y el Anexo 24 en el DOF, o asesórate con un especialista en comercio exterior ante la AGACE.\n\nFUENTE: Art. 153, Fracc. V y Art. 167-A — Ley Aduanera; Trámite 21/LA — Anexo 2 de las RGCE para 2026",
+      "original_grounded": true,
+      "original_metodo": "heuristica_local",
+      "original_razon": "heuristica_local: articulo citado verificado en contexto",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": false,
+      "arts_en_respuesta": [
+        "153",
+        "167"
+      ],
+      "arts_en_contexto": [
+        "1",
+        "1-o",
+        "153",
+        "153.",
+        "16",
+        "16-d",
+        "167",
+        "16d",
+        "184",
+        "1o",
+        "2",
+        "24",
+        "2a./J. 25/2021 (10a.)",
+        "31",
+        "44",
+        "44-d",
+        "44d",
+        "I.22o.A.9 A (11a.)"
+      ],
+      "preceptos_parseados": [
+        "16d",
+        "1o",
+        "44d"
+      ],
+      "claves_pool": [
+        "2a./J. 25/2021 (10a.)",
+        "I.22o.A.9 A (11a.)"
+      ],
+      "claves_citadas_en_pool": [],
+      "claves_candidatas_en_respuesta": [],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.021099
+    },
+    {
+      "tag": "C3-origen-TMEC",
+      "rama": "COMEX",
+      "query": "Estoy elaborando un dictamen tecnico para un cuestionario de verificacion de origen de EE. UU. sobre autopartes exportadas. Con base en el T-MEC, las Reglamentaciones Uniformes y las tesis sobre las facultades de comprobacion en origen de la autoridad aduanera, que porcentaje de VCR es exigible y que defensas judiciales existen ante un rechazo arbitrario?",
+      "respuesta_cruda": "**VEREDICTO:** El T-MEC exige un VCR mínimo calculable por método de valor de transacción o costo neto, pero los fragmentos indexados no especifican el porcentaje concreto aplicable a autopartes; ante un rechazo arbitrario de origen, el exportador/productor tiene derecho a revisión e impugnación equivalente a la del importador.\n\n- El VCR se calcula con la fórmula VCR = (VT − VMNO) / VT × 100 (método valor de transacción) o por costo neto, a elección del exportador/productor; el porcentaje mínimo exigible para autopartes **no aparece textualmente en los fragmentos disponibles** — consulta el Anexo 4-B del T-MEC directamente ante el SAT/AGACE o un agente aduanal certificado.\n- Ante un rechazo de origen, el exportador o productor que emitió la certificación tiene **sustancialmente los mismos derechos de revisión e impugnación** que el importador, incluyendo resoluciones anticipadas; documenta contrato, registros de costo, facturas y la certificación de origen emitida.\n- Si la autoridad rechaza la solicitud de inicio de procedimiento, esa resolución **es definitiva e impugnable** ante el Tribunal Federal de Justicia Administrativa (juicio contencioso administrativo federal). Criterio: I.9o.A.1 A (12a.), T.C.C., 12a. Época.\n\nFUENTE: Art. 4.5 y Art. 5.17 — T-MEC (Capítulo 4 Reglas de Origen y Capítulo 5 Procedimientos de Origen)",
+      "original_grounded": true,
+      "original_metodo": "heuristica_local",
+      "original_razon": "heuristica_local: articulo citado verificado en contexto",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": true,
+      "grounded_por_criterio": true,
+      "arts_en_respuesta": [
+        "4",
+        "5"
+      ],
+      "arts_en_contexto": [
+        "1",
+        "1-o",
+        "1-y",
+        "12",
+        "13",
+        "15",
+        "157",
+        "159",
+        "16",
+        "1o",
+        "1y",
+        "23",
+        "26",
+        "27",
+        "27-Y",
+        "27-y",
+        "27Y",
+        "27y",
+        "28",
+        "3",
+        "3-D",
+        "3-d",
+        "31",
+        "33",
+        "39",
+        "39-d",
+        "39d",
+        "3D",
+        "3d",
+        "4",
+        "4.19",
+        "4.5",
+        "5",
+        "5.16",
+        "5.17",
+        "6",
+        "6-d",
+        "6d",
+        "7",
+        "81",
+        "81-y",
+        "81y",
+        "82",
+        "82-d",
+        "82d",
+        "89",
+        "89-D",
+        "89-d",
+        "89-s",
+        "89D",
+        "89d",
+        "89s",
+        "9",
+        "9-d",
+        "9d",
+        "I.22o.A.9 A (11a.)",
+        "I.4o.A.10 A (11a.)",
+        "I.9o.A.1 A (12a.)",
+        "P./J. 21/2026 (12a.)",
+        "PC.XXVII. J/4 A (11a.)",
+        "PR.A.C.CN. J/8 (11a.)",
+        "TMEC4-4.19",
+        "TMEC4-4.5",
+        "TMEC5-5.16",
+        "TMEC5-5.17"
+      ],
+      "preceptos_parseados": [
+        "12",
+        "13",
+        "15",
+        "157",
+        "159",
+        "16",
+        "1o",
+        "1y",
+        "23",
+        "26",
+        "27",
+        "27Y",
+        "27y",
+        "28",
+        "3",
+        "31",
+        "33",
+        "39",
+        "39d",
+        "3D",
+        "3d",
+        "6d",
+        "7",
+        "81y",
+        "82d",
+        "89D",
+        "89d",
+        "89s",
+        "9",
+        "9d"
+      ],
+      "claves_pool": [
+        "I.22o.A.9 A (11a.)",
+        "I.4o.A.10 A (11a.)",
+        "I.9o.A.1 A (12a.)",
+        "P./J. 21/2026 (12a.)",
+        "PC.XXVII. J/4 A (11a.)",
+        "PR.A.C.CN. J/8 (11a.)"
+      ],
+      "claves_citadas_en_pool": [
+        "I.9o.A.1 A (12a.)"
+      ],
+      "claves_candidatas_en_respuesta": [
+        "I.9o.A.1 A (12a.)"
+      ],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.023757
+    },
+    {
+      "tag": "C4-clasif-NOMs",
+      "rama": "COMEX",
+      "query": "Estamos por importar suplementos alimenticios y tenemos duda arancelaria. Con base en la LIGIE, la Ley Aduanera y las Normas Oficiales Mexicanas (NOMs) de informacion comercial y sanitaria aplicables (como la NOM-051 o similares), que regulaciones no arancelarias debo cumplir forzosamente y que articulo rige el procedimiento de consulta arancelaria para evitar multas?",
+      "respuesta_cruda": "**VEREDICTO:** Puedes consultar formalmente al SAT tu clasificación arancelaria antes de importar los suplementos, y el Art. 47 de la Ley Aduanera es el procedimiento que te protege frente a multas por error de fracción.\n\n- El Art. 47 permite a importadores presentar consulta previa ante el SAT cuando desconozcan la fracción arancelaria o ésta sea ambigua; debes anexar muestras, catálogos y documentación que identifique el producto.\n- Debes cumplir los requisitos formales de los Arts. 18, 18-A y 34 del CFF al presentar la consulta; si la autoridad requiere información adicional, tienes 30 días para subsanarla o la promoción se tendrá por no presentada.\n- Sobre regulaciones no arancelarias (NOMs como NOM-051, permisos sanitarios, COFEPRIS): los fragmentos indexados **no contienen ese detalle específico**; acude a COFEPRIS para los requisitos sanitarios y a la Secretaría de Economía para confirmar las restricciones no arancelarias aplicables a tu fracción.\n\nFUENTE: Art. 47 — Ley Aduanera; Art. 78-B — Ley Aduanera (valoración)",
+      "original_grounded": false,
+      "original_metodo": "heuristica_local",
+      "original_razon": "articulos citados ['47', '78'] no encontrados en contexto (contexto tiene: ['141', '141.', '16', '184', '243', '243.', '3', '41', '41.', '75', '75.', 'DOFLIGIE-s3', 'I.4o.A.10 A (11a.)', 'I.4o.A.39 A (11a.)', 's3']) | arts con score>=4.0: ['141', '141.', '3', '41', '41.', '75', '75.', 'DOFLIGIE-s3', 's3']",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": false,
+      "grounded_num": false,
+      "grounded_por_criterio": false,
+      "arts_en_respuesta": [
+        "47",
+        "78"
+      ],
+      "arts_en_contexto": [
+        "141",
+        "141.",
+        "15",
+        "16",
+        "17",
+        "17-A",
+        "17A",
+        "184",
+        "226",
+        "226-d",
+        "226d",
+        "243",
+        "243.",
+        "3",
+        "3-d",
+        "35",
+        "3d",
+        "41",
+        "41.",
+        "75",
+        "75.",
+        "9",
+        "9-d",
+        "9d",
+        "DOFLIGIE-s3",
+        "I.4o.A.10 A (11a.)",
+        "I.4o.A.39 A (11a.)",
+        "s3"
+      ],
+      "preceptos_parseados": [
+        "15",
+        "17-A",
+        "226",
+        "226d",
+        "35",
+        "3d",
+        "9",
+        "9d"
+      ],
+      "claves_pool": [
+        "I.4o.A.10 A (11a.)",
+        "I.4o.A.39 A (11a.)"
+      ],
+      "claves_citadas_en_pool": [],
+      "claves_candidatas_en_respuesta": [],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.02004
+    },
+    {
+      "tag": "C5-regularizacion-maquinaria",
+      "rama": "COMEX",
+      "query": "Estoy tramitando la regularizacion de maquinaria industrial extranjera sin pedimentos originales. Con base en la Ley Aduanera, las RGCE y las Normas Oficiales Mexicanas (NOMs) de seguridad o informacion comercial exigibles para maquinaria, cual es el procedimiento exacto para pagar contribuciones hoy y cumplir con la normatividad sin caer en presuncion de contrabando?",
+      "respuesta_cruda": "VEREDICTO: Los fragmentos indexados no contienen el procedimiento específico de regularización de maquinaria extranjera sin pedimento original, por lo que no puedo afirmar derechos, montos ni plazos concretos sin riesgo de inducirte a error.\n\n- Lo que sí consta en el contexto es que la rectificación de pedimentos requiere autorización ante la ACAJACE o DGOA, y que la presunción de falta de exportación/importación se desvirtúa demostrando conjuntamente adquisición, almacenamiento y transporte, según criterio judicial aplicable por analogía.\n- Para regularizar maquinaria sin pedimento debes acudir directamente al SAT/ANAM (Agencia Nacional de Aduanas de México) y solicitar orientación sobre el trámite de importación extemporánea o regularización, llevando toda la documentación que acredite origen, adquisición y traslado de la maquinaria.\n- Documenta todo: facturas de compra, registros de traslado, fotografías, manifiestos de carga y cualquier comprobante de pago previo; esto es clave para desvirtuar cualquier presunción de contrabando ante la autoridad aduanera.\n\nFUENTE: Art. 89 — Ley Aduanera; Criterio: I.24o.A.26 A (11a.), T.C.C., 12a. Época (apoyo interpretativo sobre desvirtuación de presunciones)",
+      "original_grounded": true,
+      "original_metodo": "clave_aware_local",
+      "original_razon": "grounded por criterio jurisprudencial: clave(s) de tesis del pool citadas ['I.24o.A.26 A (11a.)']",
+      "flip_bloqueo_a_permitir": false,
+      "grounded_variante": true,
+      "grounded_num": false,
+      "grounded_por_criterio": true,
+      "arts_en_respuesta": [
+        "89"
+      ],
+      "arts_en_contexto": [
+        "100",
+        "100.",
+        "135",
+        "14",
+        "14-d",
+        "14d",
+        "184",
+        "3",
+        "3.7.16",
+        "59",
+        "6",
+        "6.1.1",
+        "ANEXO30DELASRG-s4",
+        "I.24o.A.26 A (11a.)",
+        "I.24o.A.27 A (11a.)",
+        "RGCE-3.7.16",
+        "RGCE-6.1.1"
+      ],
+      "preceptos_parseados": [
+        "14d",
+        "59"
+      ],
+      "claves_pool": [
+        "I.24o.A.26 A (11a.)",
+        "I.24o.A.27 A (11a.)"
+      ],
+      "claves_citadas_en_pool": [
+        "I.24o.A.26 A (11a.)"
+      ],
+      "claves_candidatas_en_respuesta": [
+        "I.24o.A.26 A (11a.)"
+      ],
+      "claves_fuera_de_pool_POSIBLE_ALUCINACION": [],
+      "costo_usd": 0.019476
+    }
+  ],
+  "costo_total": 0.1753
+}

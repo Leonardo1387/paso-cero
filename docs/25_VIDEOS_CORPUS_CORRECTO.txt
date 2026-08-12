@@ -1,0 +1,629 @@
+
+==============================================================
+25 IDEAS DE VIDEO — CORPUS/TABULADOR EXACTO A SELECCIONAR
+==============================================================
+
+Tabuladores disponibles en el sistema (nombres exactos):
+  LABORAL              → LFT + LSS + LIFNVT
+  FISCAL-SAT           → CFF + IVA + IEPS + RMF
+  CONSUMIDOR           → LFPC + Codigo Civil
+  CONSTITUCION         → Constitucion Politica de Mexico
+  CDMX                 → Reglamento de Transito CDMX
+  CUERNAVACA           → Reglamento de Transito Cuernavaca
+  MONTERREY            → Reglamento de Transito Monterrey
+  GUADALAJARA          → Ley Movilidad Transporte Jalisco (GDL + Zapopan)
+  CARRETERAS-FEDERAL   → Reglamento SICT
+  CARRETERAS-FEDERAL-B2B → NOMs (012/014/015/068/087) + SICT (transportistas comerciales)
+
+Formato de cada video:
+  TABULADOR: nombre exacto a seleccionar antes de escribir la consulta
+  HOOK / GUION / DEMO / RESPUESTA / CIERRE
+
+==============================================================
+VIDEO 1 — Horas extra que tu jefe no quiere pagar
+==============================================================
+TABULADOR: LABORAL
+
+HOOK: "Tu jefe te esta robando y probablemente no lo sabes."
+
+GUION:
+Saliste tarde tres semanas seguidas. Tu jefe dice que nadie te obligo.
+Preguntas en la app:
+
+[DEMO: 'mi jefe no me quiere pagar las horas extra porque dice que
+yo decidi quedarme']
+
+RESPUESTA: Articulo 67 LFT — si el patron te retiene mas de tu jornada,
+las primeras 9 horas extra a la semana se pagan al DOBLE. Las que pasen
+de 9 horas, al TRIPLE. Tienes un año para reclamar ante la Junta de
+Conciliacion y el tramite es gratuito.
+
+CIERRE: "Mandame en comentarios cuanto te deben y lo calculamos."
+
+==============================================================
+VIDEO 2 — Te despidieron sin liquidacion correcta
+==============================================================
+TABULADOR: LABORAL
+
+HOOK: "Te avisaron el viernes a las 6pm que ya no volveras el lunes."
+
+GUION:
+Trabajador de 3 años, despido sin causa justificada, le ofrecen solo
+15 dias de sueldo. Preguntas en la app.
+
+[DEMO: 'me despidieron sin causa despues de 3 años de trabajo, cuanto
+me corresponde de liquidacion segun la ley']
+
+RESPUESTA: Articulo 50 LFT: en despido injustificado te corresponde
+3 meses de salario integrado + 20 dias por año trabajado + partes
+proporcionales de aguinaldo, vacaciones y prima vacacional. El salario
+integrado incluye todas las prestaciones habituales, no solo el base.
+Tienes 2 años para demandar ante la Junta de Conciliacion.
+
+CIERRE: "Calcula con tu salario real, no el que decia el recibo."
+
+==============================================================
+VIDEO 3 — El trabajador de confianza que "no tiene derechos" (mito)
+==============================================================
+TABULADOR: LABORAL
+
+HOOK: "Mi jefe dice que soy de confianza y por eso no me aplica
+la ley. Mentira."
+
+GUION:
+Trabajadora con titulo de coordinadora de confianza. El patron argumenta
+que no hay liquidacion, no hay horas extra, no hay nada. Preguntas en la app.
+
+[DEMO: 'mi contrato dice trabajador de confianza, mi jefe dice que
+eso significa que no tengo derechos laborales, es verdad']
+
+RESPUESTA: Articulo 182 LFT: los trabajadores de confianza tienen los
+mismos derechos que cualquier trabajador, salvo las modalidades que la
+ley expresamente señala. El patron no puede unilateralmente quitarte
+derechos cambiandote el titulo del puesto. Si tu funcion real no
+corresponde a la definicion legal de "confianza", la etiqueta no tiene
+efecto juridico.
+
+CIERRE: "El nombre del puesto no borra tus derechos. La ley los define,
+no tu jefe."
+
+==============================================================
+VIDEO 4 — El IMSS que no te dieron siendo temporal
+==============================================================
+TABULADOR: LABORAL
+
+HOOK: "Trabaje 4 meses en una empresa. Nunca me inscribieron al IMSS.
+El patron dice que era temporal y no aplica."
+
+GUION:
+Trabajador por obra determinada, sin IMSS ningun dia. Se accidento
+en el trabajo. La empresa niega responsabilidad. Preguntas en la app.
+
+[DEMO: 'trabaje 4 meses por contrato temporal, nunca me dieron imss,
+tuve un accidente en el trabajo, el patron dice que no le corresponde
+responder']
+
+RESPUESTA: Articulo 12 de la Ley del Seguro Social: el patron esta
+obligado a inscribir al IMSS a TODOS los trabajadores desde el primer
+dia, sin importar si es temporal, por obra o por tiempo indeterminado.
+Un accidente sin seguridad social genera responsabilidad civil y penal
+para el patron. Puedes denunciar ante el IMSS y ante la Inspeccion
+de Trabajo de tu estado. Ambos tramites son gratuitos.
+
+CIERRE: "Temporal o permanente: el IMSS no es opcional. Nunca lo fue."
+
+==============================================================
+VIDEO 5 — Acoso laboral: cuando el ambiente es la renuncia
+==============================================================
+TABULADOR: LABORAL
+
+HOOK: "Mi jefe no me corrio. Pero hizo mi vida imposible hasta que
+yo me fui. Eso tiene nombre legal."
+
+GUION:
+Trabajadora a quien cambian horario sin aviso, quitan funciones, dejan
+de invitar a reuniones. Termina renunciando. Preguntas en la app.
+
+[DEMO: 'mi jefe me cambio el horario sin aviso, me quito funciones y
+ya no me incluye en reuniones, eso cuenta como acoso laboral']
+
+RESPUESTA: Articulo 51 fraccion II LFT: el patron puede incurrir en
+conductas que te dan derecho a una rescision sin responsabilidad para
+el trabajador, equivalente a un despido injustificado. La NOM-035-STPS
+obliga al patron a prevenir factores de riesgo psicosocial. Si
+renunciaste por estas causas, puedes demandar como si te hubieran
+despedido y reclamar liquidacion completa.
+
+CIERRE: "Renuncia forzada no es renuncia voluntaria. La diferencia
+vale tres meses de salario."
+
+==============================================================
+VIDEO 6 — Tandas y el SAT
+==============================================================
+TABULADOR: FISCAL-SAT
+
+HOOK: "Si cobras tandas de mas de $25,000 el SAT ya tiene tu nombre."
+
+GUION:
+Vi videos de que el SAT bloquea cuentas por depositos. Yo cobro una
+tanda de 30 mil. Le pregunte a la app.
+
+[DEMO: 'cobro una tanda mensual de 30 mil pesos, me puede cobrar
+impuestos el SAT']
+
+RESPUESTA: El Codigo Fiscal de la Federacion considera ingreso cualquier
+deposito que no puedas justificar. Si supera la exencion anual y no
+tienes facturas que lo soporten, el SAT puede presumirlo ingreso gravable
+y cobrarte ISR con recargos. La solucion es tener un acuerdo firmado
+entre los participantes y registrar cada entrega.
+
+CIERRE: "No soy contador pero la app cito el articulo exacto. Link en bio."
+
+==============================================================
+VIDEO 7 — La factura que no te quieren dar
+==============================================================
+TABULADOR: FISCAL-SAT
+
+HOOK: "Pague, pedi factura y me dijeron que 'ya no aplica' porque
+paso un mes."
+
+GUION:
+Cliente que pago un servicio y solicito factura semanas despues.
+El negocio se niega diciendo que ya vencio el plazo. Preguntas en la app.
+
+[DEMO: 'pague un servicio hace 20 dias y el negocio me dice que ya no
+puede darme factura porque paso el plazo, es cierto eso']
+
+RESPUESTA: El articulo 29 del CFF obliga al emisor a facturar en el
+momento del acto o dentro del plazo que señala la RMF. Para servicios,
+puedes solicitarla hasta el 31 de diciembre del ejercicio fiscal en
+curso. Negar la factura sin causa es una infraccion fiscal que puedes
+reportar al SAT por su portal de quejas sin ningun costo.
+
+CIERRE: "Tienes derecho a tu factura. El SAT respalda al receptor,
+no al emisor que no quiere facturar."
+
+==============================================================
+VIDEO 8 — Depositos en tu cuenta que el SAT ya vio
+==============================================================
+TABULADOR: FISCAL-SAT
+
+HOOK: "Cuatro depositos de amigos, el SAT mando carta. No vendiste nada."
+
+GUION:
+Persona que recibio pagos de amigos por gastos compartidos de viaje.
+El SAT los considera ingresos no declarados. Preguntas en la app.
+
+[DEMO: 'recibi cuatro transferencias de amigos por gastos del viaje,
+el SAT me mando carta diciendo que tengo ingresos no declarados']
+
+RESPUESTA: El articulo 59 fraccion III del CFF permite al SAT presumir
+ingresos por depositos no justificados. La clave es la documentacion:
+si tienes evidencia de que son reintegros (conversaciones, facturas
+del viaje, acuerdo entre partes), puedes presentar aclaracion en el
+portal del SAT o ante el ADR que te envio la carta. El plazo suele
+ser 20 dias habiles desde la notificacion.
+
+CIERRE: "El SAT no pregunta, presume. Tu tienes que explicar primero."
+
+==============================================================
+VIDEO 9 — El seguro del otro que no quiere pagar
+==============================================================
+TABULADOR: CONSUMIDOR
+
+HOOK: "Te chocan, tienes la razon, y el seguro del otro dice que
+no te va a pagar. Esto es lo que puedes hacer."
+
+GUION:
+Familiar chocado por conductor que venia en rojo. El ajustador dice
+que la cobertura no aplica. Preguntamos en la app.
+
+[DEMO: 'me chocaron, el culpable tiene seguro pero el ajustador dice
+que no aplica la cobertura, que puedo hacer']
+
+RESPUESTA: La Ley sobre el Contrato de Seguro obliga a la aseguradora
+a pagar dentro de 30 dias de la reclamacion. Si se niegan sin causa
+justificada, puedes presentar queja ante la CONDUSEF gratuitamente.
+Si el dano supera 20 UMAs puedes demandarlos en tribunal sin necesitar
+abogado particular.
+
+CIERRE: "El seguro cuenta con que no sabes tus derechos. Ahora si sabes."
+
+==============================================================
+VIDEO 10 — El casero que no regresa el deposito
+==============================================================
+TABULADOR: CONSUMIDOR
+
+HOOK: "Tu casero no te quiere regresar el deposito y te invento danos
+que nunca existieron."
+
+GUION:
+Rente un depa 2 años, lo entregue impecable, hay fotos del dia que
+entre. El casero dice que las paredes estan danadas por uso normal.
+Preguntas en la app.
+
+[DEMO: 'mi casero no quiere devolverme el deposito y dice que las
+paredes tienen danos pero son del uso normal']
+
+RESPUESTA: El Codigo Civil articulo 2444 establece que el arrendador
+SOLO puede descontar danos que excedan el deterioro normal por uso.
+Tiene obligacion de devolver el deposito al terminar el contrato.
+Si no lo hace, puedes demandarlo en Juzgado Civico o ante Profeco.
+Guarda tus fotos de entrada: son tu prueba.
+
+CIERRE: "Cuando rentes fotografia TODO el primer dia. Es tu escudo legal."
+
+==============================================================
+VIDEO 11 — Tu producto llego danado y no te quieren reponer
+==============================================================
+TABULADOR: CONSUMIDOR
+
+HOOK: "Compre por internet, llego roto, y el vendedor dice que es
+mi problema porque firme de recibido."
+
+GUION:
+Compra en linea. Producto llega con daño visible. La empresa dice que
+la firma de entrega libera su responsabilidad. Preguntas en la app.
+
+[DEMO: 'compre un producto en linea, llego danado, la empresa dice que
+no procede devolucion porque firme de recibido, tienen razon']
+
+RESPUESTA: La LFPC articulo 92 establece que el proveedor responde
+por vicios ocultos y danos en transporte independientemente de la
+firma de recepcion. Tienes derecho a elegir entre reposicion, reparacion
+o devolucion del precio pagado. La queja ante PROFECO es gratuita
+y en linea.
+
+CIERRE: "Firmar de recibido no es firmar de conformidad con el estado
+del producto. Son dos cosas distintas."
+
+==============================================================
+VIDEO 12 — La clausula de telefonia que te tiene atrapado
+==============================================================
+TABULADOR: CONSUMIDOR
+
+HOOK: "Mi contrato de telefonia dice que si me voy antes de 18 meses
+me cobran 3,000 pesos. Eso es legal?"
+
+GUION:
+Usuario en contrato de permanencia minima con penalizacion grande.
+Quiere portarse a otro operador. Preguntas en la app.
+
+[DEMO: 'mi contrato de telefonia tiene una penalizacion de 3000 pesos
+si cancelo antes de 18 meses, puedo salirme sin pagar eso']
+
+RESPUESTA: La LFPC articulo 90 prohíbe clausulas que impongan al
+consumidor obligaciones inequitativas o desproporcionadas. El IFETEL
+regula que las penalizaciones deben ser proporcionales al tiempo
+restante y estar claramente informadas antes de la firma. Si no te
+explicaron la penalizacion al contratar, la clausula es impugnable
+ante PROFECO.
+
+CIERRE: "El contrato de letra chica solo es valido si te lo explicaron.
+Si no lo hicieron, la letra chica no existe."
+
+==============================================================
+VIDEO 13 — La garantia del celular que "se vencio sola"
+==============================================================
+TABULADOR: CONSUMIDOR
+
+HOOK: "El celular se daño al mes y medio. La garantia dice 1 año.
+La tienda dice que el daño no aplica."
+
+GUION:
+Smartphone falla a las 6 semanas sin ningun golpe. La tienda dice
+mal uso. Preguntas en la app.
+
+[DEMO: 'mi celular se daño solo a los 45 dias y la tienda dice que
+no aplica garantia porque es por mal uso pero no lo golpee, que hago']
+
+RESPUESTA: La LFPC articulo 77 establece garantia minima de 90 dias
+para bienes de consumo duradero. La carga de la prueba del mal uso
+es del proveedor, no del consumidor. Si no resuelven en 5 dias habiles,
+procede sustitucion o devolucion del precio pagado.
+
+CIERRE: "El mal uso es la excusa universal. Conoce la norma y no la
+aceptes sin evidencia."
+
+==============================================================
+VIDEO 14 — Un agente te quito las placas: es legal?
+==============================================================
+TABULADOR: CONSTITUCION
+
+HOOK: "El agente desatornillo mis placas en la calle. Yo vi todo."
+
+GUION:
+En un operativo retiran fisicamente las placas. No dan ningun documento.
+Preguntas en la app.
+
+[DEMO: 'en un operativo el agente me quito las placas del carro sin
+explicarme por que, tienen facultad legal para hacer eso']
+
+RESPUESTA: La Constitucion articulo 16 exige que todo acto de autoridad
+que afecte bienes o derechos del ciudadano sea fundado y motivado por
+escrito. El agente esta obligado a entregarte el acta de retencion con
+el articulo violado. Si no lo hizo, el acto es anulable. Puedes
+presentar queja ante la CNDH o el organo de control interno municipal.
+
+CIERRE: "Sin papel firmado con fundamento legal: el acto no existe."
+
+==============================================================
+VIDEO 15 — Me detuvieron y no me leyeron mis derechos
+==============================================================
+TABULADOR: CONSTITUCION
+
+HOOK: "Me metieron a una patrulla sin decirme por que. Eso es legal?"
+
+GUION:
+Ciudadano detenido en la via publica. Los agentes no le informan el
+motivo ni sus derechos. Preguntas en la app.
+
+[DEMO: 'me detuvieron en la calle y no me dijeron por que ni me
+informaron mis derechos, que puedo hacer']
+
+RESPUESTA: El articulo 20 de la Constitucion garantiza que toda persona
+detenida sea informada de los motivos de su detencion y de sus derechos.
+Tienes derecho a guardar silencio, a un defensor desde el primer momento
+y a que tu familia sea notificada. Cualquier confesion sin defensor
+es nula. Puedes presentar queja ante la CNDH con fecha, lugar y numero
+de patrulla.
+
+CIERRE: "El silencio es tu derecho. Usalo."
+
+==============================================================
+VIDEO 16 — El agente me quiso cobrar de mas en CDMX
+==============================================================
+TABULADOR: CDMX
+
+HOOK: "El transito me paro, me dijo que la multa era de 3,000 pesos.
+Yo tenia internet."
+
+GUION:
+Agente cobra un monto que no corresponde a la infraccion real segun
+el reglamento de CDMX. Preguntas en la app.
+
+[DEMO: 'el agente de transito en cdmx me quiere cobrar 3000 pesos de
+multa por hablar al celular, cuanto dice el reglamento que es']
+
+RESPUESTA: El Reglamento de Transito de la CDMX tiene el tabulador
+exacto de infracciones con el monto en UMAs. La app muestra el articulo
+especifico y el rango oficial. Si el agente cobra mas, tienes derecho
+a pedir el numero de la boleta oficial y a solo pagar el monto que
+aparece en esa boleta, no el que el agente mencione verbalmente.
+
+CIERRE: "No sabia cuanto era una UMA. Tampoco el policia."
+
+==============================================================
+VIDEO 17 — Foto-infraccion sin camara señalizada en CDMX
+==============================================================
+TABULADOR: CDMX
+
+HOOK: "Llego una carta, multa de foto-infraccion. Nunca vi camara
+ni señal."
+
+GUION:
+Multa por velocidad via fotografia automatica. El conductor dice que
+no habia señal previa visible. Preguntas en la app.
+
+[DEMO: 'recibi una foto infraccion de velocidad en cdmx pero no habia
+señal de camara visible en ese tramo, es valida la multa']
+
+RESPUESTA: El Reglamento de Transito de la CDMX y la normativa de
+dispositivos de control requieren señalizacion previa visible para que
+una foto-infraccion sea valida como evidencia. Si no habia señal,
+tienes base para impugnarla presentando fotografias del sitio. Puedes
+solicitar por escrito el expediente completo de la infraccion al
+Tribunal de Justicia Administrativa.
+
+CIERRE: "Una foto sin señal previa es un radar escondido. Impugnable."
+
+==============================================================
+VIDEO 18 — El corralon de CDMX que te cobra dias de mas
+==============================================================
+TABULADOR: CDMX
+
+HOOK: "Mi carro estuvo 3 dias en el corralon pero me cobraron 8."
+
+GUION:
+Vehiculo en deposito vehicular. Al recogerlo, la cuenta no cuadra.
+El encargado dice que los dias se cuentan diferente. Preguntas en la app.
+
+[DEMO: 'el corralon en cdmx me quiere cobrar 8 dias pero mi carro
+solo estuvo 3, como se calculan los dias segun el reglamento']
+
+RESPUESTA: El Reglamento de Transito de la CDMX establece que los dias
+de resguardo se cuentan por dia natural desde el ingreso al deposito.
+El corralon esta obligado a entregarte nota de ingreso con hora y fecha
+exacta. Si no tienes esa nota, eso mismo es irregularidad que puedes
+denunciar ante la Contraloria de la Ciudad.
+
+CIERRE: "Pide siempre la nota de ingreso. Es tu factura del corralon."
+
+==============================================================
+VIDEO 19 — Multa en Cuernavaca por no traer tarjeta de circulacion
+==============================================================
+TABULADOR: CUERNAVACA
+
+HOOK: "Me pararon en Cuernavaca. No traia la tarjeta de circulacion.
+El agente dijo que me llevaba el carro."
+
+GUION:
+Conductor en Cuernavaca sin tarjeta de circulacion fisica. Agente
+amenaza con remolcar. Preguntas en la app.
+
+[DEMO: 'en cuernavaca me pararon por no traer la tarjeta de circulacion
+fisica, el agente dice que puede llevarme el vehiculo al corralon, es correcto']
+
+RESPUESTA: El Reglamento de Transito de Cuernavaca establece el
+procedimiento exacto para infracciones por documentos faltantes. La
+medida de remolque aplica en causales especificas que la ley define.
+No traer un documento no es causal automatica de internamiento. El
+agente tiene que emitir boleta y dejarte mover el vehiculo.
+
+CIERRE: "Que no te intimide la amenaza. Lee la boleta antes de que se vaya."
+
+==============================================================
+VIDEO 20 — El policia en Monterrey que retiene la licencia
+==============================================================
+TABULADOR: MONTERREY
+
+HOOK: "El agente en Monterrey me quito la licencia y dijo que fuera
+a recogerla a las oficinas. Pueden hacer eso?"
+
+GUION:
+Conductor en Monterrey. El agente retiene fisicamente la licencia como
+mecanismo de cobro o presion. Preguntas en la app.
+
+[DEMO: 'en monterrey un agente de transito me retuvo la licencia de
+conducir, puede hacer eso legalmente']
+
+RESPUESTA: El Reglamento de Vialidad de Monterrey establece que el
+agente solo puede emitir la boleta de infraccion. La retencion fisica
+de documentos de identificacion fuera del procedimiento formal de
+internamiento no esta autorizada. Puedes denunciar ante la Contraloria
+Municipal de Monterrey con fecha, lugar y numero de placa de la patrulla.
+
+CIERRE: "Sin acta formal de retencion con sello: el agente no puede
+quedarse con tu licencia."
+
+==============================================================
+VIDEO 21 — Me pararon en Guadalajara por celular en semaforo
+==============================================================
+TABULADOR: GUADALAJARA
+
+HOOK: "Estaba parado en semaforo en rojo en Guadalajara. Me pusieron
+multa por el celular."
+
+GUION:
+Conductor detenido en semaforo rojo en GDL. Agente lo multa por usar
+celular. El conductor dice que el vehiculo estaba parado. Preguntas en la app.
+
+[DEMO: 'en guadalajara me multaron por usar el celular en semaforo en
+rojo, el coche estaba completamente detenido, aplica la infraccion']
+
+RESPUESTA: La Ley de Movilidad, Transporte y Seguridad Vial de Jalisco
+prohíbe el uso de dispositivos moviles durante la conduccion. La boleta
+debe especificar si el vehiculo estaba en movimiento o detenido. Si el
+agente no especifica eso en la boleta, tiene vicios que te permiten
+impugnarla ante el Juzgado Calificador de Guadalajara.
+
+CIERRE: "El detalle esta en la boleta. Lela completa antes de pagar."
+
+==============================================================
+VIDEO 22 — El transportista pesado en bascula federal
+==============================================================
+TABULADOR: CARRETERAS-FEDERAL-B2B
+
+HOOK: "El camioncito de mi negocio pesa... pero no tanto como dicen ellos."
+
+GUION:
+Transportista detenido en bascula federal. Inspector dice exceso de peso.
+El chofer dice que no. Nadie tiene la norma en la mano. Preguntas en la app.
+
+[DEMO: 'me pararon en bascula federal, dicen que traigo exceso de peso
+en mi vehiculo tipo C2, cual es el limite legal']
+
+RESPUESTA: La NOM-012-SCT-2-2017 tiene la tabla exacta de Peso Bruto
+Vehicular maximo por configuracion de ejes. Un C2 tiene limites
+especificos por eje delantero y trasero. Si la lectura de la bascula
+supera eso, la infraccion procede. Si no, puedes pedir la constancia
+impresa de la bascula y usarla como evidencia en el recurso de
+inconformidad ante la SCT.
+
+CIERRE: "Hay una tabla. Muy larga. Pero la app la resume en segundos."
+
+==============================================================
+VIDEO 23 — El inspector que pide documentos que no existen
+==============================================================
+TABULADOR: CARRETERAS-FEDERAL-B2B
+
+HOOK: "Me paro un inspector en carretera federal y me pidio el
+'certificado de operacion especial'. Nunca habia oido ese termino."
+
+GUION:
+Transportista en carretera federal. Inspector solicita un documento
+que el conductor nunca ha escuchado y que no sabe si existe. Preguntas en la app.
+
+[DEMO: 'un inspector en carretera federal me pidio un certificado de
+operacion especial, es un documento que exige la ley o me lo
+estan inventando']
+
+RESPUESTA: El Reglamento de Transporte Federal SICT establece la lista
+exacta de documentos que un transportista debe portar en ruta. La app
+muestra cuales son obligatorios para tu tipo de unidad y carga. Si el
+documento que te piden no esta en esa lista, tienes derecho a pedirle
+al inspector el fundamento legal por escrito antes de cualquier accion.
+
+CIERRE: "Si no puede decirte en que articulo esta, el documento no existe."
+
+==============================================================
+VIDEO 24 — Horas de conduccion: cuando te pueden bajar del camion
+==============================================================
+TABULADOR: CARRETERAS-FEDERAL-B2B
+
+HOOK: "Me dijeron que ya habia manejado demasiado. Yo dije que no,
+ellos dijeron que si. Quien tenia razon?"
+
+GUION:
+Operador detenido en punto de revision por supuesta violacion de horas
+de conduccion. No hay bitacora. Preguntas en la app.
+
+[DEMO: 'cuantas horas seguidas puede manejar un operador de transporte
+federal antes de que sea obligatorio parar segun la norma']
+
+RESPUESTA: La NOM-068-SCT-2-2014 establece maximo 5 horas continuas
+de conduccion, luego 30 minutos de descanso obligatorio. Maximo 10
+horas acumuladas en 24 horas. El operador debe portar bitacora de
+tiempos. Si no te la pidieron antes de iniciar el operativo, el
+procedimiento tiene vicios y puedes impugnar la infraccion.
+
+CIERRE: "La bitacora no es burocracia. Es tu prueba de que tu estas
+bien y ellos se equivocaron."
+
+==============================================================
+VIDEO 25 — El chofer que no sabia que necesitaba Carta Porte
+==============================================================
+TABULADOR: CARRETERAS-FEDERAL-B2B
+
+HOOK: "Transportaba mercancia entre estados. El SAT lo paro.
+No traia Carta Porte. Multa de 70 mil pesos."
+
+GUION:
+Transportista pequeño, ruta de 180 km entre estados. No sabia que
+necesitaba el complemento Carta Porte. Lo detienen en punto de
+revision. Preguntas en la app.
+
+[DEMO: 'soy transportista y me pararon en carretera federal, dicen
+que necesito carta porte pero nunca me lo habian pedido, es obligatorio']
+
+RESPUESTA: El articulo 29-A del CFF y la RMF 2026 capitulo 2.7.7
+hacen obligatorio el CFDI con Complemento Carta Porte 3.1 para
+cualquier traslado de mercancias en tramos de jurisdiccion federal
+que supere 30 kilometros. Sin el, el traslado se considera no
+acreditado y procede PAMA: embargo precautorio de la mercancia.
+
+CIERRE: "No es tramite opcional. Es el nuevo comprobante del transportista.
+Y ya hay multas de verdad."
+
+==============================================================
+
+DISTRIBUCION POR TABULADOR:
+  LABORAL                  → Videos 1, 2, 3, 4, 5
+  FISCAL-SAT               → Videos 6, 7, 8
+  CONSUMIDOR               → Videos 9, 10, 11, 12, 13
+  CONSTITUCION             → Videos 14, 15
+  CDMX                     → Videos 16, 17, 18
+  CUERNAVACA               → Video 19
+  MONTERREY                → Video 20
+  GUADALAJARA              → Video 21
+  CARRETERAS-FEDERAL-B2B   → Videos 22, 23, 24, 25
+
+NOTA: CARRETERAS-FEDERAL (sin B2B) es para el ciudadano comun
+que viaja en carretera (foto-infraccion en autopista, accidente en
+tramo federal, velocidad). CARRETERAS-FEDERAL-B2B es para el
+transportista comercial (NOM-012 pesos, NOM-068 horas, SICT documentos).
+Selecciona el B2B cuando la demo es para flotilla o negocio de transporte.
+Selecciona el regular cuando la demo es para el conductor comun.
+
+==============================================================
+Documento actualizado: 23 julio 2026

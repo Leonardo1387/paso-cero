@@ -60,7 +60,16 @@ LOTE1_COMEX = [
     "NotasNacionalesTIGIE_SeccionXIX.pdf", "NotasNacionalesTIGIE_SeccionXX.pdf",
     "NotasNacionalesTIGIE_SeccionXXI.pdf",
 ]
-ROOT_INCLUDE = ROOT_INCLUDE + LOTE1_COMEX
+# --- NOMs SCFI de etiquetado/info comercial (HANDOFF_CORPUS_2026-08-06_1 TAREA A).
+#     6 NOMs -> se suman al indice COMEX (122 -> 128 docs). El chunker COMEX
+#     (_chunk_comex_core.clasificar) las rutea a 'rgce' (numeral-aware) o 'prosa'
+#     con articulo SIEMPRE poblado (NOM050SCFI2004-<num> / NOM024SCFI2013-sN), asi
+#     que NO requieren el _preprocess_noms.py vial (ese solo detecta SCT 012/014/015/068/087).
+NOMS_SCFI_COMEX = [
+    "NOM_004_SCFI_2006.pdf", "NOM_015_SCFI_2007.pdf", "NOM_024_SCFI_2013.pdf",
+    "NOM_050_SCFI_2004.pdf", "NOM_051_SCFI_SSA1_2010.pdf", "NOM_141_SSA1_SCFI_2012.pdf",
+]
+ROOT_INCLUDE = ROOT_INCLUDE + LOTE1_COMEX + NOMS_SCFI_COMEX
 
 # LIGIE_TIGIE.pdf / LIGIE_DOF.pdf = TARIFA tabular (dato duro) -> siguen excluidos.
 ROOT_EXCLUDE = {"RGCE_2026_compilado.pdf", "LIGIE_TIGIE.pdf", "LIGIE_DOF.pdf"}

@@ -1833,6 +1833,13 @@ def fase_7_indexar(ciudad: str = "") -> Dict[str, Any]:
             # CRITICO: texto original del reglamento, nunca los tags
             "texto":         texto,
         }
+        # METADATA JURIDICA EXTENDIDA (jurisprudencia/tesis): propagar SOLO si el
+        # chunk la trae (converter jsonl_to_pipeline_input.py). Aditivo: los chunks
+        # de ley/vial no tienen estas claves -> registro identico al previo para ellos.
+        for _campo_juris in ("organo", "registro", "clave", "epoca", "sala",
+                             "materia", "fechaPublicacion"):
+            if chunk_data.get(_campo_juris):
+                registro[_campo_juris] = chunk_data[_campo_juris]
         registros_nuevos.append(registro)
         textos_nuevos.append(texto_embedding)  # FAISS vectoriza texto+tags
 
