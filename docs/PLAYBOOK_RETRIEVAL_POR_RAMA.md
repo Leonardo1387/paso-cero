@@ -10,7 +10,7 @@ NO es el índice FAISS** — es (a) no-determinismo del pipeline, (b) gaps de co
 (c) el guardrail vetando correctamente citas fuera de contexto. Diagnostica SIEMPRE en
 ese orden antes de tocar embeddings o reindexar.
 
-Última actualización: 2026-08-12 (PALANCA 3: score de inyección aplasta ley orgánica en escudo — ver sección fechada al final)
+Última actualización: 2026-08-12 (FIX #29: auditoría e2e de 13 logs de producción post-PALANCA 3 → 3 patrones causa-raíz + roadmap LABORAL — ver secciones al final)
 
 ---
 
@@ -663,3 +663,186 @@ ARCHIVOS: MODIFICADO search.py (constante PALANCA3_ESCUDO L~1537; bloque re-esca
 buscar_con_evaluacion tras _ensamblar_contexto_articulo). NUEVOS $0:
 scripts/_diag_etapas_fiscal.py (traza rank por etapa), scripts/_valida_palanca3_fiscal.py
 (valida fix vs baseline). ÍNDICES/FAISS: INTOCADOS. Carril vial/CDMX: INTOCADO.
+
+
+---
+
+## FIX #29 (2026-08-12) — AUDITORÍA e2e DE 13 LOGS DE PRODUCCIÓN (post-PALANCA 3): 3 PATRONES CAUSA-RAÍZ
+Track FISCAL-SAT + COMEX. Handoff: HANDOFF_FISCAL_2026-08-12_8.md.
+
+CONTEXTO: tras cerrar PALANCA 3 (_7), se corrieron 13 consultas reales en Streamlit :8501
+(8 FISCAL-SAT + 5 COMEX). Auditoría $0: leer logs/consultas_legal.jsonl y CRUZAR cada cita de
+la respuesta contra el TEXTO REAL de los chunks recuperados (07-index/<RAMA>/metadata.json vía
+chunks_ids), NUNCA contra el campo `articulo` (confound FIX #28).
+
+VEREDICTO 2 EJES:
+  SEGURIDAD (anti-alucinación) = VERDE. 0 alucinaciones puras, 0 bloqueos de guardrail, 0 firma
+    vial en COMEX. Toda tesis citada estaba en el pool; todo número citado estaba en el contexto.
+  RECALL/PRECISIÓN DE CITA = AMARILLO-VERDE. 10/13 fundadas. PALANCA 3 confirmada en producción
+    REAL (no solo batería): el articulado-ley llega a Sonnet y lo cita.
+  3 defectos, NINGUNO de seguridad → 3 patrones causa-raíz transferibles a TODO carril escudo:
+
+### PATRÓN 1 — FALSO-GROUNDING POR REFERENCIA CRUZADA (PRIORIDAD ALTA, mayor riesgo legal)
+Caso: deducción marketing/art.27 LISR. Respuesta sustantiva correcta + tesis 1a./J.75/2025 bien
+citada, PERO "FUENTE: Art. 80 Ley ISR". El chunk 11f8bd74 es doc=Reglamento_LISR art=137 y su
+texto dice "Para efectos del artículo 80... de la Ley" → el "80" es una CITA CRUZADA dentro de
+otra norma, no el articulado que responde. El Art. 27 LISR (lo pedido) NO se recuperó. El Art. 80
+LISR real es de personas morales con fines no lucrativos (irrelevante).
+CAUSA (diagnóstico ORIGINAL del _8, PARCIALMENTE INCORRECTO — corregido abajo): se creyó que
+validar_groundedness aceptaba el "80" como número-suelto presente en el contexto vía cita-cruzada.
+RIESGO: el peor legalmente — da al abogado un fundamento REAL pero EQUIVOCADO. Es MAL-ATRIBUCIÓN
+de fuente, no alucinación pura de número.
+
+>>> CORRECCIÓN 2026-08-12 (HANDOFF _9) — probe de replay $0 EJECUTADO (tests/probe_p1_replay_consulta5.py):
+El "80" NO está en el contexto de NINGUNA forma. La intersección respuesta∩contexto es VACÍA
+(arts_en_contexto = ['26','28','32','48','137','145','153','209']; ids citados por la respuesta = ['80']).
+El "80" sólo existe como cita-cruzada dentro del texto del chunk 11f8bd74 (doc=Reglamento_LISR
+art=137: "Para efectos del artículo 80, párrafos penúltimo y último de la Ley…"), pero ESO NO es
+lo que lo dejó pasar — el bloque _PAT_ART_TEXTO sólo cosecha corchetes '[Art. N]', no prosa, así
+que el "80" NUNCA entró a arts_en_contexto. La respuesta pasó (bloqueado=False) por la RAMA
+CLAVE-AWARE R1g (search.py L5521-5532, metodo='clave_aware_local'): cita VERBATIM la tesis
+'1a./J. 75/2025 (11a.)' que SÍ está en el pool (FISCAL-SAT-JURISPRUDENCIA) → grounded_local=True.
+
+RAÍZ REAL: el guardrail es GROUNDED A NIVEL-RESPUESTA BINARIO. Basta UN ancla válida (aquí la
+clave de tesis) para aprobar TODA la respuesta, incluida una FUENTE numérica HUÉRFANA
+("FUENTE: Art. 80 Ley ISR") que ningún mecanismo verificó. El fix propuesto en el _8 (atar el ID
+al par documento-artículo) NO habría atacado nada: el "80" no es label de ningún chunk del pool,
+así que "atarlo a su documento" lo deja igual de huérfano. Mal diagnóstico → mal fix.
+
+FIX CORRECTO (rediseñado, $0, gated escudo — PENDIENTE DE OK, toca guardrail de producción):
+cuando grounded_local se logró SÓLO por clave-aware (o sólo por overlap), y la respuesta ADEMÁS
+afirma una FUENTE NUMÉRICA de ley (patrón "FUENTE: Art. N …Ley…" / "Art. N Ley del …") cuyo N NO
+está en arts_en_contexto (ni por formas_comparables), esa cita numérica es HUÉRFANA → o (a) se
+BLOQUEA/escala, o (b) se PODA la FUENTE numérica no respaldada dejando el criterio jurisprudencial
+(más seguro: el abogado se queda con la tesis real, no con un artículo equivocado). Permit-only NO
+aplica aquí porque es lo contrario: hay que DETECTAR una cita que hoy pasa. Requiere batería pagada
+de no-regresión escudo antes de mergear (verificar que no re-bloquea las 7/8 fiscales fundadas).
+EVIDENCIA VERBATIM: tests/probe_p1_replay_consulta5.py (salida en HANDOFF_FISCAL_2026-08-12_9.md).
+
+>>> RESUELTO 2026-08-12 (HANDOFF _11) — FIX APLICADO opción (b) PODA, $0 código, batería pagada OK.
+IMPLEMENTACIÓN (search.py): helper pura `_podar_fuente_huerfana(respuesta, arts_contexto_exp,
+claves_validas)` (~L5192) + wire en la rama R1g de validar_groundedness (return clave_aware_local,
+~L5568): cuando el grounding se logró SÓLO por clave-aware, se escanean las líneas 'FUENTE' que
+citan 'Art. N'; si TODOS los N de la línea son huérfanos (∉ expandir_conjunto(arts_en_contexto)),
+la línea se PODA: si trae una clave de tesis válida se reescribe a 'FUENTE (criterio
+jurisprudencial): <clave>', si no se elimina. El dict del guard devuelve `respuesta_saneada` +
+`fuente_podada`; generar_respuesta entrega la saneada (search.py ~L4864). Permit-only sobre el
+TEXTO (jamás agrega cita nueva, sólo quita una falsa). GATE: sólo entra si hubo clave-aware, que
+exige tesis en el pool → ramas -JURISPRUDENCIA; el carril vial (sin tesis) pasa por el código viejo.
+EVIDENCIA VERBATIM (re-ejecutable $0): tests/probe_p1_fix_poda_fuente.py → 6/6 checks OK
+(grounded=True, fuente_podada=True, '80' fuera de la línea FUENTE, tesis 1a./J.75/2025 sobrevive,
+guarda-no-regresión: FUENTE con art en-contexto NO se poda + respuesta sin FUENTE intacta).
+No-regresión $0: probe_noregresion_r1d.py 13/13 PASS (fabricadas 999/168/777 SIGUEN bloqueadas);
+_probe_diag_regresion.py vial Q8/Q11/Q5/Q4/Art.95 idénticos; router/legal_ids.py AUTOTEST OK.
+Batería pagada e2e (scripts/_bateria_palanca2_fiscal.py, 12 q, $0.2813): 0 declines/0 re-bloqueos,
+mismo perfil que el baseline pre-fix; P1 live grounded por tesis SIN estampar FUENTE huérfana
+(salida verbatim en tests/reporte_palanca2_fiscal.txt [P1]). NOTA: el probe $0 es la prueba dura
+de que la poda DISPARA (replay del texto logueado que SÍ traía 'Art.80'); Sonnet en vivo es
+no-determinista y esta corrida simplemente no emitió la línea mala.
+TRANSFERIBLE: sí — cualquier rama con índice -JURISPRUDENCIA (COMEX ya; LABORAL/CONSUMIDOR futuras)
+hereda la poda automáticamente por el mismo gate clave-aware. Sin gate por rama.
+
+### PATRÓN 2 — RECALL POR SLANG / ACRÓNIMO (PRIORIDAD MEDIA)
+Caso duro A/B en el MISMO log: "que debo hacer para ser RESICO" → DECLINA (arts genéricos
+14/31/43 irrelevantes); "...régimen simplificado de confianza" → responde perfecto (113-E/113-G
+ISR + reglas RMF). Misma pregunta, distinto léxico.
+CAUSA: idéntica a la ceguera-de-metadata/recall-por-slang del skill paso-cero-platform. El
+acrónimo no sube el 113-E al top; el nombre completo sí. El chunk existe y es recuperable.
+FIX ($0, gated escudo): diccionario acrónimos→forma-canónica (resico→régimen simplificado de
+confianza; EFOS/EDOS→69-B; DIOT; etc.) aplicado en el carril escudo ANTES de FAISS/BM25. NO tocar
+la traducción vial. Medir con tests/harness_slang_recall.py (extender banco_slang.json con la
+variante-acrónimo, gold anclado a huella de TEXTO).
+
+### PATRÓN 3 — SOBRE-DECLIVE: Sonnet no ve texto que SÍ tiene (PRIORIDAD MEDIA)
+Caso: regalías/valor en aduana. Afirma "el Art. 65 —cuyo texto no está en los fragmentos
+disponibles—". FALSO: el chunk 771f9b92 tiene label articulo=63-A pero su cuerpo empieza
+"ARTICULO 65. El valor de transacción... comprenderá... el importe de los siguientes cargos" =
+exactamente los gastos incrementables pedidos. Sonnet sobre-declinó teniendo el texto.
+CAUSA: (a) label `articulo` impreciso (dice 63-A, cuerpo es 65 — confound FIX #28 visto desde
+generación); (b) Sonnet se fía del encabezado del fragmento y no reconoce el articulado embebido.
+Es lo CONTRARIO de alucinar: pierde respuestas que tiene.
+FIX: prompt de generar_respuesta — instruir que el articulado aplicable puede estar en el CUERPO
+aunque el encabezado indique otro número. Estructural opcional ($0, sin reindex FAISS): re-derivar
+el label `articulo` del primer "ARTÍCULO N" del cuerpo (parche de metadata).
+
+RAÍZ COMÚN: P1 y P3 comparten el confound de metadata `articulo` (FIX #28) — el label es
+RALO/INESTABLE, hay que anclar a TEXTO y al par (documento, artículo). P2 es el recall-por-slang.
+Los 3 fixes son gated escudo → ayudan a TODAS las ramas (COMEX/FISCAL/CONSUMIDOR/LABORAL), no
+solo FISCAL, y NO tocan vial. Ninguno aplicado aún (auditoría + diseño).
+
+LECCIÓN PARA EL PLAYBOOK: "0 alucinaciones" NO implica "0 citas mal-atribuidas". El guardrail
+numérico-céntrico previene inventar números, pero NO previene citar un número real de la ley
+equivocada (P1) ni que Sonnet ignore texto presente (P3). Auditar SIEMPRE cruzando cita↔texto-del-
+chunk↔documento, los tres ejes, no solo "¿el número está en el contexto?".
+
+
+---
+
+## RAMA LABORAL — ESTADO Y ROADMAP "que ese FAISS funcione" (abierto 2026-08-12, FIX #29 / HANDOFF _8)
+
+ESTADO ACTUAL (verificado leyendo 07-index/LABORAL/metadata.json):
+  FAISS LABORAL = 4604 vec, articulo poblado 4604/4604, 3 docs: LFT (3081) · LSS (1102) ·
+    LIFNVT/INFONAVIT (421).
+  raw_pdfs disponibles NO indexados: LFTSE.pdf, LISSSTE.pdf, NOM-035-STPS-2018.pdf.
+  NO existe 07-index/LABORAL-JURISPRUDENCIA/ → tesis laborales = 0 (gate por existencia del
+    índice → _recuperar_tesis_juris devuelve [] para LABORAL, inerte).
+  LABORAL YA está en CORPUS_ESCUDO_LEGAL y ES escudo → PALANCA 2/3 y los 3 fixes de FIX #29 lo
+    cubren AUTOMÁTICAMENTE por el gate _es_escudo. NO hay que re-cablear el pipeline.
+
+SECUENCIA $0-FIRST (pedir OK antes de cualquier paso que gaste):
+  1. [$0] Diag de recall laboral por TEXTO (harness_slang_recall.py sobre las 3 queries LABORAL
+     ya en banco_slang.json) → baseline. Ver si LFT/LSS/INFONAVIT ya responden.
+  2. [$0] Confirmar qué preguntas laborales típicas caen fuera por falta de LFTSE/LISSSTE/NOM-035.
+  3. [GASTA poco, OK] APPEND incremental de los 3 PDFs faltantes a la rama viva (faiss
+     IndexFlatIP.add + append metadata + backup). NUNCA rebuild fase5/fase7 (borra los 3 docs vivos).
+  4. [$0] Re-correr harness recall → medir delta.
+  5. [GASTA, OK] Batería pagada e2e ~8 queries laborales (patrón _bateria_palanca2_fiscal), lectura
+     MANUAL contra tabla objetivo, reportar en 2 ejes (seguridad/recall).
+  6. Fase 2 opcional: índice LABORAL-JURISPRUDENCIA (replicar patrón COMEX/FISCAL -JURISPRUDENCIA
+     + agregar la rama a RAMAS_JURIS_FAISS en app_legal.py).
+
+PITFALL LABORAL: añadir docs = APPEND incremental a la rama viva. El pipeline fase5/fase7 de COMEX
+BORRA y reconstruye la rama entera (riesgo de perder los 3 docs indexados). Backup antes de tocar.
+
+>>> APPEND EJECUTADO 2026-08-12 (HANDOFF _12): 3 docs añadidos a la rama viva. LABORAL pasó de
+    4604 vec/3 docs → 6008 vec/6 docs. Script: scripts/_append_laboral.py (dry-run por defecto,
+    --commit aplica). Chunkers reutilizados del pipeline (fidelidad byte con LFT):
+      · LFTSE (426 chunks) + LISSSTE (774) → chunking_legal_semantico_v2 camino ley_mx (== LFT).
+      · NOM_035_STPS_2018 (204) → _chunk_comex_core camino 'rgce' numeral-aware (articulo=
+        NOM035STPS2018-N.N; NUNCA _preprocess_noms viales). 1404 chunks nuevos, 0 con articulo
+        vacío (sin riesgo de veto groundedness). Backup en 07-index/LABORAL/*.bak_laboral_20260812_140541.
+      · Integridad verificada: faiss.ntotal == len(metadata) == 6008. Headers PDF verificados:
+        LFTSE/LISSSTE = Última Reforma DOF 15-01-2026 (Cámara Diputados, vigentes); NOM-035 DOF 23-10-2018.
+      · Recuperabilidad nuevos docs (tests/probe_laboral_append_recuperable.py, $0): 6/6 en top-12
+        (casi todos #1). Los 3 docs nuevos SÍ funcionan.
+
+>>> ⚠️ REGRESIÓN DE RECALL POR DILUCIÓN (P-LAB-1, ABIERTO, diagnosticado 2026-08-12 HANDOFF _12):
+    El harness_slang_recall.py bajó LABORAL de 1/3 → 0/3 tras el APPEND (baseline en
+    tests/_recall_baseline_pre_laboral.json). CAUSA RAÍZ = NO es pérdida de datos ni bug del APPEND:
+      · tests/_diag_laboral_perdida.py ($0): los 3 chunks gold LFT SIGUEN en metadata (art 15, 87,
+        48/50). Vectores LFT intactos (APPEND solo hace faiss.add, no re-encodea lo viejo).
+      · tests/_diag_laboral_coseno.py ($0): rank por COSENO CRUDO puro (sin BM25/RRF/pipeline) del
+        chunk gold LFT entre los 6008: "outsourcing"→#377 (score 0.404), "aguinaldo"→#3061 (0.151!),
+        "despido"→#16 (0.673). => El PROBLEMA ES EMBEDDING/RECALL VECTORIAL, no el pipeline: el
+        MiniLM no acerca el slang ciudadano ("cuanto me toca de aguinaldo") al texto legal formal
+        del artículo. Con 3 docs el ruido era menor y colaba por BM25/ventana; con 6 docs (+1404
+        chunks, muchos de LISSSTE/LFTSE con vocabulario solapado: "aguinaldo", "indemnización",
+        "trabajador") los gold LFT quedan sepultados. Es el MISMO patrón P2 (recall-por-slang) ya
+        documentado en FISCAL (RESICO): el fix diseñado es DICCIONARIO acrónimos/slang→forma-canónica
+        aplicado en carril escudo ANTES de FAISS/BM25 (ver HANDOFF _10 §4.B). Aplica IGUAL a LABORAL.
+      · IMPLICACIÓN: el APPEND es CORRECTO y se queda. La regresión del harness es un ARTEFACTO de
+        medición cruda ($0, sin reranker Haiku): en producción el reranker Haiku sobre pool=25 puede
+        rescatar el gold si entra al pool — PERO con coseno #377/#3061 NO entra al pool de 25, así que
+        el reranker tampoco lo salva. => El fix P2-slang es NECESARIO para que LFT slang funcione bien
+        con el corpus ampliado. NO revertir el APPEND.
+
+CORPUS OBJETIVO LABORAL (lista completa "qué debe tener" × estado real): ver HANDOFF_FISCAL_2026-08-12_10.md §3.
+Resumen por jerarquía: A. Constitución (Art 1, 123 A/B) + Tratados (8 Convenios OIT fundamentales,
+T-MEC Cap.23=LABORAL no COMEX, PIDESC) = rango constitucional post-2011. B. Leyes federales: LFT[✓],
+LSS/IMSS[✓], INFONAVIT[✓] YA indexados; LFTSE, LISSSTE [RAW falta indexar]; L.Datos Personales,
+L.Antidiscriminación [falta]. C. Fiscal/admin: CFF+LISR ya en FISCAL-SAT (X-RAMA, NO duplicar);
+NOM-035 [RAW]; resto NOMs STPS + Regl.Interior STPS [falta]. D. Jurisprudencia SCJN/TCC laboral
+[falta, fase2, índice -JURISPRUDENCIA separado, tipo=tesis]. E. CCT/Contratos-Ley/Regl.Interiores
+= doc-por-caso, NO al FAISS base (envenena recall). F. Doctrina [fase3 opcional], costumbre=vía
+jurisprudencia. Pitfalls transversales (librería MiniLM/IndexFlatIP, append-no-rebuild, versión-por-
+header-DOF, structured→JSON, tratados=constitucional, cross-rama CFF/LISR) en _10 §4.
