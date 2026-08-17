@@ -1,0 +1,113 @@
+{
+  "tag": "baseline_pre_laboral",
+  "ts": "2026-08-12 14:01:36",
+  "top_k": 12,
+  "global": [
+    4,
+    14
+  ],
+  "por_rama": {
+    "FISCAL-SAT": [
+      1,
+      7
+    ],
+    "COMEX": [
+      0,
+      2
+    ],
+    "LABORAL": [
+      1,
+      3
+    ],
+    "CONSUMIDOR": [
+      2,
+      2
+    ]
+  },
+  "detalle": [
+    [
+      "FISCAL-SAT",
+      "RESICO 113-G obligaciones/pagos",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "RESICO 113-G",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "prescripcion 146",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "caducidad 67",
+      "HIT",
+      2
+    ],
+    [
+      "FISCAL-SAT",
+      "EFOS 69-B",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "devolucion 22",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "deducciones 25/27",
+      "MISS",
+      null
+    ],
+    [
+      "COMEX",
+      "PAMA 153 pruebas y alegatos",
+      "MISS",
+      null
+    ],
+    [
+      "COMEX",
+      "PAMA 153",
+      "MISS",
+      null
+    ],
+    [
+      "LABORAL",
+      "subcontratacion 15 registro",
+      "HIT",
+      7
+    ],
+    [
+      "LABORAL",
+      "aguinaldo 87",
+      "MISS",
+      null
+    ],
+    [
+      "LABORAL",
+      "despido 48/50",
+      "MISS",
+      null
+    ],
+    [
+      "CONSUMIDOR",
+      "retracto 56",
+      "HIT",
+      2
+    ],
+    [
+      "CONSUMIDOR",
+      "publicidad 32",
+      "HIT",
+      5
+    ]
+  ]
+}
