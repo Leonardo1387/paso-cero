@@ -3681,6 +3681,17 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     else:
         query_retrieval_ley = query_juridica_loop
 
+    # FASE 4 LABORAL (P2-slang): expandir el lenguaje ciudadano coloquial a su
+    # forma canonica legal ANTES del retrieval de ley. El MiniLM no acerca
+    # "me corrieron"/"aguinaldo"/"infonavit" al texto formal de la LFT; esta
+    # expansion apende terminos canonicos a la query cruda. Gate seguro
+    # (AGENTS.md #1): expandir_query_slang SOLO tiene mapa para rama LABORAL;
+    # cualquier otra rama (vial, FISCAL-SAT, COMEX, CONSUMIDOR) recibe la query
+    # SIN CAMBIOS -> pipeline byte-identico. Solo aplica al carril escudo.
+    if _es_escudo:
+        from router import slang_laboral as _slang
+        query_retrieval_ley = _slang.expandir_query_slang(query_retrieval_ley, filtro_ciudad)
+
     # FIX C — semillas determinísticas por keyword. SOLO ruta vial: los mapas de
     # keywords->artículo y _ARTS_PRIORITARIOS son de CDMX y colisionan por número
     # con LFT/CCF/CFF. En Escudo Legal se desactivan (retrieval neutro).
