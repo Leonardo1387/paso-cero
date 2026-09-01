@@ -1725,7 +1725,17 @@ def _normalizar_para_match(texto: str) -> str:
 # la omision de Q8). Colapsa ambos lados a "N a M veces" antes de comparar.
 # Tambien equipara "veces la cuota diaria" con "veces". $0, determinista, GLOBAL;
 # no toca recuperacion ni re-chunkea. Se aplica a respuesta y contexto.
-_PAT_RANGO_DASH  = re.compile(r"(\d+)\s*[-\u2013\u2014]\s*(\d+)")
+#
+# R1i (Ago 2026, DL9 LABORAL) — GUARD: el patron original DESTRUIA los IDs de
+# articulo compuestos ANTES de que el extractor los viera: 'NOM035STPS2018-5.3'
+# -> 'NOM035STPS2018 a 5.3' (el \d+-\d+ matcheaba '2018-5' dentro del token),
+# causando el veto-falso de DL9 aunque R1h/R1i cosechaban bien offline. El guion
+# de rango de monto REAL siempre viene precedido de espacio/puntuacion; el de un
+# ID compuesto viene pegado a letras ('STPS2018-5.3', 'TMEC4-4.5'). Lookbehind
+# negativo a letra => los rangos reales ('100-150 veces') se siguen colapsando y
+# los IDs compuestos sobreviven a la normalizacion. Verificado $0:
+# scripts/_diag_dl9_guardrail.py (DL9) y bateria de montos intacta.
+_PAT_RANGO_DASH  = re.compile(r"(?<![A-Za-z0-9])(\d+)\s*[-\u2013\u2014]\s*(\d+)")
 _PAT_VECES_CUOTA = re.compile(r"veces\s+la\s+cuota\s+diaria")
 
 # ---------------------------------------------------------------------------

@@ -41,9 +41,34 @@ __all__ = [
 # Consolidado de R1d/R1e/R1f (search.py L4909). 'TMEC\d+' cubre 'TMEC4-...'.
 # 'ANEXO\d+DELASRGC' cubre ANEXO1/ANEXO5 de un golpe. 'NOM\d+' (R2, Ago 2026)
 # cubre 'NOM068-5.3' -> '5.3' para que un numeral de NOM citado en prosa matchee.
+#
+# R1h (Ago 2026, DL9 LABORAL) — AUDITORÍA $0 (scripts/_diag_prefijos_dl9.py)
+# encontró 27 familias de prefijo HUÉRFANAS que este regex NO reconocía y que
+# por tanto el guardrail podía VETAR en falso (misma clase que R1d/R1e/R1f;
+# caso raíz: metadata LABORAL 'NOM035STPS2018-5.3' vs cita 'numeral 5.3').
+# Agregadas, permit-only, MISMISMO orden de especificidad (alternativa más
+# específica ANTES de la general, porque el regex elige la primera que matchea
+# en cada posición):
+#   - NOM con código compuesto: NOM\d+[A-Z0-9]+ ANTES de NOM\d+ (regex NFA:
+#     'NOM035STPS2018-' matchea la compuesta; 'NOM068-' cae a NOM\d+ porque el
+#     sufijo alfanumérico exige al menos un char tras los dígitos y el '-' lo
+#     impide). [A-Z0-9]+ cubre códigos con letras Y dígitos alternados
+#     ('SSA1SCFI', 'SCFI2004', '051SCFISSA1'). Cubre NOM035STPS2018 (LABORAL,
+#     204ch), NOM141SSA1SCFI/NOM050SCFI2004/NOM051SCFISSA1/NOM004SCFI2006/
+#     NOM024SCFI2013/NOM015SCFI2007 (COMEX, 261ch).
+#   - ANEXO\d+DELASRG ANTES de ANEXO\d+DELASRGC: cubre ANEXOs 11/12/15/16/18/
+#     19/24/25/26/30 'DELASRG' (COMEX, 136ch) sin romper los 'DELASRGC'.
+#   - GUIACOMPLETOCA / REGLASCOMPLEME / REGLASGENERALE (COMEX, 50ch).
+#   - SICT (CARRETERAS-FEDERAL-B2B, 188ch, reglamentos SCT curados).
+#   - ÉPOCAS de jurisprudencia VI|VII|VIII|IX como prefijo ('VIII-CASE-2CE-7'):
+#     los índices -JURISPRUDENCIA guardan IDs sintéticos con época romana al
+#     frente; quitarla deja el resto del ID (permit-only). Van ANTES de nada
+#     más; la alternativa \b no aplica aquí porque el regex es anclado ^.
 _RE_PREFIJO_COLECCION = re.compile(
     r"^(?:RGCE|RMF|INSTRUCTIVOCOM|IMMEX|SA|AERO|TABULADOR|TMEC\d+|TMEC"
-    r"|ANEXO\d+DELASRGC|ANEXO20GUIADEL|CARTAPORTE|NOTASNACIONALE|DOFLIGIE|NOM\d+)-",
+    r"|ANEXO\d+DELASRGC|ANEXO20GUIADEL|ANEXO\d+DELASRG|CARTAPORTE"
+    r"|NOTASNACIONALE|DOFLIGIE|GUIACOMPLETOCA|REGLASCOMPLEME|REGLASGENERALE"
+    r"|SICT|NOM\d+[A-Z0-9]+|NOM\d+|VIII|VII|VI|IX)-",
     re.I,
 )
 
@@ -159,6 +184,55 @@ _RE_CITA_ID = re.compile(
 # el prefijo NOM\d+ de _RE_PREFIJO_COLECCION (el numeral 5.3 lo cosecha _RE_CITA_ID).
 _RE_NOM = re.compile(r"\bNOM-?(\d+)\b", re.I)
 
+# ---------------------------------------------------------------------------
+# R1i (Ago 2026, DL9 LABORAL post-R1h) — el borrador de Sonnet SÍ citaba bien
+# ("FUENTE: Art. NOM035STPS2018-7.1, 5.3, 5.8, 7.6, 7.8, 7.9") pero el
+# extractor solo cosechó {'NOM035','NOM030','035','030'} -> intersección vacía
+# -> veto $0 (diag scripts/_diag_dl9_guardrail.py). DOS huecos estructurales:
+#   (a) ID con prefijo de colección tras la palabra-guía: todas las alternativas
+#       de _RE_CITA_ID empiezan con \d+, así que "Art. NOM035STPS2018-7.1" no
+#       cosechaba NADA (el token empieza con letra).
+#   (b) hermanos de lista de cita: "Art. X-7.1, 5.3, 5.8, 7.6" — los numerales
+#       tras coma NO tienen palabra-guía propia y se perdían.
+# Fix GLOBAL (no por-caso), permit-only, mismo caracter que R1/R1b..R1h: solo
+# puede convertir veto-falso -> permitir; jamás inventa un número ajeno (los 3
+# guards anti-alucinación corren ARRIBA en validar_groundedness y no se tocan).
+#
+# Tokens de ID citable, dos variantes:
+#   _TOK_ID_COMPLETO — primera posición tras palabra-guía (admite entero pelado,
+#       necesario para la no-regresión vial "artículo 62").
+#   _TOK_ID_LISTA — hermanos tras coma/'y': SOLO formas distintivas (prefijo de
+#       colección, punteado, sufijo, bis, ordinal). SIN entero pelado: un entero
+#       suelto tras coma puede ser año/monto/días de prosa incidental y cosecharlo
+#       abriría superficie de match espurio (ver PITFALL en autotest).
+_TOK_PREFIJADO = r"[A-Z]{2,}[A-Z0-9]*-(?:\d+(?:\.\d+)*|s\d+)"  # NOM035STPS2018-7.1, TMEC4-4.5, IMMEX-s19
+_TOK_PUNTEADO  = r"\d+(?:\.\d+)+"                              # 2.5.1, 7.1.2, 5.3
+_TOK_SUFIJO    = r"\d+\s*-\s*[A-Za-z]{1,4}\b"                  # 13-A, 29-A
+_TOK_BIS       = r"\d+\s+bis\b"                                # 137 bis
+_TOK_ORDINAL   = r"\d+\s*[oº]\b"                               # 6o, 1o, 2º
+_TOK_ENTERO    = r"\d+"                                        # 62, 167
+
+_TOK_ID_COMPLETO = "|".join(
+    [_TOK_PREFIJADO, _TOK_PUNTEADO, _TOK_SUFIJO, _TOK_BIS, _TOK_ORDINAL, _TOK_ENTERO])
+_TOK_ID_LISTA = "|".join(
+    [_TOK_PREFIJADO, _TOK_PUNTEADO, _TOK_SUFIJO, _TOK_BIS, _TOK_ORDINAL])
+
+_RE_CITA_ID = re.compile(
+    r"\b(?:art[íi]culos?|art\.?|regla|numeral|apartado|inciso|fracci[óo]n(?:es)?)\s*"
+    r"((?:" + _TOK_ID_COMPLETO + r"))"
+    r"((?:\s*[,y]\s*(?:" + _TOK_ID_LISTA + r"))*)",  # R1i(b): lista de cita
+    re.I,
+)
+_RE_TOK_LISTA = re.compile(_TOK_ID_LISTA, re.I)
+
+# R1i(a+) — ID con prefijo de colección es INEQUÍVOCO (un año/monto/día nunca
+# tiene la forma LETRAS-dígitos.punteados), así que se cosecha GLOBALMENTE, sin
+# palabra-guía. Cubre "FUENTE: NOM035STPS2018-7.1 ..." y prosa técnica. El
+# matching permit-only lo sigue haciendo expandir_conjunto: un token espurio de
+# prosa (ej. 'STPS-2009' dentro de 'NOM-035-STPS-2009') solo produce formas que
+# no matchean ningún numeral del contexto -> inocuo.
+_RE_ID_COLECCION = re.compile(r"\b(?:" + _TOK_PREFIJADO + r")\b", re.I)
+
 
 def extraer_ids_de_texto(texto: str) -> set:
     """Cosecha TODOS los IDs citables (familias numéricas) de un texto —
@@ -177,8 +251,20 @@ def extraer_ids_de_texto(texto: str) -> set:
         tok = tok.replace("º", "o")
         if tok:
             ids.add(tok)
+        # R1i(b): hermanos de la lista de cita ("Art. X-7.1, 5.3, 5.8 ...").
+        cola = m.group(2)
+        if cola:
+            for m2 in _RE_TOK_LISTA.finditer(cola):
+                t2 = normalizar_id_articulo(m2.group(0)).replace("º", "o")
+                if t2:
+                    ids.add(t2)
     for m in _RE_NOM.finditer(texto):
         ids.add("NOM" + m.group(1))
+    # R1i(a+): IDs con prefijo de colección, inequívocos, sin palabra-guía.
+    for m in _RE_ID_COLECCION.finditer(texto):
+        tok = normalizar_id_articulo(m.group(0))
+        if tok:
+            ids.add(tok)
     return ids
 
 
@@ -299,6 +385,38 @@ def _autotest() -> int:
     # R2 NO-REGRESION VIAL end-to-end: el path vial ve el MISMO '62' de antes.
     if extraer_ids_de_texto("el artículo 62 dispone") != {"62"}:
         fallos.append(f"NO-REGRESION VIAL: extraer('...art 62...')={extraer_ids_de_texto('el artículo 62 dispone')} != {{'62'}}")
+
+    # R1i (DL9 LABORAL) — (a) ID con prefijo de colección tras palabra-guía y
+    # (b) hermanos de lista de cita. Fixture: borrador REAL descartado de DL9.
+    _borrador_dl9 = (
+        "FUENTE: Art. NOM035STPS2018-7.1, 5.3, 5.8, 7.6, 7.8, 7.9 — NOM-035-STPS-2018"
+    )
+    _ids_dl9 = extraer_ids_de_texto(_borrador_dl9)
+    for _debe in ("NOM035STPS2018-7.1", "5.3", "5.8", "7.6", "7.8", "7.9"):
+        if _debe not in _ids_dl9:
+            fallos.append(f"R1i: extraer(borrador DL9) no trae {_debe!r}: {sorted(_ids_dl9)}")
+    # Variante en MINÚSCULAS (validar_groundedness normaliza la respuesta antes de extraer).
+    _ids_dl9_lc = extraer_ids_de_texto(_borrador_dl9.lower())
+    if not (_ids_dl9_lc & {"nom035stps2018-7.1", "5.3"}):
+        fallos.append(f"R1i minúsculas: {sorted(_ids_dl9_lc)} no trae nom035stps2018-7.1 y 5.3")
+    # End-to-end: el borrador DL9 (expandido) DEBE intersectar la metadata NOM035.
+    _ctx_nom = expandir_conjunto({"NOM035STPS2018-5.3", "NOM035STPS2018-7.1",
+                                  "NOM035STPS2018-7.6", "NOM035STPS2018-7.8"})
+    if not (expandir_conjunto(_ids_dl9) & _ctx_nom):
+        fallos.append(f"R1i E2E: borrador DL9 no matchea metadata NOM035: "
+                      f"{sorted(expandir_conjunto(_ids_dl9))} vs {sorted(_ctx_nom)}")
+    # R1i anti-leak: entero pelado tras coma NO se cosecha (puede ser año/monto);
+    # y un token de prosa tipo 'STPS-2009' no matchea contexto NOM035.
+    _ids_coma = extraer_ids_de_texto("el artículo 62, y en 2026 pagó 5000")
+    if "2026" in _ids_coma or "5000" in _ids_coma:
+        fallos.append(f"R1i anti-leak: cosechó entero tras coma: {sorted(_ids_coma)}")
+    _ctx_nom35 = expandir_conjunto({"NOM035STPS2018-5.3"})
+    _resp_nom30 = expandir_conjunto(extraer_ids_de_texto("conforme a la NOM-030-STPS-2009"))
+    if _ctx_nom35 & _resp_nom30:
+        fallos.append(f"R1i anti-leak: NOM-030 matcheó contexto NOM035: {sorted(_ctx_nom35 & _resp_nom30)}")
+    # Anti-fuga inventado sigue bloqueado con el extractor nuevo.
+    if expandir_conjunto({"NOM035STPS2018-5.3"}) & expandir_conjunto(extraer_ids_de_texto("según el artículo 999 inventado")):
+        fallos.append("R1i anti-fuga: art 999 inventado matcheó contexto NOM035")
 
     # R2 ANTI-FUGA: un número pelado SIN palabra-guía (año, monto) NO se cosecha;
     # y una clave/numero inventado no matchea contexto real.
