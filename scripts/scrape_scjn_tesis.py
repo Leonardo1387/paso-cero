@@ -56,10 +56,46 @@ RAMA_CONFIG = {
     #     "epocas": ["210", "200"],   # solo post-reforma 2019
     #     ...
     # },
-    # "CORPORATIVO": {
-    #     "epocas": ["210", "200", "100"],  # contratos/M&A — principios estables
-    #     ...
-    # },
+    "CORPORATIVO": {
+        # 12a + 11a + 10a: derecho societario/contratos/M&A — principios estables
+        # (LGSM, CCom, LGTOC tienen núcleos que llevan décadas vigentes).
+        # Casos reales de la batería 2026-09-01: acciones voto restringido,
+        # fideicomiso zona restringida, responsabilidad solidaria en fusión.
+        "epocas": ["210", "200", "100"],
+        "terminos": ["sociedades mercantiles", "ley general de sociedades mercantiles",
+                     "accionistas", "acciones voto restringido", "asamblea de accionistas",
+                     "administrador unico", "acta constitutiva", "codigo de comercio",
+                     "titulos de credito", "concurso mercantil",
+                     "fusion de sociedades", "escision de sociedades",
+                     "inversion extranjera", "propiedad industrial marcas"],
+        "out_dir": ROOT / "corpus" / "CORPORATIVO_JURIS" / "raw",
+        "out_file": "tesis_scjn_corporativo.jsonl",
+    },
+    "LABORAL": {
+        # Solo 12a + 11a: la reforma laboral 2019 rompe criterios previos
+        # (justicia laboral, outsourcing, vacaciones dignas).
+        "epocas": ["210", "200"],
+        "terminos": ["ley federal del trabajo", "despido injustificado",
+                     "indemnizacion constitucional", "relacion laboral",
+                     "subcontratacion outsourcing", "tribunales laborales",
+                     "negociacion colectiva", "salario remuneracion",
+                     "vacaciones dignas", "riesgos de trabajo"],
+        "out_dir": ROOT / "corpus" / "LABORAL_JURIS" / "raw",
+        "out_file": "tesis_scjn_laboral.jsonl",
+    },
+    "CONSUMIDOR": {
+        # 12a + 11a + 10a: LFPC tiene núcleos estables (contratos de adhesión,
+        # ofertas, garantías). Casos reales 2026-09-01: precio error manifiesto,
+        # renovaciones automáticas, acciones colectivas.
+        "epocas": ["210", "200", "100"],
+        "terminos": ["ley federal de proteccion al consumidor", "PROFECO",
+                     "contrato de adhesion", "clausulas abusivas",
+                     "derechos del consumidor", "oferta publica",
+                     "garantia de productos", "accion colectiva",
+                     "renovacion automatica", "comercio electronico"],
+        "out_dir": ROOT / "corpus" / "CONSUMIDOR_JURIS" / "raw",
+        "out_file": "tesis_scjn_consumidor.jsonl",
+    },
 }
 
 # Epocas SCJN por id:  210=12a (2021+), 200=11a (2021 transicion),
@@ -120,18 +156,27 @@ def scrape_rama(rama: str, dry_run: bool = False, headless: bool = True):
 
         # 2. Scraper de listado via API
         def api_post(endpoint: str, body: dict) -> dict:
-            """POST a la API desde el contexto del browser (con cookies validas)."""
-            result = page.evaluate(
-                """([url, body]) => {
-                    return fetch(url, {
-                        method: 'POST',
-                        headers: {'Accept': 'application/json', 'Content-Type': 'application/json'},
-                        body: JSON.stringify(body)
-                    }).then(r => r.json());
-                }""",
-                [endpoint, body]
-            )
-            return result
+            """POST a la API desde el contexto del browser (con cookies validas).
+            FIX 2026-09-01: retry con backoff — Incapsula/servidor a veces devuelve
+            cuerpo vacio ('Unexpected end of JSON input') en el primer request."""
+            last_err: Exception = RuntimeError("api_post sin intentos")
+            for intento in range(3):
+                try:
+                    result = page.evaluate(
+                        """([url, body]) => {
+                            return fetch(url, {
+                                method: 'POST',
+                                headers: {'Accept': 'application/json', 'Content-Type': 'application/json'},
+                                body: JSON.stringify(body)
+                            }).then(r => r.json());
+                        }""",
+                        [endpoint, body]
+                    )
+                    return result
+                except Exception as e:
+                    last_err = e
+                    time.sleep(1.5 * (intento + 1))
+            raise last_err
 
         def api_get(endpoint: str) -> dict:
             """GET a la API desde el contexto del browser."""

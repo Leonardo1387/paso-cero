@@ -892,3 +892,48 @@ header-DOF, structured→JSON, tratados=constitucional, cross-rama CFF/LISR) en 
   mitad de número); (3) en listas de cita no cosechar entero pelado tras coma; (4) search.py
   acumula hunks sin commitear de VARIOS tracks: verificar `git diff` y commitear SOLO el hunk
   propio (`git apply --cached` de patch parcial).
+
+## BOOST DOCS-NOMBRADOS CORPORATIVO + GATE LABORAL-JURIS + RETRY SCJN (2026-09-01, HANDOFF _21)
+
+- BUG 1 — MISS COR1 (12 casos reales 2026-09-01): "acciones voto restringido / inversión
+  extranjera" en CORPORATIVO recuperaba Ley_del_Mercado_de_Valores + Ley_de_Concursos_Mercantiles
+  en el top, NO la LGSM/LIE. Causa raíz: la rama CORPORATIVO NO tenía bloque en
+  router/documentos_nombrados.py (solo FISCAL-SAT y COMEX tenían mapa) → sin boost determinista,
+  los docs saturadores de 2,555/782 chunks aplastan a LGSM (493) / LIE (451) en el top-K.
+- FIX 1 ($0): bloque _DOCS_POR_RAMA["CORPORATIVO"] con 12 reglas regex→matchers, nombres
+  `documento` VERBATIM de 07-index/CORPORATIVO/metadata.json (verificados en el mismo commit).
+  El gate del boost es genérico ("la rama tiene mapa") — no toca vial/CDMX (pipeline byte-identico).
+  Evidencia: tests/probe_casos_20260901.py COR1 pasó MISS→HIT (11/12; el único MISS restante es
+  CMX2, fallo preexistente conocido del track COMEX).
+- BUG 2 (latente) — filtro _es_tesis_solo_laboral (FIX #25-TAREA2) en _recuperar_tesis_juris:
+  excluye tesis de materia exclusivamente laboral del pool de candidatos. Correcto para
+  COMEX/FISCAL (ruido), pero al montar 07-index/LABORAL-JURISPRUDENCIA TODAS las tesis serían
+  laborales → iv=[] → return [] → índice laboral inutilizable en producción.
+- FIX 2 ($0, search.py ~L2546): `if filtro == "LABORAL": iv = list(range(len(registros_j)))`
+  (sin filtro). Gated por existencia del índice: sin 07-index/LABORAL-JURISPRUDENCIA el branch es
+  inalcanzable → COMEX/FISCAL/vial byte-identicos. Verificado con probe_juris_retrieval.py
+  (TODO OK) tras el cambio.
+- BUG 3 — SCJN api_post devolvía cuerpo vacío ("Unexpected end of JSON input") en ~2/14 términos
+  del primer intento. FIX ($0): retry x3 con backoff 1.5s·(n+1) dentro de api_post. Evidencia:
+  dry-run pre-fix: 'sociedades mercantiles' ERROR; post-fix el scrape real guarda 120+98 tesis
+  de esos mismos términos.
+- CÓMO VERIFICAR ($0): `ANTHROPIC_API_KEY= ./venv/bin/python tests/probe_casos_20260901.py`
+  (12 casos reales, esperado 11 HIT / 1 MISS CMX2) + `./venv/bin/python tests/probe_juris_retrieval.py`
+  + `./venv/bin/python tests/probe_corporativo_sanidad.py`.
+- TRANSFERIBLE: SÍ — el patrón "rama escudo nueva ⇒ SIEMPRE añadir bloque en
+  documentos_nombrados.py con nombres verbatim de metadata.json" aplica a toda rama futura
+  (CONSUMIDOR, LABORAL...). Y el patrón "filtro de ruido por materia NO debe aplicar a la rama
+  dueña de esa materia" es general (idempotente al añadir -JURISPRUDENCIA por rama).
+
+## RAMAS DE JURISPRUDENCIA NUEVAS (2026-09-01): CORPORATIVO / LABORAL / CONSUMIDOR
+
+- Scraper extendido: scrape_scjn_tesis.py + scrape_tfja_tesis.py con RAMA_CONFIG para las 3 ramas
+  nuevas (CORPORATIVO/LABORAL/CONSUMIDOR), épocas elegidas por criterio de vigencia:
+  · CORPORATIVO y CONSUMIDOR: 10a+11a+12a SCJN (núcleos estables: LGSM/CCom/LFPC llevan décadas);
+    TFJA VII+VIII+IX (IMPI, competencia económica, multas PROFECO).
+  · LABORAL: solo 11a+12a SCJN (reforma 2019 rompe criterios previos); TFJA VIII+IX (IMSS/INFONAVIT).
+- jsonl_to_pipeline_input.py: RAW_DIR extendido (CORPORATIVO/LABORAL/CONSUMIDOR). El build es
+  `bash scripts/_build_juris.sh <RAMA>` → 07-index/<RAMA>-JURISPRUDENCIA/ (índice NUEVO y AISLADO,
+  embeddings locales $0). La inyección en producción es automática (gate por existencia del índice
+  en _recuperar_tesis_juris; R2 hizo el guardrail clave-aware universal — sin gate por rama).
+- El filtro _es_tesis_solo_laboral de FIX #25 NO aplica a LABORAL (fix 2026-09-01, ver arriba).

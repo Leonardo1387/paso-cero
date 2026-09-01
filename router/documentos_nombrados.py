@@ -103,6 +103,37 @@ _DOCS_POR_RAMA: Dict[str, List[Tuple[str, List[str]]]] = {
         (r"ley federal de derechos|\blfd\b",
             ["LFD"]),
     ],
+    # CORPORATIVO (2026-09-01): nombres `documento` verbatim de
+    # 07-index/CORPORATIVO/metadata.json (handoff _20). Fix del MISS COR1
+    # (acciones voto restringido): sin boost, LMV/LCM aplastaban a LGSM.
+    "CORPORATIVO": [
+        (r"sociedades mercantiles|ley general de sociedades mercantiles|\blgsm\b|"
+         r"sociedad anonima|accionistas|asamblea de accionistas|administrador unico|"
+         r"acta constitutiva|fusion de sociedades|escision de sociedades",
+            ["Ley_General_de_Sociedades_Mercantiles"]),
+        (r"codigo de comercio|comerciantes|actos de comercio|registro publico de comercio",
+            ["Codigo_de_Comercio"]),
+        (r"concurso mercantil|\blcm\b",
+            ["Ley_de_Concursos_Mercantiles"]),
+        (r"competencia economica|practicas monopolicas|\blfce\b|cofece|concentracion economica",
+            ["Ley_Federal_de_Competencia_Economica"]),
+        (r"propiedad industrial|marcas?|patentes?|signos distintivos|\blfppi\b|impi",
+            ["Ley_Federal_de_Proteccion_a_la_Propiedad_Industrial"]),
+        (r"titulos de credito|letra de cambio|cheque|\blgtoc\b",
+            ["Ley_General_de_Titulos_y_Operaciones_de_Credito"]),
+        (r"instituciones de credito|banca multiple|\blic\b",
+            ["Ley_de_Instituciones_de_Credito"]),
+        (r"inversion extranjera|\blie\b|capital extranjero|zona restringida",
+            ["Ley_de_Inversion_Extranjera"]),
+        (r"mercado de valores|casas de bolsa|\blmv\b",
+            ["Ley_del_Mercado_de_Valores"]),
+        (r"sociedades cooperativas|\blgsc\b|cooperativa",
+            ["Ley_General_de_Sociedades_Cooperativas"]),
+        (r"procedimientos civiles|accion(es)? colectiva|\bcfpc\b",
+            ["Codigo_Federal_de_Procedimientos_Civiles"]),
+        (r"terrenos rusticos|zonas restringidas|articulo 27",
+            ["Constitucion_Art25_28"]),
+    ],
 }
 
 # Regex precompilados por rama (una sola vez a la importación).

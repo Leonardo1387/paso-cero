@@ -42,6 +42,9 @@ import pipeline as P  # noqa: E402
 RAW_DIR = {
     "COMEX": ROOT / "corpus/COMEX_JURIS/raw",
     "FISCAL-SAT": ROOT / "corpus/FISCAL_JURIS/raw",
+    "CORPORATIVO": ROOT / "corpus/CORPORATIVO_JURIS/raw",
+    "LABORAL": ROOT / "corpus/LABORAL_JURIS/raw",
+    "CONSUMIDOR": ROOT / "corpus/CONSUMIDOR_JURIS/raw",
 }
 
 

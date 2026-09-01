@@ -2543,8 +2543,16 @@ def _recuperar_tesis_juris(filtro_ciudad: str, query_juridica: str,
         # FIX #25-TAREA2: excluir tesis puramente laborales del universo de candidatos
         # ANTES de rankear (ruido en ramas fiscal/comex; robaban slots de CUOTA_TESIS).
         # Gated: solo corre en ramas con indice -JURISPRUDENCIA. Preserva materia mixta.
-        iv = [i for i, reg in enumerate(registros_j)
-              if not _es_tesis_solo_laboral(reg.get("materia", ""))]
+        # FIX 2026-09-01 (CORPORATIVO/LABORAL-JURIS): el filtro NO aplica cuando la
+        # rama ES LABORAL — ahi TODAS las tesis son laborales por definicion y el
+        # filtro dejaria el indice vacio (iv=[] -> return []). Sin indice
+        # LABORAL-JURISPRUDENCIA este branch es inalcanzable (gate arriba), asi que
+        # las ramas existentes quedan byte-identicas.
+        if filtro == "LABORAL":
+            iv = list(range(len(registros_j)))
+        else:
+            iv = [i for i, reg in enumerate(registros_j)
+                  if not _es_tesis_solo_laboral(reg.get("materia", ""))]
         if not iv:
             return []
         k_pool = min(max(k * 4, 24), len(iv))

@@ -59,14 +59,40 @@ RAMA_CONFIG = {
         "out_file": "tesis_tfja_fiscal.jsonl",
     },
     # Plantilla ramas futuras:
-    # "LABORAL": {
-    #     "epocas": ["9"],            # solo post-reforma 2019
-    #     ...
-    # },
-    # "CORPORATIVO": {
-    #     "epocas": ["9", "8", "7"],  # contratos/M&A — principios estables
-    #     ...
-    # },
+    # (ninguna pendiente)
+    "CORPORATIVO": {
+        # IX + VIII + VII: contratos/M&A — principios estables. El TFJA ve poca
+        # materia societaria (es administrativa-fiscal), pero sí: competencia
+        # económica, propiedad industrial (IMPI), concursos mercantiles.
+        "epocas": ["9", "8", "7"],
+        "terminos": ["propiedad industrial", "instituto mexicano de la propiedad industrial",
+                     "competencia economica", "concurso mercantil",
+                     "sociedades mercantiles", "comision federal de competencia",
+                     "marcas registros", "titulos de credito", "acta constitutiva"],
+        "out_dir": ROOT / "corpus" / "CORPORATIVO_JURIS" / "raw",
+        "out_file": "tesis_tfja_corporativo.jsonl",
+    },
+    "LABORAL": {
+        # IX + VIII: solo criterios administrativos laborales post-reforma 2019.
+        # La justicia del trabajo en SCJN; el TFJA ve IMSS/INFONAVIT/sanciones STPS.
+        "epocas": ["9", "8"],
+        "terminos": ["ley federal del trabajo", "seguro social imss",
+                     "infonavit", "multa laboral", "inspeccion del trabajo",
+                     "riesgos de trabajo", "subcontratacion registro"],
+        "out_dir": ROOT / "corpus" / "LABORAL_JURIS" / "raw",
+        "out_file": "tesis_tfja_laboral.jsonl",
+    },
+    "CONSUMIDOR": {
+        # IX + VIII + VII: multas PROFECO y procedimientos del consumidor son
+        # materia administrativa del TFJA.
+        "epocas": ["9", "8", "7"],
+        "terminos": ["procuraduria federal del consumidor", "PROFECO",
+                     "ley federal de proteccion al consumidor",
+                     "contratos de adhesion", "clausulas abusivas",
+                     "derechos del consumidor", "garantia productos"],
+        "out_dir": ROOT / "corpus" / "CONSUMIDOR_JURIS" / "raw",
+        "out_file": "tesis_tfja_consumidor.jsonl",
+    },
 }
 
 BASE_URL = "https://www.tfja.gob.mx"
