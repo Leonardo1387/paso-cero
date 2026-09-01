@@ -1523,7 +1523,7 @@ SYSTEM_PROMPT = (
 # al meta para que el guardrail trate estos corpus como namespace ajeno a CDMX.
 # La ruta CDMX/vial queda intacta byte a byte (solo se activa por nombre de corpus).
 # ---------------------------------------------------------------------------
-CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX"}
+CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX", "CORPORATIVO"}
 # PALANCA 2 (handoff FISCAL #4 §5 OPCIÓN A, autorizada por el usuario):
 # En el path ESCUDO, usar la query CRUDA (no la traducida por Haiku) para el
 # retrieval de ley — extiende el criterio del carril neutro que la sonda $0 probó
@@ -3701,6 +3701,8 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     if _es_escudo:
         from router import slang_laboral as _slang
         query_retrieval_ley = _slang.expandir_query_slang(query_retrieval_ley, filtro_ciudad)
+        from router import slang_corporativo as _slang_corp
+        query_retrieval_ley = _slang_corp.expandir_query_slang(query_retrieval_ley, filtro_ciudad)
 
     # FIX C — semillas determinísticas por keyword. SOLO ruta vial: los mapas de
     # keywords->artículo y _ARTS_PRIORITARIOS son de CDMX y colisionan por número

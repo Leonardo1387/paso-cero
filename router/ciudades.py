@@ -152,7 +152,7 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
     # Colecciones gateadas por entitlement B2B
     SOLO_B2B = {"CARRETERAS-FEDERAL-B2B"}
     # Colecciones solo visibles para el admin (escudo legal — en beta, sin abrir al publico aun)
-    SOLO_ADMIN = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX"}
+    SOLO_ADMIN = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX", "CORPORATIVO"}
 
     out: List[str] = []
     # CDMX (layout legacy o dedicado)

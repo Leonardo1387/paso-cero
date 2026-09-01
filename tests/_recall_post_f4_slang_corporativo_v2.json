@@ -1,0 +1,177 @@
+{
+  "tag": "post_f4_slang_corporativo_v2",
+  "ts": "2026-09-01 13:16:53",
+  "top_k": 12,
+  "global": [
+    14,
+    24
+  ],
+  "por_rama": {
+    "FISCAL-SAT": [
+      1,
+      7
+    ],
+    "COMEX": [
+      0,
+      2
+    ],
+    "LABORAL": [
+      3,
+      3
+    ],
+    "CONSUMIDOR": [
+      2,
+      2
+    ],
+    "CORPORATIVO": [
+      8,
+      10
+    ]
+  },
+  "detalle": [
+    [
+      "FISCAL-SAT",
+      "RESICO 113-G obligaciones/pagos",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "RESICO 113-G",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "prescripcion 146",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "caducidad 67",
+      "HIT",
+      2
+    ],
+    [
+      "FISCAL-SAT",
+      "EFOS 69-B",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "devolucion 22",
+      "MISS",
+      null
+    ],
+    [
+      "FISCAL-SAT",
+      "deducciones 25/27",
+      "MISS",
+      null
+    ],
+    [
+      "COMEX",
+      "PAMA 153 pruebas y alegatos",
+      "MISS",
+      null
+    ],
+    [
+      "COMEX",
+      "PAMA 153",
+      "MISS",
+      null
+    ],
+    [
+      "LABORAL",
+      "subcontratacion 15 registro",
+      "HIT",
+      2
+    ],
+    [
+      "LABORAL",
+      "aguinaldo 87",
+      "HIT",
+      1
+    ],
+    [
+      "LABORAL",
+      "despido 48/50",
+      "HIT",
+      2
+    ],
+    [
+      "CONSUMIDOR",
+      "retracto 56",
+      "HIT",
+      2
+    ],
+    [
+      "CONSUMIDOR",
+      "publicidad 32",
+      "HIT",
+      5
+    ],
+    [
+      "CORPORATIVO",
+      "SA constitución 87",
+      "HIT",
+      1
+    ],
+    [
+      "CORPORATIVO",
+      "escritura constitutiva 91",
+      "HIT",
+      7
+    ],
+    [
+      "CORPORATIVO",
+      "administradores 10",
+      "HIT",
+      2
+    ],
+    [
+      "CORPORATIVO",
+      "RPPC 18",
+      "HIT",
+      1
+    ],
+    [
+      "CORPORATIVO",
+      "concurso mercantil 2o",
+      "MISS",
+      null
+    ],
+    [
+      "CORPORATIVO",
+      "marca 170",
+      "MISS",
+      null
+    ],
+    [
+      "CORPORATIVO",
+      "patente 2",
+      "HIT",
+      4
+    ],
+    [
+      "CORPORATIVO",
+      "monopolios 2",
+      "HIT",
+      2
+    ],
+    [
+      "CORPORATIVO",
+      "títulos de crédito 1o",
+      "HIT",
+      2
+    ],
+    [
+      "CORPORATIVO",
+      "inversión extranjera 4o",
+      "HIT",
+      1
+    ]
+  ]
+}

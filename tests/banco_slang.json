@@ -6,25 +6,205 @@
     "regla_gold": "consulta MAL solo si el doc gold ESTA indexado (verificado a $0 contra 07-index/<RAMA>/metadata.json)"
   },
   "FISCAL-SAT": [
-    {"slang": "cuales son las obligaciones de los resico", "gold_doc": "Ley_ISR", "concepto": "RESICO 113-G obligaciones/pagos", "huellas": ["determinaran los pagos mensuales considerando el total de los ingresos"]},
-    {"slang": "obligaciones del regimen simplificado de confianza", "gold_doc": "Ley_ISR", "concepto": "RESICO 113-G", "huellas": ["determinaran los pagos mensuales considerando el total de los ingresos"]},
-    {"slang": "en cuanto tiempo prescribe un credito fiscal", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "prescripcion 146", "huellas": ["el credito fiscal se extingue por prescripcion en el termino de cinco anos"]},
-    {"slang": "cuando caducan las facultades del sat para revisar", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "caducidad 67", "huellas": ["las facultades de las autoridades fiscales para determinar las contribuciones o aprovechamientos"]},
-    {"slang": "que pasa si me meten a la lista de efos del 69-b", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "EFOS 69-B", "huellas": ["cuando la autoridad fiscal detecte que un contribuyente ha estado emitiendo comprobantes sin contar con los activos"]},
-    {"slang": "como pido la devolucion de mi saldo a favor", "gold_doc": "Codigo_Fiscal_Federacion", "concepto": "devolucion 22", "huellas": ["las autoridades fiscales devolveran las cantidades pagadas indebidamente"]},
-    {"slang": "que gastos puedo deducir en el isr", "gold_doc": "Ley_ISR", "concepto": "deducciones 25/27", "huellas": ["los contribuyentes podran efectuar las deducciones siguientes"]}
+    {
+      "slang": "cuales son las obligaciones de los resico",
+      "gold_doc": "Ley_ISR",
+      "concepto": "RESICO 113-G obligaciones/pagos",
+      "huellas": [
+        "determinaran los pagos mensuales considerando el total de los ingresos"
+      ]
+    },
+    {
+      "slang": "obligaciones del regimen simplificado de confianza",
+      "gold_doc": "Ley_ISR",
+      "concepto": "RESICO 113-G",
+      "huellas": [
+        "determinaran los pagos mensuales considerando el total de los ingresos"
+      ]
+    },
+    {
+      "slang": "en cuanto tiempo prescribe un credito fiscal",
+      "gold_doc": "Codigo_Fiscal_Federacion",
+      "concepto": "prescripcion 146",
+      "huellas": [
+        "el credito fiscal se extingue por prescripcion en el termino de cinco anos"
+      ]
+    },
+    {
+      "slang": "cuando caducan las facultades del sat para revisar",
+      "gold_doc": "Codigo_Fiscal_Federacion",
+      "concepto": "caducidad 67",
+      "huellas": [
+        "las facultades de las autoridades fiscales para determinar las contribuciones o aprovechamientos"
+      ]
+    },
+    {
+      "slang": "que pasa si me meten a la lista de efos del 69-b",
+      "gold_doc": "Codigo_Fiscal_Federacion",
+      "concepto": "EFOS 69-B",
+      "huellas": [
+        "cuando la autoridad fiscal detecte que un contribuyente ha estado emitiendo comprobantes sin contar con los activos"
+      ]
+    },
+    {
+      "slang": "como pido la devolucion de mi saldo a favor",
+      "gold_doc": "Codigo_Fiscal_Federacion",
+      "concepto": "devolucion 22",
+      "huellas": [
+        "las autoridades fiscales devolveran las cantidades pagadas indebidamente"
+      ]
+    },
+    {
+      "slang": "que gastos puedo deducir en el isr",
+      "gold_doc": "Ley_ISR",
+      "concepto": "deducciones 25/27",
+      "huellas": [
+        "los contribuyentes podran efectuar las deducciones siguientes"
+      ]
+    }
   ],
   "COMEX": [
-    {"slang": "como me defiendo en un pama", "gold_doc": "Ley_Aduanera", "concepto": "PAMA 153 pruebas y alegatos", "huellas": ["ofrecer por escrito, las pruebas y alegatos"]},
-    {"slang": "procedimiento administrativo en materia aduanera plazo para pruebas", "gold_doc": "Ley_Aduanera", "concepto": "PAMA 153", "huellas": ["ofrecer por escrito, las pruebas y alegatos"]}
+    {
+      "slang": "como me defiendo en un pama",
+      "gold_doc": "Ley_Aduanera",
+      "concepto": "PAMA 153 pruebas y alegatos",
+      "huellas": [
+        "ofrecer por escrito, las pruebas y alegatos"
+      ]
+    },
+    {
+      "slang": "procedimiento administrativo en materia aduanera plazo para pruebas",
+      "gold_doc": "Ley_Aduanera",
+      "concepto": "PAMA 153",
+      "huellas": [
+        "ofrecer por escrito, las pruebas y alegatos"
+      ]
+    }
   ],
   "LABORAL": [
-    {"slang": "es legal el outsourcing", "gold_doc": "LFT", "concepto": "subcontratacion 15 registro", "huellas": ["proporcionen los servicios de subcontratacion, deberan contar con registro"]},
-    {"slang": "cuanto me toca de aguinaldo", "gold_doc": "LFT", "concepto": "aguinaldo 87", "huellas": ["derecho a un aguinaldo anual que debera pagarse antes del dia veinte de diciembre"]},
-    {"slang": "cuanto debe pagar de indemnizacion por despido injustificado", "gold_doc": "LFT", "concepto": "despido 48/50", "huellas": ["importe de tres meses de salario"]}
+    {
+      "slang": "es legal el outsourcing",
+      "gold_doc": "LFT",
+      "concepto": "subcontratacion 15 registro",
+      "huellas": [
+        "proporcionen los servicios de subcontratacion, deberan contar con registro"
+      ]
+    },
+    {
+      "slang": "cuanto me toca de aguinaldo",
+      "gold_doc": "LFT",
+      "concepto": "aguinaldo 87",
+      "huellas": [
+        "derecho a un aguinaldo anual que debera pagarse antes del dia veinte de diciembre"
+      ]
+    },
+    {
+      "slang": "cuanto debe pagar de indemnizacion por despido injustificado",
+      "gold_doc": "LFT",
+      "concepto": "despido 48/50",
+      "huellas": [
+        "importe de tres meses de salario"
+      ]
+    }
   ],
   "CONSUMIDOR": [
-    {"slang": "puedo cancelar una compra a los pocos dias", "gold_doc": "LFPC", "concepto": "retracto 56", "huellas": ["el consumidor tendra el derecho de revocar su consentimiento"]},
-    {"slang": "la publicidad enganosa es ilegal", "gold_doc": "LFPC", "concepto": "publicidad 32", "huellas": ["deberan ser veraces, comprobables, claros"]}
+    {
+      "slang": "puedo cancelar una compra a los pocos dias",
+      "gold_doc": "LFPC",
+      "concepto": "retracto 56",
+      "huellas": [
+        "el consumidor tendra el derecho de revocar su consentimiento"
+      ]
+    },
+    {
+      "slang": "la publicidad enganosa es ilegal",
+      "gold_doc": "LFPC",
+      "concepto": "publicidad 32",
+      "huellas": [
+        "deberan ser veraces, comprobables, claros"
+      ]
+    }
+  ],
+  "CORPORATIVO": [
+    {
+      "slang": "quiero abrir una empresa sa de cv",
+      "gold_doc": "Ley_General_de_Sociedades_Mercantiles",
+      "concepto": "SA constitución 87",
+      "huellas": [
+        "Sociedad anónima es la que existe bajo una denominación"
+      ]
+    },
+    {
+      "slang": "que papeles necesito para constituir la empresa",
+      "gold_doc": "Ley_General_de_Sociedades_Mercantiles",
+      "concepto": "escritura constitutiva 91",
+      "huellas": [
+        "La escritura constitutiva o póliza de la sociedad anónima deberá contener"
+      ]
+    },
+    {
+      "slang": "que facultades tiene el administrador unico",
+      "gold_doc": "Ley_General_de_Sociedades_Mercantiles",
+      "concepto": "administradores 10",
+      "huellas": [
+        "corresponderá a su administrador o administradores"
+      ]
+    },
+    {
+      "slang": "donde registro mi empresa para que sea legal",
+      "gold_doc": "Codigo_de_Comercio",
+      "concepto": "RPPC 18",
+      "huellas": [
+        "En el Registro Público de Comercio se inscriben los actos mercantiles"
+      ]
+    },
+    {
+      "slang": "mi empresa no puede pagar sus deudas que hago",
+      "gold_doc": "Ley_de_Concursos_Mercantiles",
+      "concepto": "concurso mercantil 2o",
+      "huellas": [
+        "El concurso mercantil consta de dos etapas sucesivas"
+      ]
+    },
+    {
+      "slang": "como protejo el nombre de mi negocio",
+      "gold_doc": "Ley_Federal_de_Proteccion_a_la_Propiedad_Industrial",
+      "concepto": "marca 170",
+      "huellas": [
+        "el derecho a su uso exclusivo se obtiene mediante su registro"
+      ]
+    },
+    {
+      "slang": "quiero patentar mi invento",
+      "gold_doc": "Ley_Federal_de_Proteccion_a_la_Propiedad_Industrial",
+      "concepto": "patente 2",
+      "huellas": [
+        "otorgamiento de patentes de invención"
+      ]
+    },
+    {
+      "slang": "es legal que una empresa domine todo el mercado",
+      "gold_doc": "Ley_Federal_de_Competencia_Economica",
+      "concepto": "monopolios 2",
+      "huellas": [
+        "eliminar los monopolios, las prácticas monopólicas"
+      ]
+    },
+    {
+      "slang": "que es un pagare o letra de cambio",
+      "gold_doc": "Ley_General_de_Titulos_y_Operaciones_de_Credito",
+      "concepto": "títulos de crédito 1o",
+      "huellas": [
+        "Son cosas mercantiles los títulos de crédito"
+      ]
+    },
+    {
+      "slang": "un extranjero puede ser socio de mi empresa",
+      "gold_doc": "Ley_de_Inversion_Extranjera",
+      "concepto": "inversión extranjera 4o",
+      "huellas": [
+        "La inversión extranjera podrá participar en cualquier proporción en el capital social"
+      ]
+    }
   ]
 }
