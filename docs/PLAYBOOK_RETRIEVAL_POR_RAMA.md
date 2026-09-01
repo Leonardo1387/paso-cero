@@ -846,3 +846,49 @@ NOM-035 [RAW]; resto NOMs STPS + Regl.Interior STPS [falta]. D. Jurisprudencia S
 = doc-por-caso, NO al FAISS base (envenena recall). F. Doctrina [fase3 opcional], costumbre=vía
 jurisprudencia. Pitfalls transversales (librería MiniLM/IndexFlatIP, append-no-rebuild, versión-por-
 header-DOF, structured→JSON, tratados=constitucional, cross-rama CFF/LISR) en _10 §4.
+
+## R1h/R1i (2026-08-31, HANDOFF_LABORAL _18/_19) — veto-falso del guardrail sobre IDs de colección (cerró LABORAL 10/10)
+
+- BUG: LABORAL DL9 declinaba con retrieval verde (cobertura 1.00, NOM-035 SÍ se recuperaba).
+  El borrador de Sonnet citaba bien — `FUENTE: Art. NOM035STPS2018-7.1, 5.3, 5.8, 7.6, 7.8, 7.9
+  — NOM-035-STPS-2018` (todo en contexto) — pero validar_groundedness vetaba: el extractor solo
+  cosechó {'NOM035','NOM030','035','030'} → intersección vacía con el contexto → veto-falso.
+  Dos capas independientes: (1) el extractor no cosechaba IDs con prefijo de colección tras
+  palabra-guía ni los hermanos de lista de cita; (2) el pipeline pasa la respuesta por
+  `_normalizar_montos()` ANTES de extraer, y `_PAT_RANGO_DASH` reescribía
+  'NOM035STPS2018-5.3' → 'NOM035STPS2018 a 5.3' (el `\d+-\d+` matcheaba '2018-5' DENTRO del
+  token), de modo que el extractor jamás veía el ID (por eso las probes offline del extractor
+  daban verde pero el pipeline vetaba: TRAMPA offline-vs-pipeline).
+- CAUSA RAÍZ: clase R1x (formato de ID); variantes extractor + normalizador-de-texto.
+- FIX (GLOBAL, permit-only, familia R1/R1b..R1h):
+  · CAPA 1 `router/legal_ids.py` (backup `.bak_r1i_20260831`): (a) `_RE_CITA_ID` acepta ID con
+    prefijo de colección tras palabra-guía (`_TOK_PREFIJADO` = `[A-Z]{2,}[A-Z0-9]*-(?:\d+(?:\.\d+)*|s\d+)`);
+    (b) LISTA DE CITA tras coma cosecha hermanos ('..., 5.3, 5.8') pero SOLO formas distintivas
+    (prefijo/punteado/sufijo/bis/ordinal), NUNCA entero pelado (año/monto de prosa, anti-leak);
+    (a+) `_RE_ID_COLECCION`: tokens con prefijo de colección son inequívocos → se cosechan
+    GLOBALMENTE sin palabra-guía. Autotest ampliado con fixture del borrador REAL de DL9.
+  · CAPA 2 `search.py` `_PAT_RANGO_DASH` (~L1725): lookbehind negativo `(?<![A-Za-z0-9])`.
+    OJO: con solo `(?<![A-Za-z])` el regex arrancaba en '018' (precedido del dígito '2') y SEGUÍA
+    destruyendo; el lookbehind DEBE incluir dígitos. Los rangos de monto reales ('100-150 veces')
+    siempre vienen precedidos de espacio/puntuación → siguen colapsándose igual.
+  · Carácter: solo convierte veto-falso → permitir; jamás inventa número ajeno; los 3 guards
+    anti-alucinación (excepción inventada, ley externa, alcohol) corren ARRIBA y no se tocan.
+- CÓMO SE VERIFICÓ ($0 + pagado con OK):
+  · $0: autotest legal_ids OK; probe_parser_ids_global 18/18 (no-regresión vial '62' intacta);
+    probe_noregresion_r1d 13/13; tests/probe_montos_r1i.py OK (rangos reales colapsan, IDs intactos);
+    re-auditoría prefijos DL9: 0 huérfanos.
+  · E2E DL9 post-fix ($0.0157): guardrail_interceptado=FALSE, respuesta fundada en NOM-035.
+  · F5 LABORAL completa ($0.1593): **10/10 BIEN, INDICE 100.00%** (baseline 9/10; sin regresiones).
+  · EVIDENCIA VERBATIM: embebida en HANDOFF_LABORAL_2026-08-31_19.md §5.1-5.6 (comando + salida
+    literal de cada probe, regla AGENTS.md #6).
+- CARRIL VIAL: legal_ids.py + search.py son código COMPARTIDO; las probes $0 salieron verdes
+  (18/18 parser incluye el caso vial '62', 13/13 R1d) → por AGENTS.md #1 se commiteó SIN correr
+  el harness vial de 12 casos (~$0.48) (commit 2625492). Si el harness vial se corre después, no
+  se espera regresión: el cambio solo RELAJA un veto (permit-only).
+- TRANSFERIBLE: SÍ — R1h ya cubrió 27 familias de IDs en LABORAL/COMEX/B2B/JURIS de un golpe;
+  R1i es universal (extractor + montos). LECCIONES: (1) cualquier normalizador de texto que corra
+  ANTES del extractor puede destruir tokens — SIEMPRE probar el texto YA NORMALIZADO como lo ve
+  validar_groundedness; (2) el lookbehind debe excluir letras Y dígitos (el regex puede arrancar a
+  mitad de número); (3) en listas de cita no cosechar entero pelado tras coma; (4) search.py
+  acumula hunks sin commitear de VARIOS tracks: verificar `git diff` y commitear SOLO el hunk
+  propio (`git apply --cached` de patch parcial).
