@@ -147,8 +147,10 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
                          "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL",
                          # Indices de jurisprudencia: NO son ramas consultables por si
                          # solas; el retriever gated de search.py los inyecta como CRITERIO
-                         # dentro de su rama-ley (COMEX/FISCAL-SAT). Fuera del selector.
-                         "COMEX-JURISPRUDENCIA", "FISCAL-SAT-JURISPRUDENCIA"}
+                         # dentro de su rama-ley. Fuera del selector.
+                         "COMEX-JURISPRUDENCIA", "FISCAL-SAT-JURISPRUDENCIA",
+                         "CORPORATIVO-JURISPRUDENCIA", "LABORAL-JURISPRUDENCIA",
+                         "CONSUMIDOR-JURISPRUDENCIA"}
     # Colecciones gateadas por entitlement B2B
     SOLO_B2B = {"CARRETERAS-FEDERAL-B2B"}
     # Colecciones solo visibles para el admin (escudo legal — en beta, sin abrir al publico aun)
