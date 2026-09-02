@@ -1,108 +1,106 @@
-BATERIA PALANCA 2 FISCAL-SAT | PALANCA2_LEY_CRUDA_ESCUDO=True | VERDES 0/11 | COSTO $0.2553
+BATERIA PALANCA 2 FISCAL-SAT | PALANCA2_LEY_CRUDA_ESCUDO=True | VERDES 0/12 | COSTO $0.2813
 
 ==========================================================================================
-[V1] AMARILLO(sin-cita-ley) | costo=$0.0228 tok=5622+394 | 28.1s
+[V1] AMARILLO(sin-cita-ley) | costo=$0.0227 tok=5622+392 | 33.2s
 QUERY: Estoy redactando un amparo indirecto contra un embargo precautorio del SAT
 TOP CHUNKS: Codigo_Fiscal_Federaci:145 PR.A.C.CN. J/7 A (11a.:PR.A.C.CN. J/7 A (11a.) Codigo_Fiscal_Federaci:141 XI.1o.A.T.6 A (11a.):XI.1o.A.T.6 A (11a.) Codigo_Fiscal_Federaci:153 Codigo_Fiscal_Federaci:173
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-**VEREDICTO:** El amparo indirecto procede contra el embargo precautorio del SAT, pero si buscas suspensión sobre cuentas bancarias, el juez deberá condicionarla a que constituyas una garantía que cubra el monto del crédito determinado.
+VEREDICTO: El amparo indirecto contra el embargo precautorio del SAT es procedente, pero la suspensión definitiva que solicites deberá condicionarse a que constituyas una garantía que cubra el monto del crédito determinado.
 
-- El SAT solo puede embargar precautoriamente hasta las **dos terceras partes** de la contribución determinada más accesorios; si pagas dentro de los plazos legales, el embargo debe levantarse sin que debas cubrir gastos de la diligencia.
-- Para levantar el embargo puedes ofrecer garantía del interés fiscal en las formas del Art. 141 del CFF (ej. billete de depósito); tienes **10 días** para desvirtuar el monto embargado ante el requerimiento de la autoridad.
-- Documenta el acta circunstanciada que el SAT debió notificarte en el mismo acto del embargo; si no lo hizo, es argumento de violación a legalidad y seguridad jurídica para tu demanda de amparo ante el Juzgado de Distrito en materia administrativa.
-- Criterio de apoyo: suspensión contra aseguramiento precautorio de cuentas bancarias debe condicionarse a garantía — Clave exacta: **PR.A.C.CN. J/7 A (11a.)**, Plenos Regionales, 11a. Época.
+- El SAT solo puede embargar hasta las dos terceras partes de la contribución determinada más accesorios, y debe levantar el embargo si pagas dentro de los plazos legales o si garantizas el crédito conforme al Art. 141 del CFF (billete de depósito u otras formas ahí previstas).
+- Tienes 10 días para desvirtuar el monto embargado ante la autoridad fiscal; si lo acreditas, el embargo queda sin efecto; también puedes pedir el levantamiento acreditando que cesó la causa que lo originó (plazo máximo: 3 días para que la autoridad lo ordene).
+- Para el amparo: documenta el acta circunstanciada del embargo, el oficio de notificación y cualquier comprobante de pago o garantía; presenta tu demanda ante el Juzgado de Distrito en materia administrativa. Criterio de respaldo: la suspensión contra aseguramiento precautorio de cuentas bancarias debe condicionarse a garantía — clave exacta: **PR.A.C.CN. J/7 A (11a.)**, Plenos Regionales, 11a. Época.
 
 FUENTE: Art. 145, Fracc. II; Art. 141, Fracc. VI — Código Fiscal de la Federación
 
 ==========================================================================================
-[V2] AMARILLO(sin-cita-ley) | costo=$0.0209 tok=5817+231 | 13.5s
+[V2] AMARILLO(sin-cita-ley) | costo=$0.0219 tok=5817+296 | 20.1s
 QUERY: cuales son las obligaciones del regimen simplificado de confianza
 TOP CHUNKS: RMF_2026-DOF-28122025:113-E 2a./J. 53/2023 (11a.):2a./J. 53/2023 (11a.) RMF_2026-DOF-28122025:215 RMF_2026-DOF-28122025:214 2a./J. 13/2024 (11a.):2a./J. 13/2024 (11a.) 2a. III/2025 (11a.):2a. III/2025 (11a.)
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-El RESICO de personas físicas impone principalmente tres obligaciones operativas: inscribirse en el RFC, emitir CFDI y presentar pagos mensuales.
+El RESICO de personas físicas impone tres obligaciones centrales: emitir CFDI, presentar pagos mensuales y habilitar el buzón tributario.
 
-- Inscribirse (o reanudar actividades) en el RFC conforme a la ficha de trámite 1/CFF o 32/CFF, según corresponda, ante el SAT.
-- Emitir CFDI de tipo ingreso, egreso y pago; la declaración mensual se prellenará automáticamente con esa información.
-- Presentar el pago mensual mediante la declaración "ISR simplificado de confianza. Personas físicas" a más tardar el día 17 del mes inmediato posterior al periodo que corresponda.
+- Presentar declaración mensual "ISR simplificado de confianza. Personas físicas" a más tardar el día 17 del mes siguiente al período que corresponda, prellenada con tus CFDI de ingreso, egreso y pago.
+- Al inscribirte, reanudar o actualizar actividades en el RFC, debes habilitar tu buzón tributario conforme al Art. 113-G, fracción II de la Ley del ISR (plazo establecido en regla 3.13.32).
+- Si reanudas actividades, presenta el aviso de reanudación (ficha 32/CFF) para poder optar por el RESICO; documenta y conserva todos tus comprobantes fiscales (CFDI) como respaldo ante el SAT.
 
-FUENTE: Art. 113-E, 113-G — Ley del ISR / Regla 3.13.7 — RMF 2026 (DOF 28/12/2025)
+FUENTE: Art. 113-E, 113-G — Ley del ISR / Reglas 3.13.7 y 3.13.32 — RMF 2026 (DOF 28/12/2025)
 
 ==========================================================================================
-[V3] AMARILLO(sin-cita-ley) | costo=$0.0210 tok=5462+305 | 13.1s
+[V3] AMARILLO(sin-cita-ley) | costo=$0.0212 tok=5462+321 | 12.7s
 QUERY: Estoy preparando un recurso de revocacion por un credito fiscal
-TOP CHUNKS: RMF_2026-DOF-28122025:121 Codigo_Fiscal_Federaci:121 Codigo_Fiscal_Federaci:133-D Codigo_Fiscal_Federaci:125 Codigo_Fiscal_Federaci:124 Codigo_Fiscal_Federaci:22-A
+TOP CHUNKS: RMF_2026-DOF-28122025:121 Codigo_Fiscal_Federaci:121 Codigo_Fiscal_Federaci:125 Codigo_Fiscal_Federaci:133-D Codigo_Fiscal_Federaci:124 Codigo_Fiscal_Federaci:22-A
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-VEREDICTO: El recurso de revocación procede y debes presentarlo dentro de los 30 días siguientes a que surtió efectos la notificación del crédito fiscal, a través del buzón tributario del SAT.
+VEREDICTO: El recurso de revocación procede y debes presentarlo dentro de los 30 días siguientes a que surtió efectos la notificación del crédito fiscal, obligatoriamente a través del buzón tributario del SAT.
 
-- Usa la ficha de trámite 121/CFF "Recurso de revocación en línea" en el Portal del SAT; el escrito debe cumplir los requisitos de los artículos 18 y 122 del CFF.
-- Si quieres impugnar únicamente cuestiones de fondo (no formales), puedes optar expresamente por el "recurso de revocación exclusivo de fondo", indicándolo de manera expresa y expresando de forma breve y concreta los agravios de fondo.
-- Documenta todo: la resolución impugnada, constancia de notificación y fecha en que surtió efectos, pues el plazo de 30 días corre desde ese momento.
+- Tienes dos vías: recurso de revocación ordinario o recurso de revocación exclusivo de fondo (este último requiere manifestarlo expresamente y expresar agravios concretos de fondo en el escrito).
+- Si optas por el exclusivo de fondo, tu escrito debe cumplir los requisitos de los Arts. 18 y 122 del CFF, declarar expresamente esa opción y señalar el origen del agravio; preséntalo mediante la ficha de trámite 121/CFF en el buzón tributario.
+- Documenta todo: la resolución notificada, fecha de notificación, acuse de recibo y cualquier comprobante del crédito; acude ante el SAT (buzón tributario) o, si prefieres impugnar directamente, ante el Tribunal Federal de Justicia Fiscal y Administrativa.
 
-FUENTE: Art. 121 — Código Fiscal de la Federación; Art. 133-D, Fracc. I y II — Código Fiscal de la Federación; Regla 2.15.1 — Resolución Miscelánea Fiscal 2026
+FUENTE: Art. 121, Art. 125, Art. 133-D — Código Fiscal de la Federación; Regla 2.15.1 — RMF 2026
 
 ==========================================================================================
-[N1] AMARILLO(sin-cita-ley) | costo=$0.0227 tok=5627+388 | 16.2s
+[N1] AMARILLO(sin-cita-ley) | costo=$0.0232 tok=5627+424 | 16.2s
 QUERY: Estoy redactando un dictamen corporativo-fiscal para una fusion de empresas, donde la sociedad absorbida tiene perdidas fiscales millonarias pendientes de amortizar, pero habra un cambio de control accionario. Con base en la Ley del ISR y el CFF, en que casos especificos la autoridad presume que el cambio de socios tiene como unico fin la amortizacion de perdidas y que excepciones proceden para no perder el derecho a amortizarlas?
 TOP CHUNKS: Ley_ISR:58 1a. LIV/2019 (10a.):1a. LIV/2019 (10a.) Ley_ISR:152 Codigo_Fiscal_Federaci:156-T Codigo_Fiscal_Federaci:156-B Codigo_Fiscal_Federaci:42
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-**VEREDICTO:** La Ley del ISR restringe —pero no elimina— la amortización de pérdidas en fusión con cambio de control: el derecho subsiste, pero queda limitado a utilidades del mismo giro en que se generaron las pérdidas.
+La Ley del ISR restringe —pero no elimina— la amortización de pérdidas en fusión con cambio de control, siempre que las pérdidas se apliquen contra utilidades del mismo giro en que se generaron.
 
-- La restricción se activa cuando, en uno o más actos dentro de un periodo de tres años, cambian los socios o accionistas que poseen el control, Y la suma de ingresos de la sociedad en los tres últimos ejercicios es menor al monto actualizado de las pérdidas al cierre del último ejercicio previo al cambio; en ese escenario la ley presume que el cambio tiene como fin aprovechar las pérdidas.
-- La excepción/condición para conservar el derecho es que las pérdidas solo se amorticen contra utilidades fiscales provenientes de la explotación de los **mismos giros** en que se produjeron; los ingresos relevantes son los de los estados financieros aprobados por la asamblea de accionistas del periodo señalado.
-- La fuente indexada **no contiene** los supuestos de excepción expresa (p. ej., continuidad de negocio, autorización previa SAT) ni los criterios del CFF sobre presunción de simulación en este contexto específico; para esos puntos adicionales acude al SAT/PRODECON con el dictamen y los estados financieros de los tres ejercicios previos.
+- El cambio de control se presume con fin de amortización cuando, en un periodo de tres años, los nuevos socios adquieren más del 50 % del capital y los ingresos de los tres últimos ejercicios son menores al monto actualizado de las pérdidas al cierre del último ejercicio previo al cambio; en ese supuesto, la amortización queda limitada a utilidades del mismo giro.
+- La excepción para conservar el derecho pleno a amortizar es que los ingresos acumulados de los tres ejercicios anteriores superen el monto actualizado de las pérdidas, o que el cambio accionario no alcance el umbral de control dentro del periodo de tres años; documenta estados financieros aprobados por asamblea, pues son la prueba que la ley exige expresamente.
+- Para el dictamen: acredita continuidad del giro, conserva actas de asamblea con estados financieros de los tres ejercicios previos y, ante cualquier cuestionamiento del SAT, el canal de defensa es PRODECON (orientación preventiva) o el recurso de revocación ante el SAT; la tesis 1a. LIV/2019 (10a.) de la SCJN confirma que el trato diferenciado en amortización de pérdidas no viola equidad tributaria, por lo que la restricción es constitucional.
 
 FUENTE: Art. 58 — Ley del Impuesto sobre la Renta
 
 ==========================================================================================
-[N2] AMARILLO(sin-cita-ley) | costo=$0.0244 tok=5784+472 | 17.7s
+[N2] AMARILLO(sin-cita-ley) | costo=$0.0245 tok=5784+479 | 17.5s
 QUERY: Estoy elaborando una solicitud de devolucion de saldos a favor para una empresa constructora que acumulo IVA durante su periodo preoperativo, el cual el SAT se niega a devolver argumentando que aun no hay actos o actividades gravadas. Con base en la Ley del IVA, su Reglamento y los criterios aplicables del Tribunal Federal de Justicia Administrativa, que alternativas tiene el contribuyente para recuperar o acreditar ese IVA y que hitos marcan legalmente el fin del periodo preoperativo?
-TOP CHUNKS: Ley_IVA:21 RMF_2026-DOF-28122025:22 III.5o.A.85 A (10a.):III.5o.A.85 A (10a.) I.10o.A.27 A (11a.):I.10o.A.27 A (11a.) Ley_IVA:32 I.4o.A.38 A (11a.):I.4o.A.38 A (11a.)
+TOP CHUNKS: Ley_IVA:21 RMF_2026-DOF-28122025:22 III.5o.A.85 A (10a.):III.5o.A.85 A (10a.) I.10o.A.27 A (11a.):I.10o.A.27 A (11a.) I.4o.A.38 A (11a.):I.4o.A.38 A (11a.) Ley_IVA:32
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
 El contribuyente tiene derecho a recuperar el IVA preoperativo mediante devolución o acreditamiento, y el SAT no puede negarlo por ausencia de actividades gravadas si aún no ha vencido el periodo preoperativo válidamente acreditado.
 
-- La devolución puede solicitarse mes a mes durante el periodo preoperativo (inciso b, Art. 5o. fracc. VI LIVA); si el SAT la niega, procede juicio contencioso ante el TFJA, donde los tribunales han confirmado que el trato diferenciado entre contribuyentes preoperativos y activos no viola equidad tributaria (Criterio: III.5o.A.85 A (10a.), T.C.C., 11a. Época).
-- El periodo preoperativo dura máximo un año desde la primera solicitud de devolución, salvo que se acredite ante el SAT —con prospecto o proyecto de inversión— que la naturaleza de la obra constructora requiere un plazo mayor; documentar esto es el hito legal clave para extender el periodo.
-- Si no se inician actividades gravadas al vencer el periodo, se deben reintegrar las devoluciones obtenidas con actualización y recargos; pero si sí se inician, el IVA acumulado puede acreditarse en la declaración del primer mes de operaciones (inciso a) como alternativa a la devolución.
-- Plazo máximo para solicitar la devolución: cinco años conforme a las reglas de prescripción; presentar cada solicitud en el mes siguiente al gasto/inversión o, a más tardar, dentro de ese plazo ante el SAT (portal SAT / PRODECON en caso de controversia).
+- La devolución procede presentando la solicitud en el mes siguiente a cada gasto/inversión; si se presentó después, sigue siendo válida siempre que no hayan iniciado actos gravados, y el plazo máximo para solicitarla es **5 años** (prescripción); acude al SAT con el expediente completo y, ante negativa, al TFJA.
+- El periodo preoperativo dura **1 año** desde la primera solicitud de devolución, pero puede extenderse si el contribuyente acredita ante el SAT —con el prospecto o proyecto de inversión— que su naturaleza exige un plazo mayor; una constructora puede justificar esto con contratos de obra, permisos y cronogramas.
+- Si el SAT insiste en negar y el periodo preoperativo aún no ha concluido, el criterio **III.5o.A.85 A (10a.)** (T.C.C., 11a. Época) confirma que el trato diferenciado entre contribuyentes preoperativos y activos es constitucional, lo que refuerza que la opción del inciso b) —devolución mes a mes— es un derecho autónomo y no exige actividades gravadas previas para ejercerse.
+- Alternativa paralela: si no se obtuvo devolución, el IVA acumulado puede **acreditarse en la declaración del primer mes en que inicien las actividades gravadas** (inciso a), conservando todos los comprobantes fiscales del periodo preoperativo.
 
-FUENTE: Art. 21, Fracc. VI — Ley del IVA; Art. 22, Fracc. IX — RMF 2026 (DOF 28/12/2025)
+FUENTE: Art. 21, Fracc. VI — Ley del IVA; Regla 22, Fracc. IX — RMF 2026
 
 ==========================================================================================
-[N3] AMARILLO(sin-cita-ley) | costo=$0.0250 tok=5469+574 | 18.7s
+[N3] AMARILLO(sin-cita-ley) | costo=$0.0242 tok=5469+518 | 22.7s
 QUERY: Estoy preparando un amparo indirecto para proteger el patrimonio de un accionista minoritario al que el SAT le determino responsabilidad solidaria por adeudos fiscales de la persona moral. Con base en el Codigo Fiscal de la Federacion, que porcentaje exacto de participacion accionaria y que grado de control efectivo sobre la administracion de la sociedad debe demostrar forzosamente la autoridad para que proceda esta responsabilidad solidaria?
-TOP CHUNKS: Reglamento_CFF:83 Codigo_Fiscal_Federaci:26 Codigo_Fiscal_Federaci:69-B Codigo_Fiscal_Federaci:80 Codigo_Fiscal_Federaci:176 Codigo_Fiscal_Federaci:17-H
+TOP CHUNKS: Codigo_Fiscal_Federaci:26 Codigo_Fiscal_Federaci:69-B Reglamento_CFF:83 Codigo_Fiscal_Federaci:17-H Codigo_Fiscal_Federaci:80 Codigo_Fiscal_Federaci:176
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-La responsabilidad solidaria del accionista minoritario **no se activa por porcentaje accionario fijo**, sino que está limitada a su participación en el capital social y condicionada a que los bienes de la sociedad sean insuficientes para cubrir el crédito fiscal.
+VEREDICTO: La responsabilidad solidaria del accionista minoritario está limitada al porcentaje de su participación en el capital social, pero el CFF no fija un umbral mínimo de participación accionaria; sí exige que la autoridad acredite primero la insuficiencia de bienes de la sociedad y que ésta incurrió en alguno de los supuestos específicos de la fracción X.
 
-- El CFF establece que la responsabilidad **no excede la participación que tenía en el capital social** durante el período de causación, y solo aplica en la parte del interés fiscal que no alcance a ser garantizada con bienes de la persona moral; la autoridad debe acreditar primero esa insuficiencia patrimonial antes de exigirle al socio.
-- Para la fracción X (transmisión indebida de pérdidas), la responsabilidad se calcula multiplicando el **porcentaje de participación en el capital suscrito al momento de causación** por la contribución omitida no cubierta con bienes de la empresa, y **únicamente aplica a quienes tengan o hayan tenido el control efectivo** — el CFF no fija un porcentaje mínimo de acciones, sino que exige ese control efectivo como requisito adicional.
-- Criterio de apoyo: la tesis **V.2o.P.A.25 A (10a.)** (T.C.C., 10a. Época) confirma que la responsabilidad solidaria del socio/accionista **no es exigible de forma simultánea** al crédito principal; la autoridad debe llevar previamente el procedimiento administrativo que ponga de manifiesto la insuficiencia o ausencia de bienes de la deudora principal — argumento central para tu amparo.
-- Documenta: escritura constitutiva, libro de accionistas, actas de asamblea y cualquier evidencia de que tu cliente **no ejercía control efectivo** sobre la administración; acude al **Tribunal Federal de Justicia Administrativa (TFJA)** o promueve el amparo indirecto ante Juzgado de Distrito en materia administrativa.
+- El SAT solo puede cobrarle al accionista "en la parte del interés fiscal que no alcance a ser garantizada con los bienes de la misma" y la responsabilidad no puede exceder su porcentaje de participación en el capital social durante el período en cuestión; para la modalidad de transmisión indebida de pérdidas, la responsabilidad se calcula multiplicando ese porcentaje por la contribución omitida no cubierta con bienes de la empresa.
+- El control efectivo es requisito adicional solo para la fracción relativa a transmisión indebida de pérdidas (Art. 69-B Bis); para los supuestos generales (falta de inscripción, cambio de domicilio sin aviso, falta de contabilidad, desocupación del domicilio fiscal), el CFF no exige demostrar control efectivo, sino únicamente que el accionista tenía esa calidad cuando se causaron las contribuciones.
+- Para el amparo: documenta que el SAT no agotó previamente el procedimiento administrativo contra la sociedad para evidenciar insuficiencia de bienes (criterio: RESPONSABILIDAD SOLIDARIA DE LOS SOCIOS O ACCIONISTAS… NO ACTUALIZA SIMULTÁNEAMENTE EL DERECHO DE LA AUTORIDAD HACENDARIA, clave V.2o.P.A.25 A (10a.), T.C.C., 10a. Época); acude al Juzgado de Distrito en materia administrativa competente.
 
-FUENTE: Art. 26, Fracc. X — Código Fiscal de la Federación; Art. 69-B, Fracc. X — Código Fiscal de la Federación. Criterio: V.2o.P.A.25 A (10a.), T.C.C., 10a. Época.
+FUENTE: Art. 26, Fracc. X — Código Fiscal de la Federación; Art. 69-B, Fracc. X — Código Fiscal de la Federación
 
 ==========================================================================================
-[N4] AMARILLO(sin-cita-ley) | costo=$0.0245 tok=5682+497 | 18.8s
+[N4] AMARILLO(sin-cita-ley) | costo=$0.0242 tok=5682+477 | 22.8s
 QUERY: Estoy armando el soporte documental para una demanda de nulidad, ya que el SAT nos rechazo la deduccion de cuentas por cobrar con mas de un ano de antiguedad que resultaron incobrables. Con base en la Ley del ISR y la Resolucion Miscelanea Fiscal (RMF) vigente, cual es el procedimiento exacto de aviso de deduccion que se le debe dar al deudor y que acciones extrajudiciales o judiciales exige la ley para demostrar la 'imposibilidad practica de cobro' dependiendo del monto adeudado?
-TOP CHUNKS: 1a./J. 205/2023 (11a.):1a./J. 205/2023 (11a.) 1a./J. 207/2023 (11a.):1a./J. 207/2023 (11a.) Ley_ISR:44 1a. XXII/2012 (9a.):1a. XXII/2012 (9a.) RMF_2026-DOF-28122025:69-B RMF_2026-DOF-28122025:26
+TOP CHUNKS: Ley_ISR:44 1a./J. 205/2023 (11a.):1a./J. 205/2023 (11a.) 1a./J. 207/2023 (11a.):1a./J. 207/2023 (11a.) 1a. XXII/2012 (9a.):1a. XXII/2012 (9a.) RMF_2026-DOF-28122025:69-B RMF_2026-DOF-28122025:26
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-VEREDICTO: Para créditos superiores a 30,000 UDIs, desde el 1° de enero de 2022 la ley exige una **resolución definitiva de autoridad competente** que acredite haber agotado las gestiones de cobro o la imposibilidad de ejecutar la resolución favorable —ya no basta con presentar la demanda.
+**VEREDICTO:** Los fragmentos indexados no contienen el procedimiento completo de aviso al deudor ni los umbrales por monto para acreditar imposibilidad práctica de cobro (Arts. 27 fracción XV de la LISR y reglas RMF aplicables no están transcritos en su totalidad), por lo que no puedo afirmar esos requisitos exactos sin riesgo de alucinación; sin embargo, sí existe criterio de la SCJN que confirma la constitucionalidad del requisito de resolución definitiva para créditos superiores a 30,000 UDIs vigente desde 2022.
 
-- El Art. 27, fracción XV, inciso b) de la LISR (vigente desde 2022) es el fundamento del rechazo del SAT y fue validado constitucionalmente por la SCJN: la nueva exigencia supera el examen de razonabilidad y respeta proporcionalidad tributaria e irretroactividad, por lo que el argumento de inconstitucionalidad tiene pocas probabilidades de prosperar.
-- Para créditos con quiebra o concurso del deudor, el Art. 44, fracción XV, inciso c) de la LISR exige sentencia que declare concluida la quiebra por pago concursal o falta de activos; los créditos deducidos se cancelan en el último mes de la primera mitad del ejercicio en que se deducen.
-- Los fragmentos indexados **no contienen el procedimiento específico de aviso al deudor ni el detalle de acciones extrajudiciales exigidas por la RMF 2026**; para ese dato preciso, acude directamente al SAT (sat.gob.mx) o a PRODECON para orientación gratuita antes de presentar tu demanda de nulidad ante el TFJA.
+- Documenta ya: el rechazo del SAT, los estados de cuenta, contratos, gestiones de cobro realizadas y cualquier resolución judicial o arbitral obtenida; eso es el núcleo de tu soporte para la demanda de nulidad.
+- Para créditos superiores a 30,000 UDIs (desde enero 2022), la SCJN confirmó que la ley exige una **resolución definitiva de autoridad competente** que acredite gestiones agotadas o imposibilidad de ejecución — este requisito es constitucional y no puede impugnarse por esa vía.
+- Acude a **PRODECON** para orientación gratuita sobre el soporte documental específico, y ante el **Tribunal Federal de Justicia Administrativa (TFJA)** para la demanda de nulidad; solicita al SAT el expediente completo del rechazo.
 
-FUENTE: Art. 27, Fracc. XV, inciso b) y Art. 44, Fracc. XV, inciso c) — Ley del Impuesto sobre la Renta | Criterio de apoyo: 1a./J. 204/2023 (11a.) y 1a./J. 207/2023 (11a.), S.C.J.N., 11a. Época.
+- FUENTE (criterio jurisprudencial): 1a./J. 204/2023 (11a.); 1a./J. 207/2023 (11a.)
 
 ==========================================================================================
-[N5] AMARILLO(sin-cita-ley) | costo=$0.0228 tok=5550+412 | 17.5s
+[N5] AMARILLO(sin-cita-ley) | costo=$0.0230 tok=5550+423 | 16.8s
 QUERY: Estoy contestando una resolucion definitiva donde la autoridad, en ejercicio de sus facultades de comprobacion, desconocio los efectos fiscales de una reestructura corporativa argumentando que carece de 'razon de negocios' y genera un beneficio fiscal indebido. Con base en el articulo 5-A del CFF, que formalidades procesales (como la opinion del organo colegiado) debio agotar obligatoriamente la autoridad antes de emitir la resolucion y que elementos financieros sirven para demostrar la existencia de un beneficio economico cuantificable?
 TOP CHUNKS: Codigo_Fiscal_Federaci:46 Codigo_Fiscal_Federaci:42-B Codigo_Fiscal_Federaci:15-D Codigo_Fiscal_Federaci:17-A Reglamento_CFF:100 Codigo_Fiscal_Federaci:194
 n_chunks=10 suficiente=True iter=1
@@ -110,54 +108,66 @@ RESPUESTA:
 VEREDICTO: La autoridad debió notificarte la presunción de falta de razón de negocios en la última acta parcial, oficio de observaciones o resolución provisional —según el tipo de revisión— y darte oportunidad de manifestar lo que a tu derecho convenga antes de emitir la resolución definitiva; si omitió ese paso, el acto es impugnable por violación al procedimiento.
 
 - El Art. 5o.-A del CFF prohíbe expresamente desconocer efectos fiscales sin antes comunicar la situación en la última acta parcial (Art. 46, fracc. IV), en el oficio de observaciones (Art. 48, fracc. IV) o en la resolución provisional (Art. 53-B, fracc. II), y sin que transcurran los plazos legales para que el contribuyente se manifieste.
-- Para acreditar razón de negocios y beneficio económico cuantificable, los fragmentos indexados no detallan los elementos financieros específicos; documenta estados financieros, flujos de efectivo, valuaciones, dictámenes y contratos que demuestren que la reestructura generó valor económico real e independiente del ahorro fiscal.
-- Acude al Tribunal Federal de Justicia Administrativa (TFJA) para impugnar la resolución definitiva, señalando como agravio la omisión del procedimiento previo obligatorio del Art. 5o.-A; conserva copia del acta parcial, oficio de observaciones o resolución provisional para verificar si la autoridad cumplió ese requisito.
+- Para acreditar razón de negocios y beneficio económico cuantificable, el propio Art. 5o.-A señala que la autoridad valora "elementos, información y documentación" del contribuyente; por tanto, documenta con contratos, estados financieros, proyecciones de utilidad, actas de asamblea y cualquier evidencia que demuestre que la reestructura tenía una finalidad económica real y cuantificable más allá del ahorro fiscal.
+- Los fragmentos indexados no detallan los requisitos del "órgano colegiado" que mencionas; para ese dato específico acude al SAT/PRODECON o a tu asesor fiscal, ya que esa formalidad no aparece en los fragmentos disponibles.
 
 FUENTE: Art. 5o.-A — Código Fiscal de la Federación
 
 ==========================================================================================
-[N6] AMARILLO(sin-cita-ley) | costo=$0.0239 tok=5579+475 | 16.7s
+[N6] AMARILLO(sin-cita-ley) | costo=$0.0238 tok=5579+468 | 17.3s
 QUERY: Estoy redactando la contestacion a una auditoria donde el SAT rechaza la deduccion por pagos a residentes en el extranjero por concepto de asistencia tecnica, argumentando que no se materializo el servicio. Con base en la Ley del ISR, el CFF y las reglas sobre los Tratados para Evitar la Doble Tributacion, que requisitos documentales exactos se exigen para acreditar la prestacion real del servicio y validar la aplicacion de una tasa de retencion reducida o nula?
-TOP CHUNKS: Ley_ISR:24 Codigo_Fiscal_Federaci:199 Ley_ISR:79 Ley_ISR:166 Ley_ISR:8 Ley_ISR:93
+TOP CHUNKS: Codigo_Fiscal_Federaci:199 Ley_ISR:166 Ley_ISR:8 Ley_ISR:24 Ley_ISR:79 Ley_ISR:93
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-**VEREDICTO:** Los fragmentos indexados no contienen los requisitos documentales exactos para acreditar materialidad de asistencia técnica ni los requisitos específicos para tasa reducida/nula por tratado en ese supuesto concreto, por lo que no puedo afirmar derechos o plazos sin riesgo de alucinación.
+VEREDICTO: Los fragmentos indexados no contienen los requisitos documentales exactos para acreditar la materialización de asistencia técnica pagada a residentes en el extranjero ni los requisitos específicos para validar tasa reducida o nula bajo tratado en ese supuesto concreto.
 
-- Lo que sí consta en el contexto: para aplicar tasa reducida vía tratado, la SCJN exige que el hecho imponible y la tasa estén primero definidos en ley mexicana, y solo entonces el tratado puede modificar la carga; el tratado no puede desplazar el supuesto normativo interno (criterio: **1a. CCXXXVI/2016 (10a.)**, S.C.J.N., 10a. Época).
-- Adicionalmente, al interpretar convenios de doble tributación deben considerarse tanto las previsiones del propio convenio como la legislación nacional aplicable (criterio: **I.4o.A.206 A (10a.)**, T.C.C., 10a. Época).
-- Para los requisitos documentales de materialidad (contratos, entregables, correos, facturas, transferencias) y los artículos específicos de ISR sobre asistencia técnica a extranjeros, la fuente indexada no los contiene: acude directamente al SAT/PRODECON con un especialista en precios de transferencia y operaciones internacionales que revise los Arts. 167-168 LISR y las reglas de la RMF vigente.
+- Lo que sí consta en el contexto: el Art. 199-V del CFF califica como esquema reportable aplicar un tratado cuando los ingresos no estén gravados (o lo estén a tasa reducida) en el país de residencia del beneficiario, lo que puede activar obligaciones de revelación ante el SAT.
+- La tesis 1a. CCXXXVI/2016 (10a.) de la SCJN establece que el hecho imponible y la tasa deben definirse primero en ley mexicana y solo entonces aplicar el tratado; y la tesis I.4o.A.206 A (10a.) del TCC precisa que la interpretación del convenio debe hacerse junto con la legislación nacional — ambas refuerzan que la carga de prueba de los requisitos sustantivos recae en el contribuyente.
+- Para los requisitos documentales precisos (contratos, comprobantes de materialidad, forma de retención, reglas misceláneas aplicables), los fragmentos disponibles no los detallan: acude directamente a PRODECON para asesoría gratuita en la contestación de la auditoría, o consulta las Reglas de la RMF vigente publicadas por el SAT.
 
-FUENTE: Criterios 1a. CCXXXVI/2016 (10a.) y I.4o.A.206 A (10a.) — Tesis/Jurisprudencia SCJN y T.C.C. (los artículos de ley aplicables al caso específico no figuran en los fragmentos indexados).
+FUENTE: Art. 199, Fracc. V — Código Fiscal de la Federación; Criterio de apoyo: 1a. CCXXXVI/2016 (10a.), S.C.J.N., 10a. Época; I.4o.A.206 A (10a.), T.C.C., 10a. Época.
 
 ==========================================================================================
-[N7] AMARILLO(sin-cita-ley) | costo=$0.0230 tok=5569+421 | 19.8s
+[N7] AMARILLO(sin-cita-ley) | costo=$0.0236 tok=5569+458 | 19.0s
 QUERY: Estoy formulando un recurso de revocacion contra una multa impuesta a mi cliente, un despacho contable, por supuestamente no revelar un esquema reportable general. Con base en el Titulo Sexto del Codigo Fiscal de la Federacion y la Resolucion Miscelanea Fiscal vigente, que caracteristicas o filtros tecnicos obligan a revelar un esquema y que argumentos legales sirven para clasificar la estrategia implementada como un esquema personalizado no sujeto a reporte masivo?
-TOP CHUNKS: RMF_2026-DOF-28122025:28 RMF_2026-DOF-28122025:197 Codigo_Fiscal_Federaci:200 Codigo_Fiscal_Federaci:201 RMF_2026-DOF-28122025:202 Codigo_Fiscal_Federaci:82-A
+TOP CHUNKS: RMF_2026-DOF-28122025:28 RMF_2026-DOF-28122025:197 Codigo_Fiscal_Federaci:201 Codigo_Fiscal_Federaci:82-A Codigo_Fiscal_Federaci:200 RMF_2026-DOF-28122025:202
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-VEREDICTO: La multa es impugnable si la estrategia implementada era un esquema personalizado (no generalizado), pues solo los esquemas generalizados no implementados generan infracción autónoma bajo el Art. 82-A, fracción II del CFF; los personalizados siguen reglas distintas.
+**VEREDICTO:** La multa es impugnable si la estrategia implementada es un esquema personalizado diseñado para un cliente específico, pues la obligación de revelar como "generalizado" solo aplica cuando el esquema se comercializa de forma masiva a múltiples contribuyentes no identificados.
 
-- La infracción específica por "no revelar un esquema generalizado no implementado" (Art. 82-A, Frac. II CFF) no aplica a esquemas personalizados: el argumento central del recurso debe demostrar que la estrategia fue diseñada para un contribuyente concreto, no para comercializarse masivamente.
-- Si un asesor fiscal reveló el mismo esquema a nombre de todos los obligados y emitió constancia de liberación, el despacho queda liberado de la obligación; documenta si existe esa constancia y copia de la declaración informativa (Art. 200 CFF y regla 2.19.23 RMF 2026).
-- Si el despacho no recibió la constancia o no estuvo de acuerdo con la declaración presentada, tenía derecho a presentar declaración informativa complementaria dentro de los 20 días siguientes; acreditar que ese plazo no fue respetado por causas ajenas refuerza el argumento de ausencia de dolo o negligencia ante el SAT/PRODECON.
+- La infracción del Art. 82-A, Frac. II del CFF sanciona exclusivamente no revelar un esquema **generalizado no implementado**; si el esquema ya fue implementado para un cliente concreto, ese supuesto no encuadra en dicha fracción, y si fue personalizado, la obligación de revelación opera bajo reglas distintas.
+- Para el recurso, documenta que la estrategia fue diseñada ad hoc para ese contribuyente específico (contrato de servicios, alcance del encargo, ausencia de comercialización masiva) y que no se trata de un mecanismo ofrecido a múltiples clientes no identificados; los fragmentos del CFF disponibles no detallan los umbrales cuantitativos exactos que distinguen "generalizado" de "personalizado", por lo que deberás complementar con los Arts. 199-201 del CFF completos y la ficha 109/CFF del Anexo 2 de la RMF 2026.
+- Presenta el recurso de revocación ante el SAT; si el asesor fiscal liberado recibió constancia conforme al Art. 201 del CFF, eso también extingue su obligación individual de revelar y constituye argumento de defensa adicional.
 
-FUENTE: Art. 82-A, Frac. II; Art. 200; Art. 201 — Código Fiscal de la Federación; Regla 2.19.3 — Resolución Miscelánea Fiscal 2026 (DOF 28/12/2025)
+FUENTE: Art. 82-A, Frac. II; Art. 201 — Código Fiscal de la Federación; Regla 2.19.3 — Resolución Miscelánea Fiscal 2026 (DOF 28/12/2025)
 
 ==========================================================================================
-[N8] AMARILLO(sin-cita-ley) | costo=$0.0243 tok=5564+508 | 17.2s
+[N8] AMARILLO(sin-cita-ley) | costo=$0.0229 tok=5564+412 | 14.8s
 QUERY: Estoy armando un alegato contra un credito fiscal donde el SAT exige el pago de retenciones de IVA omitidas por la contratacion de servicios especializados de mantenimiento. Con base en la Ley del IVA, la Ley Federal del Trabajo y la normatividad aplicable al REPSE, cuales son los supuestos estrictos en los que el contratante esta obligado a verificar el cumplimiento fiscal del contratista para acreditar el IVA y que elementos contractuales desvirtuan la presuncion de que se puso personal a disposicion del cliente?
-TOP CHUNKS: Ley_IVA:32 RMF_2026-DOF-28122025:17-H RMF_2026-DOF-28122025:28 RMF_2026-DOF-28122025:28-A RMF_2026-DOF-28122025:25 Ley_IVA:15
+TOP CHUNKS: Ley_IVA:32 Ley_IVA:18-F RMF_2026-DOF-28122025:17-H RMF_2026-DOF-28122025:28 RMF_2026-DOF-28122025:28-A RMF_2026-DOF-28122025:25
 n_chunks=10 suficiente=True iter=1
 RESPUESTA:
-**VEREDICTO:** Para acreditar el IVA de servicios especializados, el contratante debe verificar el registro REPSE del contratista y obtener copia de su declaración de IVA pagada en el periodo correspondiente; sin esos elementos, el crédito fiscal del SAT tiene sustento legal.
+**VEREDICTO:** Para acreditar el IVA de servicios especializados, el contratante está obligado a verificar el registro REPSE del contratista y obtener copia de su declaración de IVA y acuse de pago del periodo correspondiente; sin esos elementos, el SAT puede negar el acreditamiento y exigir retenciones omitidas.
 
-- El contratante está obligado a: (a) verificar que el contratista cuente con el registro REPSE (art. 15 LFT), (b) obtener copia de la declaración de IVA del contratista y acuse de pago del periodo en que se pagó la contraprestación, y (c) el contratista debe proporcionar esa documentación al contratante — estos son los supuestos estrictos que habilitan el acreditamiento.
-- Para desvirtuar la presunción de disposición de personal, los elementos contractuales clave son: objeto claramente delimitado a un resultado especializado (no a poner personas a disposición), dirección y supervisión exclusiva del contratista sobre sus trabajadores, y que el servicio no sea parte del objeto social o actividad preponderante del contratante — aunque la fuente indexada no desarrolla estos elementos contractuales con artículo específico, el criterio de la SCJN los vincula al régimen de subcontratación.
-- Ante el crédito fiscal, documenta: contrato, comprobantes de pago, CFDI con IVA desglosado, constancia REPSE vigente y declaraciones de IVA del contratista; presenta tu alegato ante la autoridad emisora del crédito o impugna vía recurso de revocación ante el SAT/TFJA.
+- El contratante debe confirmar que el contratista cuente con el registro del Art. 15 de la Ley Federal del Trabajo (REPSE) y obtener copia de la declaración de IVA más el acuse de recibo de pago del periodo en que se pagó la contraprestación.
+- El contratista, a su vez, está obligado a proporcionar esa documentación al contratante; la cadena de cumplimiento es bilateral y su ruptura expone al contratante al crédito fiscal que impugnas.
+- Para desvirtuar la presunción de disposición de personal, los fragmentos indexados no contienen los elementos contractuales específicos (objeto delimitado, autonomía técnica, resultado concreto, etc.) que la ley o jurisprudencia reconozcan expresamente con ese efecto; para ese argumento, acude a PRODECON, que puede orientarte sobre criterios normativos y emitir un acuerdo conclusivo ante el SAT.
 
-- Criterio de apoyo: 2a. LXXIII/2018 (10a.), S.C.J.N., 10a. Época — confirma que los requisitos de verificación al contratista no violan seguridad jurídica y son exigibles.
+FUENTE: Art. 32, Fracc. II — Ley del Impuesto al Valor Agregado. Criterio de apoyo (subcontratación y requisitos de acreditamiento): 2a. LXXIII/2018 (10a.), S.C.J.N., 10a. Época.
 
-FUENTE: Art. 32, Fracc. II — Ley del Impuesto al Valor Agregado
+==========================================================================================
+[P1] AMARILLO(sin-cita-ley) | costo=$0.0262 tok=5718+600 | 19.5s
+QUERY: Estoy elaborando los conceptos de impugnacion para un juicio de nulidad, ya que el SAT rechazo la deduccion de gastos fuertes en estrategias de marketing digital y viaticos, alegando que no son estrictamente indispensables. Que criterio de la SCJN puedo invocar y como acredito la vinculacion causal con la generacion de ingresos?
+TOP CHUNKS: IV.2o.A.132 A (10a.):IV.2o.A.132 A (10a.) I.22o.A.5 A (11a.):I.22o.A.5 A (11a.) Reglamento_LISR:137 RMF_2026-DOF-28122025:28 RMF_2026-DOF-28122025:192 RMF_2026-DOF-28122025:26
+n_chunks=10 suficiente=True iter=1
+RESPUESTA:
+VEREDICTO: Puedes impugnar el rechazo del SAT invocando la jurisprudencia 1a./J. 75/2025 (11a.) de la SCJN, que establece que la LISR respeta la seguridad jurídica y que la autoridad no puede exigir requisitos adicionales a los legalmente previstos para calificar un gasto como estrictamente indispensable.
+
+- **Criterio principal a invocar:** La tesis 1a./J. 75/2025 (11a.) (SCJN, 11a. Época) señala que rechazar deducciones por requisitos no previstos en ley viola el principio de seguridad jurídica; argumenta que el SAT impuso criterios subjetivos no contemplados en la norma al negar tus gastos de marketing y viáticos.
+- **Vinculación causal:** Documenta con contratos de agencia/plataformas digitales, reportes de campañas, métricas de conversión, facturas con descripción detallada del servicio (no genérica), y demuestra que sin esas erogaciones los ingresos habrían disminuido o se habrían suspendido; el criterio VI.1o.A.46 A (10a.) (T.C.C., 10a. Época) confirma que la indispensabilidad se analiza caso por caso vinculada al objeto social.
+- **Sobre los CFDI:** La tesis IV.2o.A.132 A (10a.) (T.C.C., 10a. Época) exige que la descripción del servicio conste en el propio comprobante; revisa que tus facturas no sean genéricas, pues ese es un punto de ataque frecuente del SAT que debes cerrar antes de presentar tu demanda.
+- **Qué hacer:** Presenta tu demanda de nulidad ante el Tribunal Federal de Justicia Administrativa (TFJA), documenta el nexo causal en los hechos de la demanda y ofrece como pruebas los CFDI, contratos, reportes de resultados y registros contables; considera asesoría de PRODECON si requieres orientación previa gratuita.
 
 
-COSTO TOTAL: $0.2553
+
+COSTO TOTAL: $0.2813

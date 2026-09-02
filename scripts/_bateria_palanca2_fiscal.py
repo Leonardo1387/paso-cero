@@ -85,6 +85,14 @@ QUERIES = [
            "son los supuestos estrictos en los que el contratante esta obligado a verificar el "
            "cumplimiento fiscal del contratista para acreditar el IVA y que elementos contractuales "
            "desvirtuan la presuncion de que se puso personal a disposicion del cliente?"),
+    # P1 (HANDOFF FISCAL _10 §4.A) — replay de la consulta 5 que estampó una FUENTE
+    # numérica huérfana ('Art. 80 Ley ISR') grounded solo por la tesis del pool.
+    # Debe seguir RESPONDIENDO (grounded por clave-aware) y la respuesta NO debe
+    # estampar una 'FUENTE: Art. N' cuyo N no esté en el contexto (poda P1).
+    ("P1", "Estoy elaborando los conceptos de impugnacion para un juicio de nulidad, ya que el "
+           "SAT rechazo la deduccion de gastos fuertes en estrategias de marketing digital y "
+           "viaticos, alegando que no son estrictamente indispensables. Que criterio de la SCJN "
+           "puedo invocar y como acredito la vinculacion causal con la generacion de ingresos?"),
 ]
 
 # Heuristica de decline: frases tipicas de "no tengo informacion suficiente".
