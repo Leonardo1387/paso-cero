@@ -27,10 +27,11 @@ def _tipos_de(items):
 
 
 def probe_gate_vial():
-    """El gate debe devolver [] para ramas sin indice JURISPRUDENCIA."""
+    """El gate debe devolver [] para ramas sin indice JURISPRUDENCIA.
+    ACT 2026-09-01: CONSUMIDOR movido a probe_mixto (ya tiene indice)."""
     print("\n=== 1) GATE (ramas sin jurisprudencia -> []) ===")
     ok = True
-    for rama in ["CDMX", "GUADALAJARA", "MONTERREY", "CONSUMIDOR"]:
+    for rama in ["CDMX", "GUADALAJARA", "MONTERREY"]:
         tesis = search._recuperar_tesis_juris(rama, "cualquier consulta de prueba")
         estado = "OK" if tesis == [] else "FAIL"
         if tesis != []:
@@ -38,13 +39,13 @@ def probe_gate_vial():
         print(f"  [{estado}] {rama}: _recuperar_tesis_juris -> {len(tesis)} (esperado 0)")
     return ok
 
-
 def probe_mixto():
-    """COMEX / FISCAL-SAT: el indice de tesis responde y el de ley responde."""
+    """COMEX / FISCAL-SAT / CONSUMIDOR: el indice de tesis responde y el de ley responde."""
     print("\n=== 2) MIXTO (ley + tesis por rama) ===")
     casos = [
         ("COMEX", "rectificacion de pedimentos y criterio de la Ley Aduanera"),
         ("FISCAL-SAT", "caducidad de las facultades de comprobacion del SAT (CFF)"),
+        ("CONSUMIDOR", "contrato de adhesion clausulas abusivas PROFECO"),
     ]
     ok = True
     for rama, q in casos:
