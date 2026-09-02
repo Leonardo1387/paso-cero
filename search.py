@@ -4892,6 +4892,13 @@ def generar_respuesta(query: str, chunks: list, api_key: str = "", modelo_llm: s
             }
             return texto_bloqueado, USO_GUARDRAIL
 
+        # P1 FIX (HANDOFF FISCAL _10 §4.A) — si el guardrail aprobó por clave-aware
+        # pero PODÓ una 'FUENTE: Art. N' huérfana, entregar la versión saneada (no
+        # el borrador con la cita numérica mal-atribuida). $0, permit-only sobre texto.
+        _saneada = guard.get("respuesta_saneada")
+        if guard.get("fuente_podada") and _saneada:
+            respuesta_texto = _saneada
+
         inp   = response.usage.input_tokens
         out   = response.usage.output_tokens
         # Capa A — sumar tokens de la regeneracion dirigida si se aplico (transparencia presupuesto B)
@@ -5218,6 +5225,50 @@ def _self_check_haiku(
         _ts = _dt_sc.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
         print(f"[SELFCHECK_SKIP] {_ts} | {type(_exc).__name__}: {str(_exc)[:80]}")
         return ""
+
+
+def _podar_fuente_huerfana(respuesta: str, arts_contexto_exp: set, claves_validas: set) -> tuple:
+    """P1 FIX (opción B, HANDOFF FISCAL _10 §4.A) — poda de FUENTE numérica huérfana.
+
+    Cuando el grounding se logró SÓLO por clave-aware (tesis del pool citada
+    verbatim), la respuesta puede arrastrar una línea 'FUENTE: Art. N ... Ley ...'
+    cuyo N NO está en el contexto recuperado (mal-atribución de fuente, no
+    alucinación pura: el '80' del bug P1 existe solo como cita-cruzada dentro de
+    OTRO documento). El guardrail binario a nivel-respuesta avalaba TODA la
+    respuesta por la clave válida, incluida esa FUENTE numérica que nadie verificó.
+
+    Aquí se PODA determinísticamente ($0) esa atribución numérica huérfana y se
+    CONSERVA el criterio jurisprudencial (la clave de tesis real del pool). El
+    abogado se queda con la tesis correcta, no con un artículo equivocado.
+
+    Reglas de seguridad:
+    - Solo actúa sobre líneas que contienen 'FUENTE' + 'art'.
+    - Solo poda si TODOS los artículos afirmados en esa línea son huérfanos
+      (si al menos uno está en el contexto, la línea tiene respaldo real → intacta).
+    - Si la línea trae una clave de tesis válida, se reescribe a criterio-only;
+      si no, se elimina la línea (el cuerpo ya discute el criterio).
+    - Permit-only sobre el TEXTO: nunca agrega una cita nueva, solo quita una falsa.
+
+    Devuelve (respuesta_posiblemente_podada, podado_bool).
+    """
+    from router.legal_ids import expandir_conjunto as _exp
+    lineas = respuesta.split("\n")
+    out = []
+    cambiado = False
+    for ln in lineas:
+        if re.search(r"\bFUENTE\b", ln, re.I) and re.search(r"art", ln, re.I):
+            arts_ln = set(re.findall(r"art(?:[ií]culo)?\.?\s*(\d+)", ln, re.I))
+            if arts_ln:
+                huerfanos = {a for a in arts_ln if not (_exp({a}) & arts_contexto_exp)}
+                if huerfanos == arts_ln:  # TODA la atribución numérica es huérfana
+                    claves_en_ln = {c for c in claves_validas if c and c in ln}
+                    cambiado = True
+                    if claves_en_ln:
+                        out.append("FUENTE (criterio jurisprudencial): " + "; ".join(sorted(claves_en_ln)))
+                    # si no hay clave en la línea, se elimina por completo
+                    continue
+        out.append(ln)
+    return (("\n".join(out), True) if cambiado else (respuesta, False))
 
 
 def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str, arts_garantizados: Optional[set] = None, ciudad: str = "") -> Dict:
@@ -5553,13 +5604,26 @@ def validar_groundedness(query: str, chunks: list, respuesta: str, api_key: str,
     # citada verbatim del pool, se aprueba localmente sin escalar a Haiku (la clave YA
     # es evidencia verificada contra la metadata recuperada; escalar solo gastaria).
     if _claves_por_criterio and not (arts_en_respuesta and arts_en_respuesta & arts_en_contexto):
+        # P1 FIX (HANDOFF FISCAL _10 §4.A) — la ÚNICA base de grounding es la clave
+        # de tesis. Antes de aprobar, PODAR cualquier 'FUENTE: Art. N ... Ley ...'
+        # cuyo N sea huérfano (no está en el contexto expandido): esa atribución
+        # numérica nadie la verificó y el guardrail binario la avalaba por la clave.
+        # $0, determinista, permit-only sobre el TEXTO (solo quita cita falsa; el
+        # criterio jurisprudencial sobrevive). Se devuelve la respuesta podada en
+        # 'respuesta_saneada' para que el generador entregue esa, no el borrador.
+        _resp_podada, _podado = _podar_fuente_huerfana(
+            respuesta, arts_en_contexto, _claves_por_criterio
+        )
         return {
             "grounded": True,
-            "razon":    f"grounded por criterio jurisprudencial: clave(s) de tesis del pool citadas {sorted(_claves_por_criterio)}",
+            "razon":    f"grounded por criterio jurisprudencial: clave(s) de tesis del pool citadas {sorted(_claves_por_criterio)}"
+                        + (" | FUENTE numérica huérfana podada (P1)" if _podado else ""),
             "accion":   "permitir",
             "metodo":   "clave_aware_local",
             "arts_respuesta":    sorted(arts_en_respuesta),
             "arts_verificados":  sorted(_claves_por_criterio),
+            "respuesta_saneada": _resp_podada if _podado else None,
+            "fuente_podada":     _podado,
         }
 
     # --- CAPA 2: Guardrail LLM (Haiku) ---
