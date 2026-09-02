@@ -10,7 +10,7 @@ NO es el índice FAISS** — es (a) no-determinismo del pipeline, (b) gaps de co
 (c) el guardrail vetando correctamente citas fuera de contexto. Diagnostica SIEMPRE en
 ese orden antes de tocar embeddings o reindexar.
 
-Última actualización: 2026-08-12 (FIX #29: auditoría e2e de 13 logs de producción post-PALANCA 3 → 3 patrones causa-raíz + roadmap LABORAL — ver secciones al final)
+Última actualización: 2026-09-02 (EVAL F5 jurisprudencia 3 ramas CORPORATIVO/LABORAL/CONSUMIDOR 9/9 verde — ver sección al final)
 
 ---
 
@@ -937,3 +937,29 @@ header-DOF, structured→JSON, tratados=constitucional, cross-rama CFF/LISR) en 
   embeddings locales $0). La inyección en producción es automática (gate por existencia del índice
   en _recuperar_tesis_juris; R2 hizo el guardrail clave-aware universal — sin gate por rama).
 - El filtro _es_tesis_solo_laboral de FIX #25 NO aplica a LABORAL (fix 2026-09-01, ver arriba).
+
+## EVAL F5 JURISPRUDENCIA 3 RAMAS — 9/9 VERDE (2026-09-02, HANDOFF _21 PASO 1 pagado)
+
+- El handoff _21 traía scripts/_eval_corporativo_f5.py (batería C1..C10 del _20) como PASO 1,
+  PERO el usuario pidió un eval NUEVO que compruebe LO CORREGIDO en _21: 3 consultas por rama
+  (CORPORATIVO / LABORAL / CONSUMIDOR) = las de la sesión pasada. Se creó
+  scripts/_eval_juris_3ramas_f5.py con:
+  · CORPORATIVO: COR1..COR3 verbatim de tests/probe_casos_20260901.py (batería 2026-09-01).
+  · LABORAL: LAB1..LAB3 = DL1..DL3 verbatim de scripts/_eval_laboral_f5.py (la F5 que cerró
+    LABORAL 10/10 en _19).
+  · CONSUMIDOR: CON1..CON3 verbatim de tests/probe_casos_20260901.py.
+- QUÉ COMPRUEBA (distinto a la F5 de rama base): para cada query cuenta los chunks con
+  tipo=tesis que llegaron a la ventana final de buscar_con_evaluacion() → columna
+  tesis_inyectadas + resumen "inyección de tesis por rama". Eso verifica END-TO-END los 3
+  índices <RAMA>-JURISPRUDENCIA del _21 y el gate LABORAL (fix search.py ~L2546). La rúbrica
+  de puntos es la estándar (núcleo recuperado); la inyección se reporta aparte.
+- RESULTADO (costo $0.1884, OK del usuario dado): **9/9 BIEN, INDICE 100.00%**, 0 MAL,
+  0 RETRIEVAL_POBRE. Inyección: CORPORATIVO 3/3 queries con tesis (9 tesis), LABORAL 3/3
+  (10 tesis — el gate FUNCIONA, iv no sale vacía), CONSUMIDOR 3/3 (13 tesis). Latencia
+  10.8-26.1s (COR1 26s por el loop agéntico, resto ~12-15s).
+- EVIDENCIA VERBATIM: embebida en HANDOFF_LABORAL_2026-09-02_22.md §4 (regla AGENTS.md #6).
+  JSONL persistente: tests/eval_juris_3ramas_f5.jsonl (9 líneas, diag_guard + respuesta_trim).
+- TRANSFERIBLE: SÍ — para toda rama que monte un índice -JURISPRUDENCIA nuevo: eval con 3+
+  queries de la materia contando chunks tipo=tesis en la ventana final (no basta el probe $0
+  de _recuperar_tesis_juris aislado, porque ese no pasa por RRF/reranker/loop agéntico que
+  pueden desplazar las tesis fuera del top-K).
