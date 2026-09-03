@@ -34,6 +34,15 @@ SUPABASE_URL  = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY  = os.environ.get("SUPABASE_SERVICE_KEY", "")
 MODO_BYPASS   = not (SUPABASE_URL and SUPABASE_KEY)
 
+# MVP (handoff _25): piso de cuota para testers, env-gateado. Default 0 = vial
+# byte-identico (el trigger de Supabase da queries_limite=2). SOLO eleva el techo,
+# nunca lo baja. La Supabase es COMPARTIDA con vial: no tocar trigger ni tabla.
+def _mvp_quota() -> int:
+    try:
+        return int(os.environ.get("MVP_QUOTA", "0") or 0)
+    except (TypeError, ValueError):
+        return 0
+
 if MODO_BYPASS:
     print("[AUTH] SUPABASE no configurado — modo BYPASS activo (solo para desarrollo)")
 
@@ -170,12 +179,16 @@ def obtener_usuario(user_id: str) -> Optional[Usuario]:
                     plan_expira = datetime.fromisoformat(expira_raw.replace("Z", "+00:00"))
                 except Exception:
                     plan_expira = None
+            _limite = d["queries_limite"]
+            _piso = _mvp_quota()
+            if _piso and _limite < _piso:
+                _limite = _piso  # MVP testers: eleva el techo, nunca lo baja
             return Usuario(
                 id             = d["id"],
                 email          = d["email"],
                 plan           = d["plan"],
                 queries_usadas = d["queries_usadas"],
-                queries_limite = d["queries_limite"],
+                queries_limite = _limite,
                 plan_expira    = plan_expira,
                 es_b2b         = bool(d.get("es_b2b", False)),
             )

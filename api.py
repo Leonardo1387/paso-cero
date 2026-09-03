@@ -723,7 +723,14 @@ _LABELS: dict[str, str] = {
     "CONSUMIDOR":         "⚖️ Consumidor / Código Civil (LFPC + CCF)",
     "LABORAL":            "👷 Laboral (LFT + LSS + LIFNVT)",
     "FISCAL-SAT":         "🧾 Fiscal / SAT (CFF + IVA + IEPS + RMF)",
+    "COMEX":              "🚢 Comercio Exterior (Ley Aduanera + RGCE + T-MEC)",
+    "CORPORATIVO":        "🏢 Corporativo / Mercantil (Código de Comercio + LGSM)",
 }
+
+# MVP (handoff _25): con MVP_RAMAS_ABIERTAS=on cualquier usuario AUTENTICADO ve las
+# 5 ramas SOLO_ADMIN (gate = autenticado vs anonimo). Default vacio = vial byte-identico
+# (solo el admin las ve). El env solo vive en el servicio Railway del MVP.
+_MVP_RAMAS_ABIERTAS = os.environ.get("MVP_RAMAS_ABIERTAS", "").strip().lower() in ("1", "on", "true", "si", "sí")
 
 def _label_ciudad(clave: str) -> str:
     """Devuelve label legible; si la ciudad es nueva y no tiene entry, fabrica uno."""
@@ -749,6 +756,7 @@ def ciudades(authorization: Optional[str] = Header(default=None)):
     # Resolver entitlement B2B y admin sin lanzar excepcion (anonimo = sin acceso extra)
     es_b2b   = False
     es_admin = False
+    _uid = None
     _ADMIN_EMAILS = {"leonardo@convrsations.ai"}
     if authorization:
         try:
@@ -774,12 +782,72 @@ def ciudades(authorization: Optional[str] = Header(default=None)):
                 except Exception:
                     pass
 
-            es_admin = _email_auth in _ADMIN_EMAILS
-            print(f"[ciudades] uid={_uid} email={_email_auth!r} es_b2b={es_b2b} es_admin={es_admin}")
+            es_admin = _email_auth in _ADMIN_EMAILS or (_MVP_RAMAS_ABIERTAS and _uid is not None)
+            print(f"[ciudades] uid={_uid} email={_email_auth!r} es_b2b={es_b2b} es_admin={es_admin} mvp_abiertas={_MVP_RAMAS_ABIERTAS}")
         except Exception as _exc:
             print(f"[ciudades] error resolviendo entitlement: {type(_exc).__name__}: {_exc}")
     claves = ciudades_disponibles(es_b2b=es_b2b, es_admin=es_admin)
     return [{"value": c, "label": _label_ciudad(c)} for c in claves]
+
+
+# ---------------------------------------------------------------------------
+# MVP (handoff _25) — Buscador de tesis jurisprudenciales por rama
+# ---------------------------------------------------------------------------
+_RAMAS_CON_JURIS = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX", "CORPORATIVO"}
+
+@app.get("/tesis", tags=["mvp"])
+def tesis(rama: str, q: str, authorization: Optional[str] = Header(default=None)):
+    """Buscador de tesis de jurisprudencia para una rama del Escudo Legal.
+
+    GET /tesis?rama=LABORAL&q=aguinaldo
+    Requiere token valido (auth.verificar_token — get_user local, $0, NO toca cuota).
+    Busqueda 100% local (embeddings + BM25 en indices <RAMA>-JURISPRUDENCIA) = $0.
+    Devuelve lista de tarjetas: {clave, organo, epoca, sala, registro,
+    fecha_publicacion, rubro, texto}.
+    """
+    # 1. Auth (sin token = 401; token invalido/expirado = 401)
+    token = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else (authorization or "")
+    uid, err = auth.verificar_token(token)
+    if err or not uid:
+        raise HTTPException(status_code=401, detail="Inicia sesion para buscar tesis.")
+
+    # 2. Validar rama
+    rama_n = (rama or "").strip().upper()
+    if rama_n not in _RAMAS_CON_JURIS:
+        raise HTTPException(status_code=404, detail=f"Rama sin jurisprudencia: {rama_n or '(vacía)'}")
+
+    q_txt = (q or "").strip()
+    if len(q_txt) < 2:
+        raise HTTPException(status_code=422, detail="Escribe al menos 2 caracteres para buscar.")
+
+    # 3. Buscar ($0: embeddings locales + BM25, sin LLM)
+    try:
+        hits = search_mod._recuperar_tesis_juris(rama_n, q_txt, k=10)
+    except Exception as _exc:
+        print(f"[tesis] error en _recuperar_tesis_juris({rama_n}): {type(_exc).__name__}: {_exc}")
+        hits = []
+
+    tarjetas = []
+    for h in hits:
+        reg = h.get("chunk") or {}
+        texto = reg.get("texto", "") or ""
+        # El chunk atomico de tesis empieza con "RUBRO: ..." hasta la primera linea en blanco
+        rubro = texto.split("\n\n")[0]
+        if rubro.upper().startswith("RUBRO:"):
+            rubro = rubro[len("RUBRO:"):].strip()
+        tarjetas.append({
+            "clave":             reg.get("clave", "") or reg.get("documento", ""),
+            "organo":            reg.get("organo", ""),
+            "epoca":             reg.get("epoca", ""),
+            "sala":              reg.get("sala", ""),
+            "registro":          reg.get("registro", ""),
+            "fecha_publicacion": reg.get("fechaPublicacion", ""),
+            "rubro":             rubro,
+            "texto":             texto,
+            "score":             round(float(h.get("score", 0.0)), 4),
+        })
+    print(f"[tesis] rama={rama_n} q={q_txt!r} hits={len(tarjetas)}")
+    return {"rama": rama_n, "query": q_txt, "tesis": tarjetas}
 
 
 @app.get("/metricas", tags=["infra"])
