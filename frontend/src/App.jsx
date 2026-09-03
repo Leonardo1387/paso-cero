@@ -1,13 +1,20 @@
 import { useState, useRef, useEffect } from 'react'
-import { consultarTexto, consultarTextoStream, consultarVoz, obtenerEstadoUsuario } from './api'
+import { consultarTextoStream, obtenerEstadoUsuario, buscarTesis } from './api'
 import { iniciarSesion, registrarse, cerrarSesion, obtenerSesion, onAuthCambio } from './auth'
 import PlanesModal from './PlanesModal'
 import './App.css'
 
 const BASE_API = import.meta.env.VITE_API_URL || ''
 
-const SILENT_WAV =
-  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='
+// Ramas del Escudo Legal con jurisprudencia (GET /tesis valida contra estas 5).
+// Labels espejados de api.py (_ETIQUETAS_ESCUDO, handoff _26).
+const RAMAS_JURIS = [
+  { value: 'LABORAL',     emoji: '👷', nombre: 'Laboral',                 sub: 'LFT + LSS + LIFNVT' },
+  { value: 'FISCAL-SAT',  emoji: '🧾', nombre: 'Fiscal / SAT',            sub: 'CFF + IVA + IEPS + RMF' },
+  { value: 'COMEX',       emoji: '🚢', nombre: 'Comercio Exterior',       sub: 'Ley Aduanera + RGCE + T-MEC' },
+  { value: 'CORPORATIVO', emoji: '🏢', nombre: 'Corporativo / Mercantil', sub: 'Código de Comercio + LGSM' },
+  { value: 'CONSUMIDOR',  emoji: '⚖️', nombre: 'Consumidor / Código Civil', sub: 'LFPC + CCF' },
+]
 
 // CIUDADES se carga dinamicamente desde /ciudades al arrancar la app.
 // Al agregar una ciudad nueva en el backend (07-index/<CIUDAD>/) aparece
@@ -26,8 +33,6 @@ const MENSAJES_ERROR = {
 }
 
 const TW_CPS_DEFAULT = 42
-const TW_CPS_MIN     = 24
-const TW_CPS_MAX     = 90
 
 function _prefiereSinMovimiento() {
   return (
@@ -150,7 +155,7 @@ function PantallaAuth({ onAuth }) {
 // ---------------------------------------------------------------------------
 // BotBubble
 // ---------------------------------------------------------------------------
-function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
+function BotBubble({ msg }) {
   const endRef = useRef(null)
 
   const fullText      = msg.respuesta || ''
@@ -168,12 +173,6 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
   const baseRef     = useRef(0)
   const reveladoRef = useRef(revelado)
   reveladoRef.current = revelado
-
-  function _rebasar(nuevaCps) {
-    cpsRef.current    = Math.max(TW_CPS_MIN, Math.min(TW_CPS_MAX, nuevaCps))
-    baseRef.current   = reveladoRef.current
-    inicioRef.current = null
-  }
 
   useEffect(() => {
     if (sinMovimiento || fullText.length === 0) {
@@ -205,13 +204,15 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Al terminar el streaming (onDone pone streaming=false), revelar todo el texto:
+  // el typewriter corrió con fullText vacío (revelado=0) y sin esto `completo`
+  // nunca sería true → el texto desaparecería y los badges no aparecerían (handoff _27 §3).
+  const fueStreamingRef = useRef(esStreaming)
   useEffect(() => {
-    if (!audioActivo || !audioDuration || sinMovimiento || completo) return
-    const restantes = fullText.length - reveladoRef.current
-    if (restantes <= 0) return
-    _rebasar(restantes / audioDuration)
+    if (fueStreamingRef.current && !esStreaming) setRevelado(fullText.length)
+    fueStreamingRef.current = esStreaming
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioDuration, audioActivo])
+  }, [esStreaming])
 
   function revelarTodo() {
     if (rafRef.current) cancelAnimationFrame(rafRef.current)
@@ -223,7 +224,7 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
     endRef.current?.scrollIntoView({ block: 'nearest' })
   }, [revelado, completo])
 
-  const visible = sinMovimiento ? fullText : fullText.slice(0, revelado)
+  const visible = (sinMovimiento || esStreaming) ? fullText : fullText.slice(0, revelado)
   const lineas  = visible.split('\n')
 
   return (
@@ -232,23 +233,6 @@ function BotBubble({ msg, audioActivo, playing, audioDuration, onToggle }) {
       onClick={() => { if (!completo) revelarTodo() }}
       title={!completo ? 'Toca para ver toda la respuesta' : undefined}
     >
-      {msg.audio_url && (
-        <div className="audio-row" onClick={e => e.stopPropagation()}>
-          <button
-            className={`play-btn ${playing ? 'playing' : ''}`}
-            onClick={onToggle}
-            aria-label={playing ? 'Pausar' : 'Reproducir respuesta'}
-          >
-            {playing ? '⏸' : '▶'}
-          </button>
-          <div className="audio-wave" aria-hidden="true">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="wbar" />
-            ))}
-          </div>
-          <span className="audio-time">Escuchar</span>
-        </div>
-      )}
       <div className="bubble-text">
         {lineas.map((linea, i) => {
           const esUltima = i === lineas.length - 1
@@ -291,96 +275,118 @@ function ErrorBubble({ err, onVerPlanes }) {
 }
 
 // ---------------------------------------------------------------------------
-// MicDock
+// JurisTab — pestaña Jurisprudencia (handoff _26: consume GET /tesis, $0)
 // ---------------------------------------------------------------------------
-function MicDock({ onSend, loading }) {
-  const [micState, setMicState] = useState('idle')
-  const mediaRecRef = useRef(null)
-  const chunksRef   = useRef([])
+function JurisTab({ token }) {
+  const [rama,      setRama]      = useState(null)    // null = grid de ramas
+  const [query,     setQuery]     = useState('')
+  const [resultados,setResultados]= useState(null)    // {tesis:[...]} | null
+  const [cargando,  setCargando]  = useState(false)
+  const [error,     setError]     = useState(null)
 
-  async function startRecording() {
+  async function buscar(e) {
+    e?.preventDefault()
+    const q = query.trim()
+    if (!q || !rama || cargando) return
+    setCargando(true)
+    setError(null)
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const rec    = new MediaRecorder(stream)
-      chunksRef.current = []
-      rec.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data) }
-      rec.onstop = () => {
-        stream.getTracks().forEach(t => t.stop())
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
-        onSend(blob)
-      }
-      rec.start()
-      mediaRecRef.current = rec
-      setMicState('recording')
-    } catch {
-      alert('No se pudo acceder al micrófono. Verifica los permisos del navegador.')
+      const data = await buscarTesis(rama.value, q)
+      setResultados(data)
+    } catch (err) {
+      setError(err.status === 401
+        ? 'Tu sesión expiró. Vuelve a iniciar sesión.'
+        : (err.message || 'No se pudo buscar. Intenta de nuevo.'))
+      setResultados(null)
+    } finally {
+      setCargando(false)
     }
   }
 
-  function stopRecording() {
-    if (mediaRecRef.current && mediaRecRef.current.state === 'recording') {
-      mediaRecRef.current.stop()
-      setMicState('processing')
-    }
+  // Al entrar a una rama nueva se limpia el resultado anterior
+  function entrar(r) {
+    setRama(r)
+    setResultados(null)
+    setError(null)
   }
 
-  function cancelRecording() {
-    if (mediaRecRef.current && mediaRecRef.current.state === 'recording') {
-      mediaRecRef.current.ondataavailable = null
-      mediaRecRef.current.onstop = () => {}
-      mediaRecRef.current.stop()
-      mediaRecRef.current.stream?.getTracks().forEach(t => t.stop())
-    }
-    setMicState('idle')
+  // ---- vista 1: grid de ramas ----
+  if (!rama) {
+    return (
+      <div className="juris-wrap">
+        <div className="juris-head">
+          <h2 className="juris-title">Jurisprudencia y tesis</h2>
+          <p className="juris-sub">
+            Criterios del Semanario Judicial por rama del Escudo Legal.
+            La búsqueda no descuenta tus consultas.
+          </p>
+        </div>
+        <div className="rama-list">
+          {RAMAS_JURIS.map(r => (
+            <button key={r.value} className="rama-row" onClick={() => entrar(r)}>
+              <span className="rama-emoji">{r.emoji}</span>
+              <span className="rama-txt">
+                <span className="rama-name">{r.nombre}</span>
+                <span className="rama-sub">{r.sub}</span>
+              </span>
+              <span className="rama-arrow" aria-hidden="true">›</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
   }
 
-  useEffect(() => {
-    if (!loading && micState === 'processing') {
-      setMicState('idle')
-    }
-  }, [loading, micState])
-
-  function handleTap() {
-    if (micState === 'idle')      { startRecording(); return }
-    if (micState === 'recording') { stopRecording();  return }
-  }
-
+  // ---- vista 2: búsqueda + cards ----
   return (
-    <div className="mic-dock">
-      {micState === 'recording' && (
+    <div className="juris-wrap">
+      <form className="search-row" onSubmit={buscar}>
+        <button type="button" className="back-btn" onClick={() => { setRama(null); setResultados(null) }} aria-label="Volver a ramas">←</button>
+        <input
+          className="search-input"
+          placeholder={`Buscar tesis en ${rama.nombre}...`}
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          maxLength={120}
+          autoFocus
+        />
+        <button type="submit" className="search-btn" disabled={cargando || query.trim().length < 3}>
+          {cargando ? '…' : 'Buscar'}
+        </button>
+      </form>
+
+      {error && <p className="juris-error">{error}</p>}
+
+      {resultados && (
         <>
-          <div className="mic-sound-wave" aria-hidden="true">
-            {[...Array(7)].map((_, i) => <div key={i} className="sbar" />)}
+          <p className="search-meta">
+            {resultados.tesis.length === 0
+              ? `Sin resultados para “${resultados.query}” en ${rama.nombre}.`
+              : `${resultados.tesis.length} tesis en ${rama.nombre} · no descuenta consultas`}
+          </p>
+          <div className="tesis-list">
+            {resultados.tesis.map((t, i) => (
+              <article key={t.registro || i} className="tesis-card">
+                <div className="tesis-top">
+                  {t.clave && <span className="tesis-clave">{t.clave}</span>}
+                  <span className={`tesis-tipo ${/Localizacion:\s*\[J\]/.test(t.texto || '') ? 'tipo-j' : 'tipo-ta'}`}>
+                    {/Localizacion:\s*\[J\]/.test(t.texto || '') ? 'Jurisprudencia' : 'Tesis aislada'}
+                  </span>
+                  {t.fecha_publicacion && (
+                    <span className="tesis-fecha">
+                      {new Date(t.fecha_publicacion).toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                    </span>
+                  )}
+                </div>
+                <h3 className="tesis-rubro">{t.rubro || '(sin rubro)'}</h3>
+                <p className="tesis-organo">
+                  {[t.organo, t.epoca, t.registro ? `Reg. ${t.registro}` : null].filter(Boolean).join(' · ')}
+                </p>
+              </article>
+            ))}
           </div>
-          <button
-            className="mic-cancel"
-            onClick={cancelRecording}
-            aria-label="Cancelar grabación"
-          >
-            ✕ Cancelar
-          </button>
         </>
       )}
-
-      <button
-        id="mic-btn"
-        className={`mic-button ${micState === 'recording' ? 'mic-button--recording' : ''} ${micState === 'processing' ? 'mic-button--processing' : ''}`}
-        onClick={handleTap}
-        disabled={micState === 'processing'}
-        aria-label={
-          micState === 'idle'      ? 'Iniciar consulta por voz' :
-          micState === 'recording' ? 'Tocar para enviar' :
-          'Procesando...'
-        }
-      >
-        {micState === 'processing' ? '⏳' : '🎙️'}
-      </button>
-
-      <div className="mic-hint">
-        {micState === 'idle'       && 'Toca para consultar'}
-        {micState === 'recording'  && 'Grabando... toca para enviar'}
-        {micState === 'processing' && 'Procesando...'}
-      </div>
     </div>
   )
 }
@@ -434,10 +440,17 @@ export default function App() {
     return () => { if (etapaRotRef.current) clearInterval(etapaRotRef.current) }
   }, [loading])
 
-  // --- Audio compartido ---
-  const audioRef         = useRef(null)
-  const audioUnlockedRef = useRef(false)
-  const [audioState, setAudioState] = useState({ id: null, playing: false, duration: null })
+  // --- Navegación por pestañas (handoff _26): consultas | juris | dof ---
+  const [tab, setTab] = useState('consultas')
+
+  // --- Tema claro/oscuro (diseños B/C conmutables, persistido en localStorage) ---
+  const [tema, setTema] = useState(() => {
+    try { return localStorage.getItem('pz_tema') || 'claro' } catch { return 'claro' }
+  })
+  useEffect(() => {
+    document.documentElement.dataset.tema = tema
+    try { localStorage.setItem('pz_tema', tema) } catch { /* modo privado */ }
+  }, [tema])
 
   // Resolver sesion inicial + suscribirse a cambios
   useEffect(() => {
@@ -495,44 +508,6 @@ export default function App() {
     obtenerEstadoUsuario().then(d => setEstadoUsr(d)).catch(() => {})
   }
 
-  // --- Audio helpers ---
-  function desbloquearAudio() {
-    const el = audioRef.current
-    if (!el || audioUnlockedRef.current) return
-    try {
-      el.src = SILENT_WAV
-      const p = el.play()
-      if (p && typeof p.then === 'function') {
-        p.then(() => { el.pause(); audioUnlockedRef.current = true })
-         .catch(() => {})
-      } else {
-        audioUnlockedRef.current = true
-      }
-    } catch { /* noop */ }
-  }
-
-  function reproducir(id, url) {
-    const el = audioRef.current
-    if (!el || !url) return
-    el.src = `${BASE_API}${url}`
-    setAudioState({ id, playing: false, duration: null })
-    const p = el.play()
-    if (p && typeof p.catch === 'function') {
-      p.catch(() => {})
-    }
-  }
-
-  function toggleAudio(id, url) {
-    const el = audioRef.current
-    if (!el) return
-    if (audioState.id === id) {
-      if (audioState.playing) el.pause()
-      else { const p = el.play(); if (p && p.catch) p.catch(() => {}) }
-    } else {
-      reproducir(id, url)
-    }
-  }
-
   // --- Scroll ---
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -550,41 +525,19 @@ export default function App() {
     return () => window.removeEventListener('beforeinstallprompt', onBIP)
   }, [])
 
-  // --- Envio ---
-  // Polling: esperar hasta que el mp3 exista en /audio/<hash>.mp3
-  async function esperarAudio(url, intentos = 25, esperaMs = 400) {
-    const full = url.startsWith('http') ? url : `${url}`
-    // Primer intento a los 800ms (TTS necesita al menos ~2s), luego cada 400ms
-    await new Promise(res => setTimeout(res, 800))
-    for (let i = 0; i < intentos; i++) {
-      try {
-        const r = await fetch(full, { method: 'HEAD' })
-        if (r.ok) return true
-      } catch (_) {}
-      await new Promise(res => setTimeout(res, esperaMs))
-    }
-    return false
-  }
-
+  // --- Envio (la app es puro texto — decisión del usuario, handoff _27) ---
   async function enviarTexto(e) {
     e.preventDefault()
     const q = texto.trim()
     if (!q || loading) return
     setTexto('')
-    await procesar(q, null)
+    await procesar(q)
   }
 
-  async function enviarVoz(audioBlob) {
-    await procesar(null, audioBlob)
-  }
-
-  async function procesar(query, audioBlob) {
-    desbloquearAudio()
+  async function procesar(query) {
     setLoading(true)
-    // Para voz mostramos texto de etapa desde el inicio; texto usa el primer evento stage del SSE.
-    setEtapa(audioBlob ? '🎙️ Analizando tu consulta...' : '')
 
-    const userMsg = { tipo: 'user', _id: ++idRef.current, texto: query || '🎙️ Consulta por voz...' }
+    const userMsg = { tipo: 'user', _id: ++idRef.current, texto: query }
     setMensajes(prev => [...prev, userMsg])
 
     // Liberar el hilo principal para que el browser pueda pintar el estado de carga
@@ -594,28 +547,8 @@ export default function App() {
     await new Promise(resolve => setTimeout(resolve, 100))
 
     try {
-      if (audioBlob) {
-        // --- Voz: sin streaming (STT primero, luego respuesta completa) ---
-        const data = await consultarVoz(audioBlob, ciudad)
-        if (data.query_texto) {
-          setMensajes(prev => {
-            const copia = [...prev]
-            copia[copia.length - 1] = { ...copia[copia.length - 1], texto: `🎙️ "${data.query_texto}"` }
-            return copia
-          })
-        }
-        const botId = ++idRef.current
-        setMensajes(prev => [...prev, { tipo: 'bot', _id: botId, ...data }])
-        if (data.audio_url) {
-          esperarAudio(data.audio_url).then(ok => {
-            if (ok) reproducir(botId, data.audio_url)
-          })
-        }
-        if (!data.cache_hit) refrescarEstado()
-
-      } else {
-        // --- Texto: streaming SSE — el texto aparece en ~2-3s ---
-        const botId = ++idRef.current
+      // --- Texto: streaming SSE — el texto aparece en ~2-3s ---
+      const botId = ++idRef.current
         // Insertar burbuja vacía con streaming=true para mostrar cursor/progreso
         setMensajes(prev => [...prev, { tipo: 'bot', _id: botId, respuesta: '', streaming: true }])
 
@@ -661,11 +594,6 @@ export default function App() {
               }
               return copia
             })
-            if (evt.audio_url) {
-              esperarAudio(evt.audio_url).then(ok => {
-                if (ok) reproducir(botId, evt.audio_url)
-              })
-            }
             if (!metaInfo.cache_hit) refrescarEstado()
           },
           onError: (evt) => {
@@ -679,7 +607,6 @@ export default function App() {
             })
           },
         })
-      }
     } catch (err) {
       const msg = MENSAJES_ERROR[err.status] || err.message || 'Error inesperado.'
       setMensajes(prev => {
@@ -717,47 +644,49 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <audio
-        ref={audioRef}
-        playsInline
-        preload="auto"
-        style={{ display: 'none' }}
-        onPlay={()            => setAudioState(s => ({ ...s, playing: true }))}
-        onPause={()           => setAudioState(s => ({ ...s, playing: false }))}
-        onEnded={()           => setAudioState(s => ({ ...s, playing: false }))}
-        onLoadedMetadata={e   => {
-          const d = e.currentTarget.duration
-          if (d && !isNaN(d) && d > 0) setAudioState(s => ({ ...s, duration: d }))
-        }}
-      />
-
       {/* ---- Header ---- */}
       <header className="app-header">
-        <div className="header-logo">
-          <span className="header-logo-icon" aria-hidden="true">⚖️</span>
-          <span className="header-logo-text">Abogado Vial</span>
-        </div>
-
-        <div className="header-right">
-          <div className="header-quota" title={`Plan ${estadoUsr?.plan ?? ''}: ${estadoUsr?.queries_usadas ?? '?'}/${limite} consultas usadas`}>
-            <span className="quota-num">{restantes}</span>
-            <span className="quota-label"> consultas</span>
+        <div className="header-top">
+          <div className="brand">
+            <span className="brand-badge" aria-hidden="true">⚖️</span>
+            <span className="brand-txt">
+              <span className="brand-name">Abogado Vial</span>
+              <span className="brand-sub">ESCUDO LEGAL · 5 RAMAS</span>
+            </span>
           </div>
-          {installPrompt && (
-            <button className="btn-instalar" onClick={async () => {
-              installPrompt.prompt()
-              await installPrompt.userChoice
-              setInstallPrompt(null)
-            }}>Instalar app</button>
-          )}
-          <button
-            className="header-logout"
-            onClick={cerrarSesion}
-            title={`Cerrar sesión (${emailUser})`}
-            aria-label="Cerrar sesión"
-          >
-            Salir
-          </button>
+
+          <div className="header-right">
+            <div className="header-quota" title={`Plan ${estadoUsr?.plan ?? ''}: ${estadoUsr?.queries_usadas ?? '?'}/${limite} consultas usadas`}>
+              <span className="quota-num">{restantes}</span>
+              <span className="quota-label"> consultas</span>
+            </div>
+            <button
+              className="theme-toggle"
+              onClick={() => setTema(t => (t === 'claro' ? 'oscuro' : 'claro'))}
+              title={tema === 'claro' ? 'Cambiar a modo nocturno' : 'Cambiar a modo claro'}
+              aria-label="Cambiar tema"
+            >
+              {tema === 'claro' ? '🌙' : '☀️'}
+            </button>
+            {installPrompt && (
+              <button className="btn-instalar" onClick={async () => {
+                installPrompt.prompt()
+                await installPrompt.userChoice
+                setInstallPrompt(null)
+              }}>Instalar app</button>
+            )}
+            <button
+              className="header-logout"
+              onClick={cerrarSesion}
+              title={`Cerrar sesión (${emailUser})`}
+              aria-label="Cerrar sesión"
+            >
+              Salir
+            </button>
+          </div>
+        </div>
+        <div className="header-user">
+          <span className="welcome">Hola, <b>{emailUser}</b></span>
         </div>
       </header>
 
@@ -767,6 +696,24 @@ export default function App() {
           En iPhone: toca Compartir &#x2197; y luego "Agregar a pantalla de inicio".
         </div>
       )}
+
+      {/* ---- Área principal: sidebar (desktop) + contenido por pestañas ---- */}
+      <main className="main-area">
+      <nav className="sidebar" aria-label="Secciones">
+        <button className={`side-btn ${tab === 'consultas' ? 'side-btn--active' : ''}`} onClick={() => setTab('consultas')}>
+          <span className="side-ico" aria-hidden="true">💬</span> Consultas
+        </button>
+        <button className={`side-btn ${tab === 'juris' ? 'side-btn--active' : ''}`} onClick={() => setTab('juris')}>
+          <span className="side-ico" aria-hidden="true">📚</span> Jurisprudencia
+        </button>
+        <button className={`side-btn ${tab === 'dof' ? 'side-btn--active' : ''}`} onClick={() => setTab('dof')}>
+          <span className="side-ico" aria-hidden="true">📰</span> DOF
+        </button>
+      </nav>
+
+      {/* ---- Contenido: 3 pestañas ---- */}
+      <div className="tab-content">
+      <section className={`tab-view ${tab === 'consultas' ? 'tab-view--active' : ''}`} aria-label="Consultas">
 
       {/* ---- Selector de ciudad ---- */}
       <div className="city-row">
@@ -784,7 +731,7 @@ export default function App() {
       </div>
 
       {/* ---- Zona de chat ---- */}
-      <main className="chat-zone" role="log" aria-live="polite" aria-label="Conversación">
+      <div className="chat-zone" role="log" aria-live="polite" aria-label="Conversación">
         {mensajes.length === 0 && (
           <div className="chat-empty">
             <p className="chat-empty-icon">⚖️</p>
@@ -817,10 +764,6 @@ export default function App() {
               <BotBubble
                 key={m._id}
                 msg={m}
-                audioActivo={audioState.id === m._id}
-                playing={audioState.id === m._id && audioState.playing}
-                audioDuration={audioState.id === m._id ? audioState.duration : null}
-                onToggle={() => toggleAudio(m._id, m.audio_url)}
               />
             )
           }
@@ -840,17 +783,14 @@ export default function App() {
         )}
 
         <div ref={chatEndRef} />
-      </main>
-
-      {/* ---- Microfono ---- */}
-      <MicDock onSend={enviarVoz} loading={loading} />
+      </div>
 
       {/* ---- Input de texto ---- */}
       <form className="text-dock" onSubmit={enviarTexto} aria-label="Consulta por texto">
         <input
           className="text-input"
           type="text"
-          placeholder="O escribe tu pregunta..."
+          placeholder="Escribe tu pregunta..."
           value={texto}
           onChange={e => setTexto(e.target.value)}
           maxLength={600}
@@ -866,6 +806,44 @@ export default function App() {
           →
         </button>
       </form>
+      </section>
+
+      {/* ---- Pestaña Jurisprudencia ---- */}
+      <section className={`tab-view ${tab === 'juris' ? 'tab-view--active' : ''}`} aria-label="Jurisprudencia">
+        <JurisTab token={sesion?.access_token} />
+      </section>
+
+      {/* ---- Pestaña DOF (placeholder, handoff _26) ---- */}
+      <section className={`tab-view ${tab === 'dof' ? 'tab-view--active' : ''}`} aria-label="DOF">
+        <div className="dof-empty">
+          <div className="dof-icon" aria-hidden="true">📰</div>
+          <h3 className="dof-title">Próximamente</h3>
+          <p className="dof-text">
+            Monitoreo diario del Diario Oficial de la Federación por rama:
+            nuevas reglas, modificaciones y reformas relevantes para tu operación,
+            directo desde el DOF.
+          </p>
+          <span className="dof-chip">En desarrollo · sin costo adicional</span>
+        </div>
+      </section>
+      </div>{/* /tab-content */}
+      </main>{/* /main-area */}
+
+      {/* ---- Barra de pestañas móvil ---- */}
+      <nav className="tabbar" aria-label="Secciones">
+        <button className={tab === 'consultas' ? 'tab-btn tab-btn--active' : 'tab-btn'} onClick={() => setTab('consultas')}>
+          <span className="tab-ico" aria-hidden="true">💬</span>
+          <span className="tab-lbl">Consultas</span>
+        </button>
+        <button className={tab === 'juris' ? 'tab-btn tab-btn--active' : 'tab-btn'} onClick={() => setTab('juris')}>
+          <span className="tab-ico" aria-hidden="true">📚</span>
+          <span className="tab-lbl">Jurisprudencia</span>
+        </button>
+        <button className={tab === 'dof' ? 'tab-btn tab-btn--active' : 'tab-btn'} onClick={() => setTab('dof')}>
+          <span className="tab-ico" aria-hidden="true">📰</span>
+          <span className="tab-lbl">DOF</span>
+        </button>
+      </nav>
 
       {mostrarPlanes && (
         <PlanesModal

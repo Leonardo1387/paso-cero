@@ -149,6 +149,30 @@ export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, on
 }
 
 /**
+ * Busca tesis/jurisprudencia en una rama del Escudo Legal (GET /tesis).
+ * $0: embeddings locales, NO descuenta consultas del usuario.
+ * @param {string} rama - identificador de rama (ej. "LABORAL")
+ * @param {string} q    - texto de busqueda (ej. "aguinaldo")
+ * @returns {Promise<{rama:string, query:string, tesis:Array}>}
+ */
+export async function buscarTesis(rama, q) {
+  const token = await _token()
+  const res = await fetch(
+    `${BASE}/tesis?rama=${encodeURIComponent(rama)}&q=${encodeURIComponent(q)}`,
+    { headers: { 'Authorization': `Bearer ${token}` } },
+  )
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ detail: `Error ${res.status}` }))
+    const err  = new Error(body.detail || `Error ${res.status}`)
+    err.status = res.status
+    throw err
+  }
+
+  return res.json()
+}
+
+/**
  * Healthcheck rapido.
  * @returns {Promise<object>}
  */

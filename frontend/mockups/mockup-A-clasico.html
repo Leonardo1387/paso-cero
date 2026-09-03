@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Opción A — Clásico pulido · Paso Cero MVP</title>
+<style>
+/* ==========================================================
+   OPCIÓN A — "CLÁSICO PULIDO" (conservadora)
+   Evolución directa del diseño actual: navy #1A3A6E sobre
+   blanco, sombras suaves, segmented control bajo el header.
+   Cero dependencias, tipografía del sistema.
+   ========================================================== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --navy:#1A3A6E; --navy-light:#2B5299; --navy-dim:#EEF5FF; --navy-border:#C8DCFF;
+  --bg:#F5F8FC; --surface:#FFFFFF; --text:#2D3E52; --text-dim:#8A9BB5;
+  --border:#E0E8F2; --radius:14px;
+  --shadow-sm:0 2px 8px rgba(0,30,80,.06); --shadow-md:0 6px 20px rgba(0,30,80,.12);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+body{background:#E8EDF4;font-family:var(--font);color:var(--text);-webkit-font-smoothing:antialiased;padding:24px 12px 48px}
+
+/* franja descriptiva fuera del teléfono */
+.option-strip{max-width:480px;margin:0 auto 16px;text-align:center}
+.option-strip h1{font-size:18px;color:var(--navy);letter-spacing:-.3px}
+.option-strip p{font-size:13px;color:var(--text-dim);margin-top:4px;line-height:1.5}
+
+/* teléfono */
+.phone{max-width:480px;margin:0 auto;background:var(--surface);border-radius:24px;
+  box-shadow:0 20px 60px rgba(10,30,70,.25),0 0 0 1px var(--border);
+  height:860px;display:flex;flex-direction:column;overflow:hidden}
+
+/* ---- header ---- */
+.app-header{flex-shrink:0;background:var(--surface);padding:14px 18px;display:flex;
+  align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);box-shadow:var(--shadow-sm)}
+.logo{display:flex;align-items:center;gap:8px}
+.logo-icon{font-size:20px}
+.logo-text{font-size:17px;font-weight:800;color:var(--navy);letter-spacing:-.3px}
+.header-right{display:flex;align-items:center;gap:8px}
+.quota{display:flex;align-items:baseline;gap:3px;background:var(--navy-dim);
+  border:1.5px solid var(--navy-border);border-radius:20px;padding:4px 10px}
+.quota b{font-size:14px;font-weight:800;color:var(--navy)}
+.quota span{font-size:11px;color:var(--text-dim)}
+.logout{background:none;border:1.5px solid var(--border);border-radius:8px;padding:5px 11px;
+  font-size:13px;font-weight:600;color:var(--text-dim);cursor:pointer}
+
+/* ---- segmented tabs bajo header ---- */
+.tabbar{flex-shrink:0;padding:12px 16px 10px;background:var(--surface)}
+.seg{display:flex;background:var(--navy-dim);border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;border:none;background:transparent;padding:9px 4px;border-radius:9px;
+  font-family:var(--font);font-size:13px;font-weight:700;color:var(--text-dim);cursor:pointer;
+  transition:all .18s ease;display:flex;align-items:center;justify-content:center;gap:5px}
+.seg button.active{background:var(--surface);color:var(--navy);box-shadow:var(--shadow-sm)}
+.seg button .tab-ico{font-size:14px}
+
+/* ---- contenido ---- */
+.content{flex:1;overflow-y:auto;background:var(--bg)}
+.view{display:none;min-height:100%}
+.view.active{display:block}
+
+/* ---- pestaña consultas ---- */
+.city-row{padding:12px 16px 4px}
+.city-select{width:100%;padding:11px 14px;border-radius:12px;border:1.5px solid var(--border);
+  background:var(--surface);font-family:var(--font);font-size:14px;font-weight:600;color:var(--text);
+  box-shadow:var(--shadow-sm);appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231A3A6E' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center}
+.chat{padding:12px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.bubble-user{align-self:flex-end;max-width:82%;background:var(--navy);color:#fff;
+  padding:11px 14px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.45}
+.bubble-bot{align-self:flex-start;max-width:88%;background:var(--surface);
+  border:1px solid var(--border);padding:12px 14px;border-radius:16px 16px 16px 4px;
+  font-size:14px;line-height:1.55;box-shadow:var(--shadow-sm)}
+.bubble-bot p+p{margin-top:8px}
+.badges{display:flex;gap:6px;margin-top:10px}
+.badge{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:10px;background:var(--navy-dim);color:var(--navy)}
+/* input dock */
+.dock{flex-shrink:0;display:flex;align-items:center;gap:10px;padding:10px 16px 14px;
+  background:var(--surface);border-top:1px solid var(--border)}
+.mic{width:46px;height:46px;border-radius:50%;border:none;background:var(--navy);color:#fff;
+  font-size:19px;cursor:pointer;box-shadow:var(--shadow-sm);flex-shrink:0}
+.text-input{flex:1;border:1.5px solid var(--border);border-radius:22px;padding:11px 16px;
+  font-family:var(--font);font-size:14px;background:var(--bg);color:var(--text)}
+.send{width:40px;height:40px;border-radius:50%;border:none;background:var(--navy-light);
+  color:#fff;font-size:16px;cursor:pointer}
+
+/* ---- pestaña jurisprudencia ---- */
+.juris-head{padding:18px 16px 6px}
+.juris-head h2{font-size:16px;color:var(--navy);letter-spacing:-.2px}
+.juris-head p{font-size:12.5px;color:var(--text-dim);margin-top:3px}
+.rama-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px 20px}
+.rama-card{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);
+  padding:14px 12px;cursor:pointer;transition:all .15s ease;box-shadow:var(--shadow-sm)}
+.rama-card:hover{border-color:var(--navy-border);box-shadow:var(--shadow-md);transform:translateY(-1px)}
+.rama-card.wide{grid-column:1 / -1}
+.rama-emoji{width:40px;height:40px;border-radius:11px;background:var(--navy-dim);
+  display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:9px}
+.rama-name{font-size:13.5px;font-weight:800;color:var(--text);line-height:1.25}
+.rama-sub{font-size:11px;color:var(--text-dim);margin-top:3px;line-height:1.35}
+
+/* buscador de tesis */
+.search-row{display:flex;gap:8px;padding:12px 16px 8px}
+.back-btn{border:1.5px solid var(--border);background:var(--surface);border-radius:10px;
+  padding:0 12px;font-size:15px;color:var(--navy);cursor:pointer;flex-shrink:0}
+.search-input{flex:1;border:1.5px solid var(--border);border-radius:10px;padding:10px 14px;
+  font-family:var(--font);font-size:14px;background:var(--surface);color:var(--text)}
+.search-btn{border:none;background:var(--navy);color:#fff;border-radius:10px;padding:0 16px;
+  font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer}
+.search-meta{padding:2px 18px 6px;font-size:11.5px;color:var(--text-dim)}
+.tesis-list{padding:6px 16px 20px;display:flex;flex-direction:column;gap:10px}
+.tesis-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:13px 14px;box-shadow:var(--shadow-sm)}
+.tesis-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:7px}
+.tesis-clave{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--navy);
+  background:var(--navy-dim);padding:3px 7px;border-radius:6px}
+.tesis-tipo{font-size:10px;font-weight:800;padding:3px 7px;border-radius:6px}
+.tipo-j{background:var(--navy);color:#fff}
+.tipo-ta{background:transparent;border:1.5px solid var(--navy-border);color:var(--navy)}
+.tesis-fecha{font-size:10.5px;color:var(--text-dim);margin-left:auto}
+.tesis-rubro{font-size:12.5px;font-weight:700;line-height:1.45;color:var(--text)}
+.tesis-organo{font-size:11px;color:var(--text-dim);margin-top:6px}
+
+/* ---- pestaña DOF ---- */
+.dof-empty{padding:70px 30px;text-align:center}
+.dof-icon{width:72px;height:72px;margin:0 auto 18px;border-radius:20px;background:var(--navy-dim);
+  display:flex;align-items:center;justify-content:center;font-size:34px}
+.dof-empty h3{font-size:16px;color:var(--navy);margin-bottom:8px}
+.dof-empty p{font-size:13px;color:var(--text-dim);line-height:1.6}
+</style>
+</head>
+<body>
+
+<div class="option-strip">
+  <h1>Opción A — “Clásico pulido”</h1>
+  <p>Evolución directa del diseño actual: mismo navy/blanco, pestañas como segmented control
+  bajo el header, cards limpias. Riesgo mínimo, se siente familiar.</p>
+</div>
+
+<div class="phone">
+
+  <!-- header -->
+  <header class="app-header">
+    <div class="logo"><span class="logo-icon">⚖️</span><span class="logo-text">Abogado Vial</span></div>
+    <div class="header-right">
+      <div class="quota"><b>120</b><span>consultas</span></div>
+      <button class="logout">Salir</button>
+    </div>
+  </header>
+
+  <!-- tabs -->
+  <nav class="tabbar">
+    <div class="seg" id="seg">
+      <button class="active" data-tab="consultas"><span class="tab-ico">💬</span>Consultas</button>
+      <button data-tab="juris"><span class="tab-ico">📚</span>Jurisprudencia</button>
+      <button data-tab="dof"><span class="tab-ico">📰</span>DOF</button>
+    </div>
+  </nav>
+
+  <div class="content">
+
+    <!-- ===== consultas ===== -->
+    <section class="view active" id="view-consultas">
+      <div class="city-row">
+        <select class="city-select">
+          <optgroup label="Vial">
+            <option>🏙️ Ciudad de México (CDMX)</option>
+            <option>🛣️ Carreteras y Puentes Federales</option>
+            <option>📜 Constitución Política (CPEUM)</option>
+            <option>🌆 Guadalajara</option>
+            <option>⛰️ Monterrey</option>
+            <option>🏛️ Zapopan</option>
+            <option>🌤️ Cuernavaca</option>
+          </optgroup>
+          <optgroup label="Escudo Legal">
+            <option>👷 Laboral (LFT + LSS + LIFNVT)</option>
+            <option>🧾 Fiscal / SAT (CFF + IVA + IEPS + RMF)</option>
+            <option>🚢 Comercio Exterior (Ley Aduanera + RGCE + T-MEC)</option>
+            <option>🏢 Corporativo / Mercantil (Cód. Comercio + LGSM)</option>
+            <option>⚖️ Consumidor / Código Civil (LFPC + CCF)</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="chat">
+        <div class="bubble-user">¿Cuántos días de aguinaldo me correspondan por ley?</div>
+        <div class="bubble-bot">
+          <p>Conforme al <b>artículo 42 de la Ley Federal del Trabajo</b>, tienes derecho a un
+          aguinaldo anual <b>no menor a 15 días de salario</b>, que debe pagarse antes del
+          20 de diciembre.</p>
+          <p>Si llevas menos de un año laborando, te corresponde la parte proporcional
+          según los días trabajados (art. 42, segundo párrafo).</p>
+          <div class="badges"><span class="badge">Cache HIT</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== jurisprudencia ===== -->
+    <section class="view" id="view-juris">
+
+      <!-- vista 1: grid de ramas -->
+      <div id="juris-grid">
+        <div class="juris-head">
+          <h2>Jurisprudencia y tesis</h2>
+          <p>Busca criterios del Semanario Judicial por rama del Escudo Legal.</p>
+        </div>
+        <div class="rama-grid">
+          <div class="rama-card" onclick="abrirRama('👷 Laboral')">
+            <div class="rama-emoji">👷</div>
+            <div class="rama-name">Laboral</div>
+            <div class="rama-sub">LFT + LSS + LIFNVT</div>
+          </div>
+          <div class="rama-card" onclick="abrirRama('🧾 Fiscal / SAT')">
+            <div class="rama-emoji">🧾</div>
+            <div class="rama-name">Fiscal / SAT</div>
+            <div class="rama-sub">CFF + IVA + IEPS + RMF</div>
+          </div>
+          <div class="rama-card" onclick="abrirRama('🚢 Comercio Exterior')">
+            <div class="rama-emoji">🚢</div>
+            <div class="rama-name">Comercio Exterior</div>
+            <div class="rama-sub">Ley Aduanera + RGCE + T-MEC</div>
+          </div>
+          <div class="rama-card" onclick="abrirRama('🏢 Corporativo')">
+            <div class="rama-emoji">🏢</div>
+            <div class="rama-name">Corporativo</div>
+            <div class="rama-sub">Cód. de Comercio + LGSM</div>
+          </div>
+          <div class="rama-card wide" onclick="abrirRama('⚖️ Consumidor')">
+            <div class="rama-emoji">⚖️</div>
+            <div class="rama-name">Consumidor / Código Civil</div>
+            <div class="rama-sub">LFPC + CCF</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- vista 2: búsqueda de tesis -->
+      <div id="juris-search" style="display:none">
+        <div class="search-row">
+          <button class="back-btn" onclick="cerrarRama()">←</button>
+          <input class="search-input" value="aguinaldo" readonly>
+          <button class="search-btn">Buscar</button>
+        </div>
+        <div class="search-meta" id="search-meta">3 tesis en LABORAL · búsqueda gratuita (no descuenta consultas)</div>
+        <div class="tesis-list">
+
+          <div class="tesis-card">
+            <div class="tesis-top">
+              <span class="tesis-clave">PR.P.T.CS. J/45 L (11a.)</span>
+              <span class="tesis-tipo tipo-j">J</span>
+              <span class="tesis-fecha">09/05/2025</span>
+            </div>
+            <div class="tesis-rubro">AGUINALDO Y PRIMA VACACIONAL. GENERAN INTERESES CONFORME A LOS
+            ARTÍCULOS 48 DE LA LEY FEDERAL DEL TRABAJO Y 23 DE LA LEY PARA LOS SERVIDORES PÚBLICOS
+            DEL ESTADO DE JALISCO Y SUS MUNICIPIOS…</div>
+            <div class="tesis-organo">Plenos Regionales · 11a. Época · Gaceta S.J.F., Libro 49, Tomo I, Vol. 2, pág. 1051</div>
+          </div>
+
+          <div class="tesis-card">
+            <div class="tesis-top">
+              <span class="tesis-clave">XXIII.2o.12 L (11a.)</span>
+              <span class="tesis-tipo tipo-ta">TA</span>
+              <span class="tesis-fecha">28/02/2025</span>
+            </div>
+            <div class="tesis-rubro">AGUINALDO Y PRIMA VACACIONAL DE LOS TRABAJADORES AL SERVICIO DEL
+            ESTADO DE ZACATECAS. SU LIQUIDACIÓN ESTÁ LIMITADA HASTA UN MÁXIMO DE 12 MESES, MÁS
+            INTERESES, EN CASO DE REINSTALACIÓN.</div>
+            <div class="tesis-organo">Tribunal Colegiado de Circuito · 11a. Época · Gaceta S.J.F., Libro 46, Tomo IV, Vol. 1, pág. 711</div>
+          </div>
+
+          <div class="tesis-card">
+            <div class="tesis-top">
+              <span class="tesis-clave">I.14o.T.1 L (12a.)</span>
+              <span class="tesis-tipo tipo-ta">TA</span>
+              <span class="tesis-fecha">17/04/2026</span>
+            </div>
+            <div class="tesis-rubro">AGUINALDO DE LOS TRABAJADORES AL SERVICIO DEL ESTADO. PARA EL
+            ESTUDIO DE LA EXCEPCIÓN DE PRESCRIPCIÓN EN TÉRMINOS DEL ARTÍCULO 112 DE LA LEGISLACIÓN
+            QUE LOS RIGE…</div>
+            <div class="tesis-organo">Tribunal Colegiado de Circuito · 12a. Época · Gaceta S.J.F., Libro 8, Tomo II, Vol. 2, pág. 1287</div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== DOF ===== -->
+    <section class="view" id="view-dof">
+      <div class="dof-empty">
+        <div class="dof-icon">📰</div>
+        <h3>Próximamente</h3>
+        <p>Monitoreo diario del Diario Oficial de la Federación por rama:
+        nuevas reglas, modificaciones y reformas relevantes para tu operación,
+        directo desde el DOF.</p>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- dock input (solo consultas) -->
+  <div class="dock" id="dock">
+    <button class="mic">🎙️</button>
+    <input class="text-input" placeholder="O escribe tu pregunta...">
+    <button class="send">→</button>
+  </div>
+
+</div>
+
+<script>
+// tabs
+const tabs = document.querySelectorAll('#seg button');
+tabs.forEach(b => b.addEventListener('click', () => {
+  tabs.forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + b.dataset.tab).classList.add('active');
+  document.getElementById('dock').style.display = b.dataset.tab === 'consultas' ? 'flex' : 'none';
+}));
+// jurisprudencia: grid <-> búsqueda
+function abrirRama(nombre){
+  document.getElementById('juris-grid').style.display = 'none';
+  document.getElementById('juris-search').style.display = 'block';
+  document.getElementById('search-meta').textContent =
+    '3 tesis en ' + nombre.replace(/[^\w\s\/]/g,'').trim().toUpperCase() +
+    ' · búsqueda gratuita (no descuenta consultas)';
+}
+function cerrarRama(){
+  document.getElementById('juris-grid').style.display = 'block';
+  document.getElementById('juris-search').style.display = 'none';
+}
+</script>
+</body>
+</html>
