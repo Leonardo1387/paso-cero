@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { consultarTextoStream, obtenerEstadoUsuario, buscarTesis } from './api'
+import { consultarTextoStream, obtenerEstadoUsuario, buscarTesis, bibliografiaRama } from './api'
 import { iniciarSesion, registrarse, cerrarSesion, obtenerSesion, onAuthCambio } from './auth'
 import PlanesModal from './PlanesModal'
 import './App.css'
@@ -392,6 +392,97 @@ function JurisTab({ token }) {
 }
 
 // ---------------------------------------------------------------------------
+// BiblioPanel — bibliografía de la rama activa (GET /bibliografia, $0)
+// ---------------------------------------------------------------------------
+function BiblioPanel({ rama, labelRama, onClose }) {
+  const [data,     setData]     = useState(null)
+  const [cargando, setCargando] = useState(true)
+  const [error,    setError]    = useState(null)
+  const [verTodo,  setVerTodo]  = useState(false)
+
+  useEffect(() => {
+    let vivo = true
+    setCargando(true)
+    setError(null)
+    setData(null)
+    setVerTodo(false)
+    bibliografiaRama(rama)
+      .then(d => { if (vivo) setData(d) })
+      .catch(e => {
+        if (!vivo) return
+        setError(e.status === 401
+          ? 'Tu sesión expiró. Vuelve a iniciar sesión.'
+          : (e.message || 'No se pudo cargar la bibliografía.'))
+      })
+      .finally(() => { if (vivo) setCargando(false) })
+    return () => { vivo = false }
+  }, [rama])
+
+  const fmtFecha = iso => {
+    if (!iso) return '—'
+    const d = new Date(iso + 'T12:00:00')
+    return isNaN(d) ? iso : d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
+  }
+
+  return (
+    <div className="biblio-panel" role="dialog" aria-label={`Bibliografía de ${labelRama}`}>
+      <div className="biblio-head">
+        <div>
+          <h3 className="biblio-title">📖 Bibliografía · {labelRama}</h3>
+          <p className="biblio-sub">Todo lo que contiene este cerebro jurídico</p>
+        </div>
+        <button className="biblio-close" onClick={onClose} aria-label="Cerrar bibliografía">✕</button>
+      </div>
+
+      {cargando && <p className="biblio-loading">Cargando bibliografía…</p>}
+      {error && <p className="biblio-error">{error}</p>}
+
+      {data && (
+        <>
+          <div className="biblio-metrics">
+            <div className="biblio-metric">
+              <span className="biblio-metric-num">{data.total_documentos}</span>
+              <span className="biblio-metric-lbl">documentos</span>
+            </div>
+            <div className="biblio-metric">
+              <span className="biblio-metric-num">{data.total_fragmentos.toLocaleString('es-MX')}</span>
+              <span className="biblio-metric-lbl">fragmentos</span>
+            </div>
+            {data.tesis_indexadas != null && (
+              <div className="biblio-metric">
+                <span className="biblio-metric-num">{data.tesis_indexadas.toLocaleString('es-MX')}</span>
+                <span className="biblio-metric-lbl">tesis</span>
+              </div>
+            )}
+          </div>
+
+          <div className="biblio-updated">
+            🗓️ Última actualización del índice: <b>{fmtFecha(data.ultima_indexacion)}</b>
+            <span className="biblio-cadencia">{data.cadencia}</span>
+          </div>
+
+          <ul className={`biblio-docs ${verTodo ? '' : 'biblio-docs--corta'}`}>
+            {data.documentos.map((d, i) => (
+              <li key={d.nombre} className="biblio-doc">
+                <span className="biblio-doc-name">{d.nombre}</span>
+                {d.tipo && <span className="biblio-doc-tipo">{d.tipo}</span>}
+                <span className="biblio-doc-frags">{d.fragmentos.toLocaleString('es-MX')} frag.</span>
+                {d.actualizado && <span className="biblio-doc-fecha">{fmtFecha(d.actualizado)}</span>}
+              </li>
+            ))}
+          </ul>
+          {data.documentos.length > 8 && (
+            <button className="biblio-more" onClick={() => setVerTodo(v => !v)}>
+              {verTodo ? 'Mostrar menos' : `Ver los ${data.documentos.length} documentos`}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // App principal
 // ---------------------------------------------------------------------------
 export default function App() {
@@ -442,6 +533,9 @@ export default function App() {
 
   // --- Navegación por pestañas (handoff _26): consultas | juris | dof ---
   const [tab, setTab] = useState('consultas')
+
+  // --- Panel de bibliografía de la rama activa (opción A: clic junto al selector) ---
+  const [verBiblio, setVerBiblio] = useState(false)
 
   // --- Tema claro/oscuro (diseños B/C conmutables, persistido en localStorage) ---
   const [tema, setTema] = useState(() => {
@@ -728,7 +822,24 @@ export default function App() {
             <option key={c.value} value={c.value}>{c.label}</option>
           ))}
         </select>
+        <button
+          type="button"
+          className={`biblio-btn ${verBiblio ? 'biblio-btn--activo' : ''}`}
+          onClick={() => setVerBiblio(v => !v)}
+          title="Ver la bibliografía de esta rama"
+          aria-label="Ver bibliografía de la rama"
+        >
+          ℹ️
+        </button>
       </div>
+
+      {verBiblio && (
+        <BiblioPanel
+          rama={ciudad}
+          labelRama={(ciudadesOpts.find(c => c.value === ciudad) || {}).label || ciudad}
+          onClose={() => setVerBiblio(false)}
+        />
+      )}
 
       {/* ---- Zona de chat ---- */}
       <div className="chat-zone" role="log" aria-live="polite" aria-label="Conversación">

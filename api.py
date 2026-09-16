@@ -850,6 +850,142 @@ def tesis(rama: str, q: str, authorization: Optional[str] = Header(default=None)
     return {"rama": rama_n, "query": q_txt, "tesis": tarjetas}
 
 
+# ---------------------------------------------------------------------------
+# MVP — Bibliografía por rama (qué contiene cada cerebro FAISS y cuándo se
+# actualizó). $0: lee metadata.json del índice en disco, sin LLM ni embeddings.
+# ---------------------------------------------------------------------------
+_CADENCIA_ACTUALIZACION = (
+    "Se actualiza manualmente con cada reforma publicada en el Diario Oficial "
+    "de la Federación (DOF)."
+)
+_cache_biblio: dict = {}  # {str(path): (mtime, resumen)} — invalida por mtime
+
+
+def _resumen_bibliografia(meta_path: Path) -> dict:
+    """Resume un metadata.json de índice: documentos, fragmentos, fechas.
+
+    Cacheado por (ruta, mtime): parsear 37MB (COMEX) cuesta ~1-2s la primera
+    vez; después es memoria. La caché se invalida sola al reindexar (cambia
+    el mtime del archivo).
+    """
+    import datetime as _dt
+    mtime = meta_path.stat().st_mtime
+    clave = str(meta_path)
+    hit = _cache_biblio.get(clave)
+    if hit and hit[0] == mtime:
+        return hit[1]
+
+    with open(meta_path, "r", encoding="utf-8") as f:
+        regs = json.load(f)
+
+    docs: dict = {}
+    for r in regs:
+        nombre = str(r.get("documento", "") or "(sin nombre)")
+        d = docs.setdefault(nombre, {
+            "nombre": nombre,
+            "tipo": str(r.get("tipo_documento", "") or ""),
+            "fragmentos": 0,
+            "actualizado": "",
+        })
+        d["fragmentos"] += 1
+        fc = str(r.get("fecha_creacion", "") or "")[:10]
+        if fc and fc > d["actualizado"]:
+            d["actualizado"] = fc
+
+    lista = sorted(docs.values(), key=lambda d: (-d["fragmentos"], d["nombre"]))
+    # Nombres legales para abogados + agregación de grupos masivos (T-MEC,
+    # Notas TIGIE, Anexos RGCE, Carta Porte, OIT). $0, sin LLM.
+    from bibliografia_nombres import renombrar
+    lista = renombrar(lista)
+    resumen = {
+        "total_documentos": len(lista),
+        "total_fragmentos": len(regs),
+        "documentos": lista,
+        "ultima_indexacion": _dt.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d"),
+    }
+    _cache_biblio[clave] = (mtime, resumen)
+    return resumen
+
+
+@app.get("/bibliografia", tags=["mvp"])
+def bibliografia(rama: str, authorization: str = Header(default=None)):
+    """Bibliografía indexada de una rama/ciudad (qué contiene y cuándo se actualizó).
+
+    GET /bibliografia?rama=LABORAL
+    Requiere token valido. $0: lectura directa de 07-index/<RAMA>/metadata.json
+    (sin FAISS, sin embeddings, sin LLM). Respuesta:
+      {rama, label, total_documentos, total_fragmentos, ultima_indexacion,
+       cadencia, tesis_indexadas, documentos: [{nombre, tipo, fragmentos, actualizado}]}
+    """
+    from router.ciudades import ciudades_disponibles, paths_ciudad, normalizar
+
+    # 1. Auth (mismo patrón que /tesis: $0, NO toca cuota)
+    token = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else (authorization or "")
+    uid, err = auth.verificar_token(token)
+    if err or not uid:
+        raise HTTPException(status_code=401, detail="Inicia sesion para ver la bibliografia.")
+
+    # 2. Validar rama contra las disponibles PARA ESTE usuario (respeta gating B2B/admin)
+    rama_n = normalizar(rama)
+    es_b2b = False
+    es_admin = False
+    _ADMIN_EMAILS = {"leonardo@convrsations.ai"}
+    try:
+        _sb = auth._cliente()
+        _resp = _sb.auth.get_user(token) if _sb else None
+        _email_auth = ""
+        if _resp and _resp.user:
+            _email_auth = (getattr(_resp.user, "email", "") or "").strip().lower()
+        try:
+            _u = auth.obtener_usuario(uid)
+            if _u:
+                es_b2b = bool(_u.es_b2b)
+                if not _email_auth:
+                    _email_auth = (_u.email or "").strip().lower()
+        except Exception:
+            pass
+        es_admin = _email_auth in _ADMIN_EMAILS or (_MVP_RAMAS_ABIERTAS and uid is not None)
+    except Exception as _exc:
+        print(f"[bibliografia] error resolviendo entitlement: {type(_exc).__name__}: {_exc}")
+
+    disponibles = set(ciudades_disponibles(es_b2b=es_b2b, es_admin=es_admin))
+    if rama_n not in disponibles:
+        raise HTTPException(status_code=404, detail=f"Rama no disponible: {rama_n or '(vacía)'}")
+
+    # 3. Resumen del índice ($0, cacheado por mtime)
+    meta = Path(str(paths_ciudad(rama_n)["metadata"]))
+    if not meta.exists():
+        raise HTTPException(status_code=404, detail=f"La rama {rama_n} aún no tiene corpus indexado.")
+    try:
+        resumen = _resumen_bibliografia(meta)
+    except Exception as _exc:
+        print(f"[bibliografia] error leyendo {meta}: {type(_exc).__name__}: {_exc}")
+        raise HTTPException(status_code=500, detail="No se pudo leer la bibliografia de la rama.")
+
+    # 4. Tesis de jurisprudencia (si la rama tiene índice -JURISPRUDENCIA)
+    tesis_indexadas = None
+    meta_juris = meta.parent.parent / f"{rama_n}-JURISPRUDENCIA" / "metadata.json"
+    if meta_juris.exists():
+        try:
+            resumen_j = _resumen_bibliografia(meta_juris)
+            tesis_indexadas = resumen_j["total_fragmentos"]
+        except Exception:
+            tesis_indexadas = None
+
+    respuesta = {
+        "rama": rama_n,
+        "label": _label_ciudad(rama_n),
+        "total_documentos": resumen["total_documentos"],
+        "total_fragmentos": resumen["total_fragmentos"],
+        "ultima_indexacion": resumen["ultima_indexacion"],
+        "cadencia": _CADENCIA_ACTUALIZACION,
+        "tesis_indexadas": tesis_indexadas,
+        "documentos": resumen["documentos"],
+    }
+    print(f"[bibliografia] rama={rama_n} docs={respuesta['total_documentos']} frags={respuesta['total_fragmentos']} tesis={tesis_indexadas}")
+    return respuesta
+
+
 @app.get("/metricas", tags=["infra"])
 def metricas(dia: Optional[str] = None):
     """AUDITOR DE LATENCIA (HANDOFF #17 §2.3): resumen del documento auditable del

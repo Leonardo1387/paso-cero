@@ -41,6 +41,10 @@ export default defineConfig({
       '/audio':    'http://localhost:8000',
       '/usuario':  'http://localhost:8000',
       '/pagos':    'http://localhost:8000',
+      '/tesis':    'http://localhost:8000',
+      '/ciudades': 'http://localhost:8000',
+      '/bibliografia': 'http://localhost:8000',
+      '/dof':      'http://localhost:8000',
     },
   },
 })

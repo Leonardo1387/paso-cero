@@ -173,6 +173,29 @@ export async function buscarTesis(rama, q) {
 }
 
 /**
+ * Obtiene la bibliografía indexada de una rama (GET /bibliografia).
+ * $0: lectura de metadata.json en el backend, NO descuenta consultas.
+ * @param {string} rama - identificador de rama (ej. "LABORAL")
+ * @returns {Promise<{rama:string, label:string, total_documentos:number, total_fragmentos:number, ultima_indexacion:string, cadencia:string, tesis_indexadas:number|null, documentos:Array}>}
+ */
+export async function bibliografiaRama(rama) {
+  const token = await _token()
+  const res = await fetch(
+    `${BASE}/bibliografia?rama=${encodeURIComponent(rama)}`,
+    { headers: { 'Authorization': `Bearer ${token}` } },
+  )
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ detail: `Error ${res.status}` }))
+    const err  = new Error(body.detail || `Error ${res.status}`)
+    err.status = res.status
+    throw err
+  }
+
+  return res.json()
+}
+
+/**
  * Healthcheck rapido.
  * @returns {Promise<object>}
  */
