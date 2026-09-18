@@ -12,7 +12,7 @@
    al compilar) para que 'activate' limpie los caches viejos.
    ============================================= */
 
-const CACHE_NAME = 'abogado-vial-__BUILD_ID__';
+const CACHE_NAME = 'escudo-legal-__BUILD_ID__';
 
 // Archivos del app-shell que se cachean en install
 const APP_SHELL = [

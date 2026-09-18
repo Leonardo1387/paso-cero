@@ -1,7 +1,7 @@
 {
   "name": "Escudo Legal",
   "short_name": "Escudo Legal",
-  "description": "Tu defensa en el camino — consulta el reglamento de tránsito por voz o texto",
+  "description": "Escudo Legal — consulta 6 librerías jurídicas (CPEUM, Consumidor, Laboral, Fiscal, COMEX, Corporativo) con jurisprudencia y DOF",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
