@@ -1,5 +1,5 @@
 /* =============================================
-   Service Worker — Abogado Vial PWA
+   Service Worker — Escudo Legal PWA
    Estrategia:
      - Navegacion / index.html: NETWORK-FIRST
        (siempre baja la version fresca -> los fixes de

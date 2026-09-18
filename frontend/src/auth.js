@@ -1,5 +1,5 @@
 /**
- * auth.js — cliente Supabase Auth para Abogado Vial
+ * auth.js — cliente Supabase Auth para Escudo Legal
  *
  * Exporta:
  *   supabase        — instancia del cliente (para operaciones avanzadas)

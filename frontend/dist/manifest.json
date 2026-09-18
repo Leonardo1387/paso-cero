@@ -1,6 +1,6 @@
 {
-  "name": "Abogado Vial",
-  "short_name": "Abogado Vial",
+  "name": "Escudo Legal",
+  "short_name": "Escudo Legal",
   "description": "Tu defensa en el camino — consulta el reglamento de tránsito por voz o texto",
   "start_url": "/",
   "display": "standalone",

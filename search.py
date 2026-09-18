@@ -1523,7 +1523,7 @@ SYSTEM_PROMPT = (
 # al meta para que el guardrail trate estos corpus como namespace ajeno a CDMX.
 # La ruta CDMX/vial queda intacta byte a byte (solo se activa por nombre de corpus).
 # ---------------------------------------------------------------------------
-CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX", "CORPORATIVO"}
+CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX", "CORPORATIVO", "CONSTITUCION"}
 # PALANCA 2 (handoff FISCAL #4 §5 OPCIÓN A, autorizada por el usuario):
 # En el path ESCUDO, usar la query CRUDA (no la traducida por Haiku) para el
 # retrieval de ley — extiende el criterio del carril neutro que la sonda $0 probó

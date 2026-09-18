@@ -1,5 +1,5 @@
 /* =============================================
-   Abogado Vial — MVP multi-rama (handoff _26/27)
+   Escudo Legal — MVP multi-rama (handoff _26/27)
    Diseño B "Escudo Legal" (claro) + C "Modo nocturno" (oscuro, conmutable)
    Mobile-first (barra de pestañas abajo) + desktop >=900px (sidebar)
    ============================================= */
@@ -938,6 +938,34 @@ button { font-family: var(--font); }
 .tesis-fecha { font-size: 10.5px; color: var(--text-dim); margin-left: auto; font-weight: 600; }
 .tesis-rubro { font-size: 12.5px; font-weight: 700; line-height: 1.5; color: var(--text); }
 .tesis-organo { font-size: 11px; color: var(--text-dim); margin-top: 7px; line-height: 1.45; }
+
+/* ============================================
+   PESTAÑA DOF (real — GET /dof)
+   ============================================ */
+.dof-actions { display: flex; gap: 14px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.dof-ver {
+  border: none; background: none; padding: 0;
+  font-size: 12px; font-weight: 700; color: var(--navy);
+  cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
+}
+.dof-ver:hover { opacity: 0.75; }
+.dof-link { font-size: 12px; color: var(--text-dim); text-decoration: none; }
+.dof-link:hover { color: var(--navy); text-decoration: underline; }
+.dof-texto {
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 480px;
+  overflow-y: auto;
+}
 
 /* ============================================
    PESTAÑA DOF (placeholder)

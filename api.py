@@ -986,6 +986,121 @@ def bibliografia(rama: str, authorization: str = Header(default=None)):
     return respuesta
 
 
+# ---------------------------------------------------------------------------
+# MVP — DOF diario (publicaciones COMEX-competentes extraídas por el pipeline
+# ~/code/dof-pipeline, datos copiados a data/dof/ del repo para el deploy).
+# $0: lectura directa de JSON/MD en disco, sin FAISS ni LLM.
+# ---------------------------------------------------------------------------
+_DOF_DIR = Path(__file__).resolve().parent / "data" / "dof"
+_cache_dof: dict = {}  # {clave: (firma, datos)} — invalida por firma de archivos
+
+
+def _parse_frontmatter_dof(texto_md: str):
+    """Separa front-matter YAML simple (--- ... ---) del cuerpo de un .md del DOF."""
+    meta = {}
+    cuerpo = texto_md
+    if texto_md.lstrip().startswith("---"):
+        partes = texto_md.split("---", 2)
+        if len(partes) >= 3:
+            bloque, cuerpo = partes[1], partes[2]
+            for line in bloque.splitlines():
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    meta[k.strip()] = v.strip().strip('"')
+    return meta, cuerpo.strip()
+
+
+def _cargar_publicaciones_dof() -> list:
+    """Escanea data/dof/clasificado/*.json y une con texto íntegro en
+    data/dof/texto/<fecha>/<codigo>.md. Cacheado por firma (n+mtime)."""
+    clasif_dir = _DOF_DIR / "clasificado"
+    if not clasif_dir.is_dir():
+        return []
+    archivos = sorted(clasif_dir.glob("*.json"))
+    firma = tuple((str(p), p.stat().st_mtime) for p in archivos)
+    hit = _cache_dof.get("pubs")
+    if hit and hit[0] == firma:
+        return hit[1]
+
+    pubs = []
+    for jpath in reversed(archivos):  # más reciente primero
+        try:
+            data = json.loads(jpath.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        fecha = data.get("fecha", jpath.stem)
+        for nota in data.get("comex", []):
+            codigo = nota.get("codigo", "")
+            md_path = _DOF_DIR / "texto" / fecha / f"{codigo}.md"
+            cuerpo, caracteres, tiene_texto = "", 0, False
+            if md_path.exists():
+                fm, cuerpo = _parse_frontmatter_dof(md_path.read_text(encoding="utf-8"))
+                try:
+                    caracteres = int(fm.get("caracteres", len(cuerpo) or 0) or 0)
+                except (TypeError, ValueError):
+                    caracteres = len(cuerpo)
+                tiene_texto = True
+            pubs.append({
+                "fecha": fecha,
+                "codigo": codigo,
+                "titulo": nota.get("titulo", ""),
+                "dependencia": nota.get("dependencia", ""),
+                "materias": (nota.get("clasificacion", {}).get("haiku", {}) or {}).get("materias") or ["COMEX"],
+                "url": nota.get("url", f"https://www.dof.gob.mx/nota_detalle.php?codigo={codigo}"),
+                "caracteres": caracteres,
+                "tiene_texto": tiene_texto,
+                "cuerpo": cuerpo,
+            })
+    _cache_dof["pubs"] = (firma, pubs)
+    return pubs
+
+
+@app.get("/dof", tags=["mvp"])
+def dof(q: str = "", fecha: str = "", limit: int = 30, incluir_texto: bool = False,
+        authorization: str = Header(default=None)):
+    """Publicaciones del DOF relevantes para comercio exterior (pipeline diario).
+
+    GET /dof                       -> últimas 30 notas (sin cuerpo)
+    GET /dof?q=antidumping         -> búsqueda full-text en título+cuerpo
+    GET /dof?fecha=2026-09-17      -> notas de ese día
+    GET /dof?codigo=5798900        (usar q=<codigo> o fecha) con incluir_texto=true -> texto íntegro
+    $0: no toca cuota, no usa LLM. Requiere sesión (mismo patrón que /tesis).
+    """
+    token = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else (authorization or "")
+    uid, err = auth.verificar_token(token)
+    if err or not uid:
+        raise HTTPException(status_code=401, detail="Inicia sesion para ver el DOF.")
+
+    pubs = _cargar_publicaciones_dof()
+    if fecha:
+        pubs = [p for p in pubs if p["fecha"] == fecha]
+    if q:
+        import unicodedata
+        def _norm(s: str) -> str:
+            s = unicodedata.normalize("NFKD", s or "")
+            s = "".join(c for c in s if not unicodedata.combining(c))
+            return s.lower()
+        qn = _norm(q)
+        terminos = [t for t in qn.split() if t]
+        pubs = [p for p in pubs
+                if all(t in _norm(p["titulo"]) + " " + _norm(p["cuerpo"]) for t in terminos)]
+
+    total = len(pubs)
+    limit = max(1, min(int(limit or 30), 100))
+    recorte = pubs[:limit]
+    tarjetas = []
+    for p in recorte:
+        item = {k: v for k, v in p.items() if k != "cuerpo"}
+        if incluir_texto:
+            item["cuerpo"] = p["cuerpo"]
+        else:
+            # extracto para la card (primeros 300 chars del cuerpo)
+            item["extracto"] = (p["cuerpo"] or "")[:300]
+        tarjetas.append(item)
+    print(f"[dof] q={q!r} fecha={fecha!r} total={total} devueltos={len(tarjetas)}")
+    return {"total": total, "notas": tarjetas}
+
+
 @app.get("/metricas", tags=["infra"])
 def metricas(dia: Optional[str] = None):
     """AUDITOR DE LATENCIA (HANDOFF #17 §2.3): resumen del documento auditable del

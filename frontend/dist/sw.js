@@ -1,5 +1,5 @@
 /* =============================================
-   Service Worker — Abogado Vial PWA
+   Service Worker — Escudo Legal PWA
    Estrategia:
      - Navegacion / index.html: NETWORK-FIRST
        (siempre baja la version fresca -> los fixes de
@@ -8,11 +8,11 @@
      - Assets con hash (JS/CSS/img): cache-first
        (el nombre cambia por build, es seguro cachear).
      - API (/consulta, /salud, ...): siempre network, sin cache.
-   CACHE_NAME se versiona por build (1789590637922 se reemplaza
+   CACHE_NAME se versiona por build (1789771671920 se reemplaza
    al compilar) para que 'activate' limpie los caches viejos.
    ============================================= */
 
-const CACHE_NAME = 'abogado-vial-1789590637922';
+const CACHE_NAME = 'abogado-vial-1789771671920';
 
 // Archivos del app-shell que se cachean en install
 const APP_SHELL = [

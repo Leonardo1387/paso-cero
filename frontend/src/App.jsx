@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { consultarTextoStream, obtenerEstadoUsuario, buscarTesis, bibliografiaRama } from './api'
+import { consultarTextoStream, obtenerEstadoUsuario, buscarTesis, bibliografiaRama, dofPublicaciones } from './api'
 import { iniciarSesion, registrarse, cerrarSesion, obtenerSesion, onAuthCambio } from './auth'
 import PlanesModal from './PlanesModal'
 import './App.css'
@@ -20,9 +20,12 @@ const RAMAS_JURIS = [
 // Al agregar una ciudad nueva en el backend (07-index/<CIUDAD>/) aparece
 // aqui automaticamente sin rebuild del frontend.
 const CIUDADES_FALLBACK = [
-  { value: 'CDMX',               label: '🏙️ Ciudad de México (CDMX)' },
-  { value: 'CARRETERAS-FEDERAL', label: '🛣️ Carreteras y Puentes Federales' },
-  { value: 'CONSTITUCION',       label: '📜 Constitución Política (CPEUM)' },
+  { value: 'CONSTITUCION',  label: '📜 Constitución Política (CPEUM)' },
+  { value: 'CONSUMIDOR',    label: '⚖️ Consumidor / Código Civil (LFPC + CCF)' },
+  { value: 'LABORAL',       label: '👷 Laboral (LFT + LSS + LIFNVT)' },
+  { value: 'FISCAL-SAT',    label: '🧾 Fiscal / SAT (CFF + IVA + IEPS + RMF)' },
+  { value: 'COMEX',         label: '🚢 Comercio Exterior (Ley Aduanera + RGCE + T-MEC)' },
+  { value: 'CORPORATIVO',   label: '🏢 Corporativo / Mercantil (Código de Comercio + LGSM)' },
 ]
 
 const MENSAJES_ERROR = {
@@ -80,7 +83,7 @@ function PantallaAuth({ onAuth }) {
       <div className="auth-card">
         <div className="auth-logo">
           <span className="auth-logo-icon">⚖️</span>
-          <span className="auth-logo-text">Abogado Vial</span>
+          <span className="auth-logo-text">Escudo Legal</span>
         </div>
 
         <div className="auth-tabs">
@@ -392,6 +395,137 @@ function JurisTab({ token }) {
 }
 
 // ---------------------------------------------------------------------------
+// DofTab — pestaña DOF (consume GET /dof, $0): lista de notas COMEX-competentes
+// extraídas por el pipeline diario + búsqueda full-text + texto íntegro.
+// ---------------------------------------------------------------------------
+function DofTab({ token }) {
+  const [query,     setQuery]     = useState('')
+  const [notas,     setNotas]     = useState(null)   // {total, notas:[]} | null
+  const [cargando,  setCargando]  = useState(false)
+  const [error,     setError]     = useState(null)
+  const [abierta,   setAbierta]   = useState(null)   // codigo con texto íntegro
+  const [textoNota, setTextoNota] = useState(null)   // cuerpo de la nota abierta
+
+  async function cargar(q = '') {
+    setCargando(true)
+    setError(null)
+    try {
+      const data = await dofPublicaciones({ q: q.trim(), limit: 50 })
+      setNotas(data)
+    } catch (err) {
+      setError(err.status === 401
+        ? 'Tu sesión expiró. Vuelve a iniciar sesión.'
+        : (err.message || 'No se pudo cargar el DOF. Intenta de nuevo.'))
+      setNotas(null)
+    } finally {
+      setCargando(false)
+    }
+  }
+
+  // Carga inicial al montar (o al recuperar sesión)
+  useEffect(() => {
+    if (token) cargar('')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
+
+  function buscar(e) {
+    e?.preventDefault()
+    cargar(query)
+  }
+
+  async function verTexto(nota) {
+    if (abierta === nota.codigo) { setAbierta(null); setTextoNota(null); return }
+    setAbierta(nota.codigo)
+    if (nota.tiene_texto) {
+      try {
+        const data = await dofPublicaciones({ fecha: nota.fecha, limit: 50, incluirTexto: true })
+        const hit = (data.notas || []).find(n => n.codigo === nota.codigo)
+        setTextoNota(hit?.cuerpo || '(texto no disponible)')
+      } catch {
+        setTextoNota('(no se pudo cargar el texto)')
+      }
+    } else {
+      setTextoNota('(esta nota aún no tiene texto extraído — corre E3 del pipeline DOF)')
+    }
+  }
+
+  const fmtFecha = iso => {
+    if (!iso) return '—'
+    const d = new Date(iso + 'T12:00:00')
+    return isNaN(d) ? iso : d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
+  }
+
+  return (
+    <div className="juris-wrap">
+      <div className="juris-head">
+        <h2 className="juris-title">📰 DOF · Comercio Exterior</h2>
+        <p className="juris-sub">
+          Notas del Diario Oficial de la Federación clasificadas como relevantes para
+          comercio exterior (pipeline diario automático). Ver el DOF no descuenta tus consultas.
+        </p>
+      </div>
+
+      <form className="search-row" onSubmit={buscar}>
+        <input
+          className="search-input"
+          placeholder="Buscar en el DOF (ej. antidumping, IMMEX, fracción arancelaria)..."
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          aria-label="Buscar notas del DOF"
+        />
+        <button className="search-btn" type="submit" disabled={cargando} aria-label="Buscar">
+          {cargando ? '…' : 'Buscar'}
+        </button>
+      </form>
+
+      {error && <p className="biblio-error">{error}</p>}
+      {cargando && !notas && <p className="biblio-loading">Cargando notas del DOF…</p>}
+
+      {notas && (
+        <>
+          <p className="search-meta">
+            {notas.total === 0
+              ? 'Sin notas que coincidan.'
+              : `${notas.total} nota${notas.total === 1 ? '' : 's'} publicada${notas.total === 1 ? '' : 's'} · sin costo`}
+          </p>
+          <div className="tesis-list">
+            {notas.notas.map((n, i) => (
+              <article key={n.codigo || i} className="tesis-card">
+                <div className="tesis-top">
+                  <span className="tesis-clave">{fmtFecha(n.fecha)}</span>
+                  <span className="tesis-tipo tipo-j">{n.dependencia || 'DOF'}</span>
+                </div>
+                <h3 className="tesis-rubro">{n.titulo || '(sin título)'}</h3>
+                <p className="tesis-organo">
+                  {Array.isArray(n.materias) ? n.materias.join(' · ') : String(n.materias || '')}
+                  {n.caracteres ? ` · ${n.caracteres.toLocaleString('es-MX')} caracteres` : ''}
+                </p>
+                {abierta !== n.codigo && (n.extracto || '').length > 0 && (
+                  <p className="tesis-organo">{n.extracto}…</p>
+                )}
+                <div className="dof-actions">
+                  <button className="dof-ver" type="button" onClick={() => verTexto(n)}>
+                    {abierta === n.codigo ? '▲ Ocultar texto' : '▼ Ver texto íntegro'}
+                  </button>
+                  {n.url && (
+                    <a className="dof-link" href={n.url} target="_blank" rel="noreferrer">
+                      Ver en dof.gob.mx ↗
+                    </a>
+                  )}
+                </div>
+                {abierta === n.codigo && (
+                  <pre className="dof-texto">{textoNota ?? 'Cargando…'}</pre>
+                )}
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // BiblioPanel — bibliografía de la rama activa (GET /bibliografia, $0)
 // ---------------------------------------------------------------------------
 function BiblioPanel({ rama, labelRama, onClose }) {
@@ -499,7 +633,7 @@ export default function App() {
   const [esIOS, setEsIOS] = useState(false)
 
   // --- Chat state ---
-  const [ciudad,       setCiudad]       = useState('CDMX')
+  const [ciudad,       setCiudad]       = useState('CONSTITUCION')
   const [ciudadesOpts, setCiudadesOpts] = useState(CIUDADES_FALLBACK)
   const [mensajes, setMensajes] = useState([])
   const [loading,  setLoading]  = useState(false)
@@ -744,7 +878,7 @@ export default function App() {
           <div className="brand">
             <span className="brand-badge" aria-hidden="true">⚖️</span>
             <span className="brand-txt">
-              <span className="brand-name">Abogado Vial</span>
+              <span className="brand-name">Escudo Legal</span>
               <span className="brand-sub">ESCUDO LEGAL · 5 RAMAS</span>
             </span>
           </div>
@@ -924,18 +1058,9 @@ export default function App() {
         <JurisTab token={sesion?.access_token} />
       </section>
 
-      {/* ---- Pestaña DOF (placeholder, handoff _26) ---- */}
+      {/* ---- Pestaña DOF (real: GET /dof, pipeline diario) ---- */}
       <section className={`tab-view ${tab === 'dof' ? 'tab-view--active' : ''}`} aria-label="DOF">
-        <div className="dof-empty">
-          <div className="dof-icon" aria-hidden="true">📰</div>
-          <h3 className="dof-title">Próximamente</h3>
-          <p className="dof-text">
-            Monitoreo diario del Diario Oficial de la Federación por rama:
-            nuevas reglas, modificaciones y reformas relevantes para tu operación,
-            directo desde el DOF.
-          </p>
-          <span className="dof-chip">En desarrollo · sin costo adicional</span>
-        </div>
+        <DofTab token={sesion?.access_token} />
       </section>
       </div>{/* /tab-content */}
       </main>{/* /main-area */}

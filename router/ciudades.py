@@ -139,7 +139,21 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
     es_b2b=True: incluye colecciones gateadas por entitlement (CARRETERAS-FEDERAL-B2B).
     es_b2b=False (default): solo colecciones publicas.
     es_admin=True: ademas incluye colecciones beta de Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT).
+
+    MVP_RAMAS (env, solo en el servicio Railway del MVP): lista CSV de ramas que el
+    selector EXPONE. Si esta definida, se devuelve SOLO esa lista (filtrada a las
+    que existen en disco), ignorando el resto (purga vial del MVP). La app vial
+    (:8501) no define el env -> camino viejo byte-identico.
     """
+    _solo = os.environ.get("MVP_RAMAS", "").strip()
+    if _solo:
+        claves = [c.strip().upper() for c in _solo.split(",") if c.strip()]
+        out = []
+        for c in claves:
+            if c == CIUDAD_DEFECTO or existe(c):
+                if c not in out:
+                    out.append(c)
+        return out
     # Colecciones siempre excluidas del selector (internas del pipeline o no listas)
     SIEMPRE_EXCLUIDAS = {"EMBEDDINGS", "INPUT", "HYBRID-SEARCH",
                          "CARRETERAS-FEDERAL-AEROPUERTO",

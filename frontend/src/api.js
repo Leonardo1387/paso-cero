@@ -203,3 +203,27 @@ export async function salud() {
   const res = await fetch(`${BASE}/salud`)
   return res.json()
 }
+
+/**
+ * Publicaciones del DOF relevantes (GET /dof). $0, no descuenta consultas.
+ * @param {object} opts - {q, fecha, limit, incluirTexto}
+ * @returns {Promise<{total:number, notas:Array}>}
+ */
+export async function dofPublicaciones({ q = '', fecha = '', limit = 30, incluirTexto = false } = {}) {
+  const token = await _token()
+  const params = new URLSearchParams()
+  if (q) params.set('q', q)
+  if (fecha) params.set('fecha', fecha)
+  if (limit) params.set('limit', String(limit))
+  if (incluirTexto) params.set('incluir_texto', 'true')
+  const res = await fetch(`${BASE}/dof?${params.toString()}`, {
+    headers: { 'Authorization': `Bearer ${token}` },
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ detail: `Error ${res.status}` }))
+    const err = new Error(body.detail || `Error ${res.status}`)
+    err.status = res.status
+    throw err
+  }
+  return res.json()
+}
