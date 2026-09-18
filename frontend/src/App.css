@@ -942,6 +942,20 @@ button { font-family: var(--font); }
 /* ============================================
    PESTAÑA DOF (real — GET /dof)
    ============================================ */
+.dof-ramas { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; }
+.dof-chip {
+  font-size: 12px; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border, #d8dee9); background: transparent; color: var(--text-dim, #556);
+  font-family: inherit; transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.dof-chip:hover { border-color: var(--navy, #1d3557); color: var(--navy, #1d3557); }
+.dof-chip--active { background: var(--navy, #1d3557); border-color: var(--navy, #1d3557); color: #fff; }
+.dof-dudosa-tag {
+  display: block; margin-top: 6px; font-size: 11.5px; font-weight: 500;
+  color: #8a6d1a; background: #fdf6dd; border: 1px solid #ead9a0;
+  border-radius: 6px; padding: 4px 8px; max-width: fit-content;
+}
+.tesis-card--dudosa { border-left: 3px solid #ead9a0; }
 .dof-actions { display: flex; gap: 14px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .dof-ver {
   border: none; background: none; padding: 0;

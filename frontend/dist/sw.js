@@ -8,11 +8,11 @@
      - Assets con hash (JS/CSS/img): cache-first
        (el nombre cambia por build, es seguro cachear).
      - API (/consulta, /salud, ...): siempre network, sin cache.
-   CACHE_NAME se versiona por build (1789772301226 se reemplaza
+   CACHE_NAME se versiona por build (1789774315542 se reemplaza
    al compilar) para que 'activate' limpie los caches viejos.
    ============================================= */
 
-const CACHE_NAME = 'escudo-legal-1789772301226';
+const CACHE_NAME = 'escudo-legal-1789774315542';
 
 // Archivos del app-shell que se cachean en install
 const APP_SHELL = [

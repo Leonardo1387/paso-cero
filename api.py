@@ -1029,7 +1029,12 @@ def _cargar_publicaciones_dof() -> list:
         except Exception:
             continue
         fecha = data.get("fecha", jpath.stem)
-        for nota in data.get("comex", []):
+        # MULTI-RAMA (2026-09-18): formato v2 trae notas[] (todas las ramas + dudosas
+        # etiquetadas). Legacy v1 solo traía comex[].
+        notas_json = data.get("notas")
+        if notas_json is None:
+            notas_json = data.get("comex", [])
+        for nota in notas_json:
             codigo = nota.get("codigo", "")
             md_path = _DOF_DIR / "texto" / fecha / f"{codigo}.md"
             cuerpo, caracteres, tiene_texto = "", 0, False
@@ -1040,12 +1045,18 @@ def _cargar_publicaciones_dof() -> list:
                 except (TypeError, ValueError):
                     caracteres = len(cuerpo)
                 tiene_texto = True
+            cl = nota.get("clasificacion", {}) or {}
+            hk = cl.get("haiku", {}) or {}
+            ramas = nota.get("ramas") or hk.get("ramas") or hk.get("materias") or ["COMEX"]
+            dudosa = bool(cl.get("dudosa", False))
             pubs.append({
                 "fecha": fecha,
                 "codigo": codigo,
                 "titulo": nota.get("titulo", ""),
                 "dependencia": nota.get("dependencia", ""),
-                "materias": (nota.get("clasificacion", {}).get("haiku", {}) or {}).get("materias") or ["COMEX"],
+                "materias": ramas,
+                "ramas": ramas,
+                "dudosa": dudosa,
                 "url": nota.get("url", f"https://www.dof.gob.mx/nota_detalle.php?codigo={codigo}"),
                 "caracteres": caracteres,
                 "tiene_texto": tiene_texto,
@@ -1056,14 +1067,16 @@ def _cargar_publicaciones_dof() -> list:
 
 
 @app.get("/dof", tags=["mvp"])
-def dof(q: str = "", fecha: str = "", limit: int = 30, incluir_texto: bool = False,
+def dof(q: str = "", fecha: str = "", rama: str = "", limit: int = 30, incluir_texto: bool = False,
         authorization: str = Header(default=None)):
-    """Publicaciones del DOF relevantes para comercio exterior (pipeline diario).
+    """Publicaciones del DOF por rama del derecho (pipeline diario multi-rama).
 
-    GET /dof                       -> últimas 30 notas (sin cuerpo)
+    GET /dof                       -> últimas 30 notas, todas las ramas (sin cuerpo)
     GET /dof?q=antidumping         -> búsqueda full-text en título+cuerpo
     GET /dof?fecha=2026-09-17      -> notas de ese día
+    GET /dof?rama=COMEX            -> solo notas de esa rama (COMEX/LABORAL/FISCAL-SAT/CONSUMIDOR/CORPORATIVO)
     GET /dof?codigo=5798900        (usar q=<codigo> o fecha) con incluir_texto=true -> texto íntegro
+    Las notas con dudosa=true van etiquetadas "⚠️ Por confirmar" (podrían pertenecer a otra rama).
     $0: no toca cuota, no usa LLM. Requiere sesión (mismo patrón que /tesis).
     """
     token = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else (authorization or "")
@@ -1074,6 +1087,9 @@ def dof(q: str = "", fecha: str = "", limit: int = 30, incluir_texto: bool = Fal
     pubs = _cargar_publicaciones_dof()
     if fecha:
         pubs = [p for p in pubs if p["fecha"] == fecha]
+    if rama:
+        rama_up = rama.strip().upper()
+        pubs = [p for p in pubs if rama_up in [str(r).upper() for r in (p.get("ramas") or [])]]
     if q:
         import unicodedata
         def _norm(s: str) -> str:

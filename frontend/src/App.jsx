@@ -395,22 +395,26 @@ function JurisTab({ token }) {
 }
 
 // ---------------------------------------------------------------------------
-// DofTab — pestaña DOF (consume GET /dof, $0): lista de notas COMEX-competentes
-// extraídas por el pipeline diario + búsqueda full-text + texto íntegro.
+// DofTab — pestaña DOF (consume GET /dof, $0): lista de notas multi-rama
+// extraídas por el pipeline diario + filtro por rama + búsqueda full-text +
+// texto íntegro. Las notas dudosas van etiquetadas ⚠️ (opción A, 2026-09-18).
 // ---------------------------------------------------------------------------
+const _DOF_RAMAS = ['COMEX', 'LABORAL', 'FISCAL-SAT', 'CONSUMIDOR', 'CORPORATIVO']
+
 function DofTab({ token }) {
   const [query,     setQuery]     = useState('')
+  const [rama,      setRama]      = useState('')      // '' = todas las ramas
   const [notas,     setNotas]     = useState(null)   // {total, notas:[]} | null
   const [cargando,  setCargando]  = useState(false)
   const [error,     setError]     = useState(null)
   const [abierta,   setAbierta]   = useState(null)   // codigo con texto íntegro
   const [textoNota, setTextoNota] = useState(null)   // cuerpo de la nota abierta
 
-  async function cargar(q = '') {
+  async function cargar(q = '', r = rama) {
     setCargando(true)
     setError(null)
     try {
-      const data = await dofPublicaciones({ q: q.trim(), limit: 50 })
+      const data = await dofPublicaciones({ q: q.trim(), rama: r, limit: 50 })
       setNotas(data)
     } catch (err) {
       setError(err.status === 401
@@ -431,6 +435,12 @@ function DofTab({ token }) {
   function buscar(e) {
     e?.preventDefault()
     cargar(query)
+  }
+
+  function cambiarRama(r) {
+    const nueva = rama === r ? '' : r   // re-click en el chip activo = quitar filtro
+    setRama(nueva)
+    cargar(query, nueva)
   }
 
   async function verTexto(nota) {
@@ -458,17 +468,33 @@ function DofTab({ token }) {
   return (
     <div className="juris-wrap">
       <div className="juris-head">
-        <h2 className="juris-title">📰 DOF · Comercio Exterior</h2>
+        <h2 className="juris-title">📰 DOF · Publicaciones por rama</h2>
         <p className="juris-sub">
-          Notas del Diario Oficial de la Federación clasificadas como relevantes para
-          comercio exterior (pipeline diario automático). Ver el DOF no descuenta tus consultas.
+          Notas del Diario Oficial de la Federación clasificadas por rama del derecho
+          (pipeline diario automático). Ver el DOF no descuenta tus consultas.
         </p>
+      </div>
+
+      <div className="dof-ramas" role="group" aria-label="Filtrar por rama">
+        <button
+          type="button"
+          className={`dof-chip ${rama === '' ? 'dof-chip--active' : ''}`}
+          onClick={() => cambiarRama('')}
+        >Todas</button>
+        {_DOF_RAMAS.map(r => (
+          <button
+            key={r}
+            type="button"
+            className={`dof-chip ${rama === r ? 'dof-chip--active' : ''}`}
+            onClick={() => cambiarRama(r)}
+          >{r}</button>
+        ))}
       </div>
 
       <form className="search-row" onSubmit={buscar}>
         <input
           className="search-input"
-          placeholder="Buscar en el DOF (ej. antidumping, IMMEX, fracción arancelaria)..."
+          placeholder="Buscar en el DOF (ej. antidumping, salario mínimo, 69-B)..."
           value={query}
           onChange={e => setQuery(e.target.value)}
           aria-label="Buscar notas del DOF"
@@ -486,18 +512,25 @@ function DofTab({ token }) {
           <p className="search-meta">
             {notas.total === 0
               ? 'Sin notas que coincidan.'
-              : `${notas.total} nota${notas.total === 1 ? '' : 's'} publicada${notas.total === 1 ? '' : 's'} · sin costo`}
+              : `${notas.total} nota${notas.total === 1 ? '' : 's'} publicada${notas.total === 1 ? '' : 's'}${rama ? ` · rama ${rama}` : ''} · sin costo`}
           </p>
           <div className="tesis-list">
             {notas.notas.map((n, i) => (
-              <article key={n.codigo || i} className="tesis-card">
+              <article key={n.codigo || i} className={`tesis-card ${n.dudosa ? 'tesis-card--dudosa' : ''}`}>
                 <div className="tesis-top">
                   <span className="tesis-clave">{fmtFecha(n.fecha)}</span>
                   <span className="tesis-tipo tipo-j">{n.dependencia || 'DOF'}</span>
                 </div>
-                <h3 className="tesis-rubro">{n.titulo || '(sin título)'}</h3>
+                <h3 className="tesis-rubro">
+                  {n.titulo || '(sin título)'}
+                  {n.dudosa && (
+                    <span className="dof-dudosa-tag" title="Clasificación con confianza baja del clasificador automático">
+                      ⚠️ Por confirmar — podría pertenecer a otra rama del derecho
+                    </span>
+                  )}
+                </h3>
                 <p className="tesis-organo">
-                  {Array.isArray(n.materias) ? n.materias.join(' · ') : String(n.materias || '')}
+                  {Array.isArray(n.ramas) ? n.ramas.join(' · ') : Array.isArray(n.materias) ? n.materias.join(' · ') : String(n.materias || '')}
                   {n.caracteres ? ` · ${n.caracteres.toLocaleString('es-MX')} caracteres` : ''}
                 </p>
                 {abierta !== n.codigo && (n.extracto || '').length > 0 && (
