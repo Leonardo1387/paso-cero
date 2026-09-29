@@ -374,10 +374,12 @@ def _recuperar_base(query: str, ciudad: str, es_b2b: bool = False):
     except Exception as e:
         print(f"[api] autoridad_multa fallo ({type(e).__name__}: {e}); sigo flujo normal")
 
-    # --- Corpus beta Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT) ---
+    # --- Corpus beta Escudo Legal (6 ramas canónicas de search.CORPUS_ESCUDO_LEGAL) ---
+    # HANDOFF _31 §3.2 (RAÍZ 3): el set LOCAL viejo solo tenía 3 ramas; COMEX y
+    # CORPORATIVO caían al router vial (excepción→fallback) y CONSTITUCION corría
+    # router_A con léxico vial. Ahora se usa el set canónico de search.py.
     # Sin router especializado: van directo al retriever hibrido generico.
-    _CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
-    if ciudad and ciudad.strip().upper() in _CORPUS_ESCUDO_LEGAL:
+    if ciudad and ciudad.strip().upper() in search_mod.CORPUS_ESCUDO_LEGAL:
         return search_mod.buscar_con_evaluacion(
             query=query, top_k=12, filtro_ciudad=ciudad,
             verbose=False, api_key=_ANTHROPIC_KEY,
@@ -1453,6 +1455,18 @@ async def consulta_stream(
             "STOP. Una sola respuesta. No repitas."
         )
 
+        # HANDOFF _31 §3.3 (RAÍZ 4): el stream hardcodeaba SYSTEM_PROMPT vial para
+        # TODAS las ramas. Replicar la selección de generar_respuesta (search.py
+        # _system_activo = SYSTEM_PROMPT_ESCUDO if _es_escudo) + cláusula de tesis.
+        _es_escudo_stream = str(_ciudad_gen).strip().upper() in search_mod.CORPUS_ESCUDO_LEGAL
+        _system_stream = search_mod.SYSTEM_PROMPT_ESCUDO if _es_escudo_stream else search_mod.SYSTEM_PROMPT
+        _hay_tesis_stream = any(
+            str(it.get("chunk", {}).get("tipo", "")).strip().lower() == "tesis"
+            for it in chunks_ord
+        )
+        if _hay_tesis_stream:
+            _system_stream += search_mod.PROMPT_TESIS_CRITERIO
+
         client_ant = _ant.Anthropic(api_key=_ANTHROPIC_KEY, max_retries=0)
         texto_completo = []
         inp_tokens = out_tokens = 0
@@ -1463,7 +1477,7 @@ async def consulta_stream(
                 model=_LLM_MODELO or "claude-sonnet-4-6",
                 temperature=0.0,
                 max_tokens=search_mod.MAX_TOKENS_GENERADOR,
-                system=search_mod.SYSTEM_PROMPT,
+                system=_system_stream,
                 messages=[{"role": "user", "content": user_message}],
                 timeout=55.0,
             ) as stream:

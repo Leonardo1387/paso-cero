@@ -140,6 +140,7 @@ MAX_CHUNKS_GEN = 12          # breadth: 1+ chunk por articulo prioritario
 MAX_DECISIVO_EXTRA = 6      # profundidad: fracciones de sancion/remision con cross-ref
 MAX_SANCION_FLOOR = 6       # piso: garantiza la frase de monto (UMA) de cada articulo presente
 MAX_AGENTIC_ITERATIONS = 1  # single-pass: pipeline lineal, sin retries (Accion A)
+MAX_AGENTIC_ITERATIONS_ESCUDO = 3  # HANDOFF _31 §3.1a: bucle agéntico revivido SOLO en ramas escudo
 MIN_EVIDENCE_CHUNKS = 2
 MIN_RERANK_SCORE = 4.0
 
@@ -1305,6 +1306,46 @@ EV_USER_TEMPLATE = (
     '{"suficiente": true_o_false, "razon": "breve", '
     '"segunda_busqueda": "query_juridica_si_insuficiente_o_vacia"}'
 )
+
+# ---------------------------------------------------------------------------
+# HANDOFF _31 §3.1b — EVALUADOR NEUTRO ESCUDO. Las ramas del MVP legal
+# (CONSUMIDOR/LABORAL/FISCAL-SAT/COMEX/CORPORATIVO/CONSTITUCION) no tienen
+# vocabulario vial: prohibido mencionar corralón/multas de tránsito/grúa.
+# Mismo formato JSON {suficiente, razon, segunda_busqueda} que el evaluador vial.
+# ---------------------------------------------------------------------------
+EV_SYSTEM_PROMPT_ESCUDO = (
+    "Eres un auditor de calidad para un sistema RAG legal mexicano (materias: consumidor, "
+    "laboral, fiscal, comercio exterior, corporativo, constitucional). Tu trabajo es detectar "
+    "cuando el contexto recuperado NO es suficiente para responder la pregunta del usuario de "
+    "forma completa y precisa con fundamento legal real. "
+    "INSTRUCCIÓN CRÍTICA PARA REINTENTOS: Al generar una nueva consulta de búsqueda "
+    "(segunda_busqueda), usa SOLO términos jurídicos formales de la materia (nombres de leyes, "
+    "artículos, figuras legales, procedimientos administrativos). PROHIBIDO lenguaje coloquial.\n\n"
+    "FORMATO DE SALIDA OBLIGATORIO: responde ÚNICAMENTE con JSON puro. "
+    "Sin bloques json, sin texto adicional. Las claves deben ser exactamente: "
+    "suficiente, razon, segunda_busqueda."
+)
+
+EV_USER_TEMPLATE_ESCUDO = (
+    'Pregunta del usuario: "{query}"\n\n'
+    "Contexto recuperado ({n_fragmentos} fragmentos):\n{contexto_resumen}\n\n"
+    "INSTRUCCION: Evalua si el contexto tiene TODOS los elementos legales para responder.\n\n"
+    "Considera INSUFICIENTE si:\n"
+    "1. La pregunta pide un artículo, fracción o figura legal específica Y ese artículo o "
+    "figura no aparece en los fragmentos.\n"
+    "2. La pregunta pide plazos, montos, requisitos o procedimiento Y el contexto no los menciona.\n"
+    "3. La pregunta contiene MULTIPLES situaciones legales independientes (ej. una fusión + "
+    "umbrales de competencia económica, o un despido + una norma oficial) Y el contexto solo "
+    "cubre UNA de ellas.\n"
+    "4. Los fragmentos hablan del TEMA general pero no de la consecuencia jurídica, trámite o "
+    "sanción concreta que la pregunta solicita.\n\n"
+    "Considera SUFICIENTE si los fragmentos contienen el fundamento (ley + artículo o regla) "
+    "que permite responder lo que la pregunta pide, aunque falten detalles secundarios.\n\n"
+    "Responde UNICAMENTE con el objeto JSON puro. PROHIBIDO usar formato markdown o bloques de codigo. Empieza directamente con la llave { y termina con la llave }:\n"
+    '{"suficiente": true_o_false, "razon": "breve", '
+    '"segunda_busqueda": "query_juridica_si_insuficiente_o_vacia"}'
+)
+
 
 GUARDRAIL_SYSTEM_PROMPT = (
     "Eres un auditor de groundedness para respuestas legales RAG. Debes decidir si la "
@@ -2761,6 +2802,106 @@ def evaluar_contexto_haiku(query: str, chunks: list, api_key: str, _bypass_local
         }
     return evaluar_contexto_local(query, chunks)
 
+
+def evaluar_contexto_escudo(query: str, chunks: list, api_key: str) -> Dict:
+    """HANDOFF _31 §3.1b — evaluador de suficiencia NEUTRO para ramas escudo.
+
+    Llama a Haiku con EV_SYSTEM_PROMPT_ESCUDO (sin vocabulario vial). Mismo formato
+    JSON {suficiente, razon, segunda_busqueda}. FALL-CLOSED-CONTROLADO: si la llamada
+    falla tras jitter-retry o sin api_key, devuelve suficiente=True con una
+    segunda_busqueda genérica para que el loop pueda reintentar UNA vez (el caller
+    decide); nunca lanza excepción ni produce 422 en escudo.
+    Costo: +1 Haiku por iteración (~$0.001-0.002).
+    """
+    _fallback = {
+        "suficiente": True,
+        "razon": "escudo: evaluador no disponible (degradación graciosa)",
+        "segunda_busqueda": _normalizar_para_match(query) + " articulo fraccion ley procedimiento requisitos",
+        "metodo": "escudo_fallback",
+    }
+    if not chunks:
+        return {
+            "suficiente": False,
+            "razon": "no se recuperaron fragmentos",
+            "segunda_busqueda": _fallback["segunda_busqueda"],
+            "metodo": "escudo_neutral",
+        }
+    if not api_key:
+        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        print("[SUFICIENCIA_FALLBACK] evaluar_contexto_escudo sin api_key → suficiente=True (degradación graciosa)")
+        return _fallback
+
+    try:
+        import anthropic
+        client = anthropic.Anthropic(api_key=api_key, max_retries=0)
+        if os.environ.get("ANTHROPIC_BASE_URL"):
+            client = anthropic.Anthropic(
+                api_key=api_key, max_retries=0,
+                base_url=os.environ.get("ANTHROPIC_BASE_URL"),
+            )
+        contexto_resumen = "\n".join(
+            f"--- Fragmento {i} ---\n" + str(item.get("chunk", {}).get("texto", ""))[:900]
+            for i, item in enumerate(chunks, start=1)
+        )
+
+        def _llamar_evaluador():
+            return client.messages.create(
+                model="claude-haiku-4-5",
+                temperature=0.0,
+                max_tokens=700,
+                system=EV_SYSTEM_PROMPT_ESCUDO,
+                messages=[{
+                    "role": "user",
+                    "content": _fmt(
+                        EV_USER_TEMPLATE_ESCUDO,
+                        query=query,
+                        n_fragmentos=len(chunks),
+                        contexto_resumen=contexto_resumen,
+                    ),
+                }],
+                timeout=25.0,
+            )
+
+        response = _API_POOL.submit(_con_jitter_retry(_llamar_evaluador)).result(timeout=35.0)
+        texto = response.content[0].text.strip()
+        # Parse JSON robusto: quitar fences si vinieran, buscar el primer {...}
+        texto = re.sub(r"^```(?:json)?\s*|\s*```$", "", texto, flags=re.MULTILINE).strip()
+        m = re.search(r"\{.*\}", texto, re.DOTALL)
+        if m:
+            try:
+                data = json.loads(m.group(0))
+            except json.JSONDecodeError:
+                data = None
+        else:
+            data = None
+        if data is None:
+            # PARSE PARCIAL (handoff _32): si el JSON vino truncado por max_tokens,
+            # extraer los campos por regex en vez de caer al fallback ciego.
+            _msuf = re.search(r'"suficiente"\s*:\s*(true|false)', texto, re.I)
+            if _msuf is None:
+                raise ValueError(f"sin JSON ni 'suficiente' en respuesta: {texto[:120]!r}")
+            _mseg = re.search(r'"segunda_busqueda"\s*:\s*"([^"]*)', texto)
+            _mraz = re.search(r'"razon"\s*:\s*"([^"]*)', texto)
+            data = {
+                "suficiente": _msuf.group(1).lower() == "true",
+                "razon": (_mraz.group(1) if _mraz else "") + " [parse_parcial]",
+                "segunda_busqueda": _mseg.group(1) if _mseg else "",
+            }
+        suficiente = bool(data.get("suficiente", True))
+        segunda = str(data.get("segunda_busqueda", "") or "").strip()
+        if not suficiente and not segunda:
+            segunda = _fallback["segunda_busqueda"]
+        return {
+            "suficiente": suficiente,
+            "razon": str(data.get("razon", ""))[:300],
+            "segunda_busqueda": segunda,
+            "metodo": "escudo_neutral_haiku",
+        }
+    except Exception as exc:
+        print(f"[SUFICIENCIA_FALLBACK] evaluar_contexto_escudo falló ({type(exc).__name__}: {str(exc)[:120]}) → suficiente=True + 1 reintento genérico")
+        return _fallback
+
 def evaluar_contexto_local(query: str, chunks: list) -> Dict:
     """ Evaluador deterministico para que el loop no dependa de una API key.
     Accion D: si score_ok=True (reranker confirmo evidencia fuerte), retornar
@@ -3675,7 +3816,15 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
       7. si insuficiente y quedan iteraciones: retry con segunda_busqueda
     """
     limpiar_flags_api()
-    max_iteraciones = max(1, min(int(max_iteraciones), MAX_AGENTIC_ITERATIONS))
+    _es_escudo = str(filtro_ciudad).strip().upper() in CORPUS_ESCUDO_LEGAL
+    # HANDOFF _31 §3.1a: techo de iteraciones dependiente de la rama. Escudo revive
+    # el bucle agéntico (hasta 3); el carril vial conserva single-pass (1) byte-idéntico.
+    if _es_escudo:
+        max_iteraciones = max(1, min(int(max_iteraciones), MAX_AGENTIC_ITERATIONS_ESCUDO))
+        if max_iteraciones == 1:
+            max_iteraciones = MAX_AGENTIC_ITERATIONS_ESCUDO
+    else:
+        max_iteraciones = max(1, min(int(max_iteraciones), MAX_AGENTIC_ITERATIONS))
     top_k           = max(1, min(int(top_k), MAX_CHUNKS_LLM))
 
     historial:    list = []
@@ -3684,7 +3833,6 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
     intento = 0
     chunks_finales: list = []  # inicializar antes del while para que el break del CAMBIO C no cause NameError
 
-    _es_escudo = str(filtro_ciudad).strip().upper() in CORPUS_ESCUDO_LEGAL
     if _es_escudo:
         query_juridica_loop = _traducir_query_a_juridico_escudo(query, api_key)
     else:
@@ -4121,17 +4269,12 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
             for item in pool_ensamblado
         )
         if _es_escudo:
-            # Sin evaluador vial: sus heurísticas (sanción-line, corralón, UMA) no
-            # aplican y con MAX_AGENTIC_ITERATIONS=1 producían bloqueado=True ->
-            # HTTP 422 -> respuesta vacía (los 6 casos "colgados"). Confiar en el
-            # reranker; el generador (SYSTEM_PROMPT_ESCUDO) ya sabe admitir con
-            # honestidad si un dato puntual no está en los fragmentos.
-            evaluacion = {
-                "suficiente": True,
-                "razon": "escudo: retrieval neutro, sin evaluador vial",
-                "segunda_busqueda": "",
-                "metodo": "escudo_neutral",
-            }
+            # HANDOFF _31 §3.1b: EVALUADOR NEUTRO ESCUDO (Haiku, sin vocabulario vial).
+            # Sustituye al "escudo_neutral" a ciegas que declaraba suficiente=True SIEMPRE
+            # y mataba el bucle (iteraciones=1 en 17/17 consultas de la auditoría 28-sep).
+            # Fall-closed-controlado: si Haiku falla → suficiente=True (nunca 422 en escudo,
+            # ver §3.1c bloqueado=False forzado).
+            evaluacion = evaluar_contexto_escudo(query, chunks_para_evaluar, api_key)
         else:
             evaluacion = evaluar_contexto_haiku(
                 query, chunks_para_evaluar, api_key,
@@ -4215,8 +4358,12 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
         "segunda_busqueda": ultima.get("segunda_busqueda", ""),
         "metodo_eval":      ultima.get("metodo_eval", ""),
         "historial":        historial,
-        "bloqueado":        (not ultima.get("suficiente", True)
+        "bloqueado":        ((not _es_escudo)
+                             and (not ultima.get("suficiente", True))
                              and (intento >= max_iteraciones or _corpus_gap)),
+        # HANDOFF _31 §3.1c: escudo NUNCA bloquea. Si tras 3 iteraciones sigue
+        # insuficiente, se genera igual y Sonnet declina con honestidad
+        # (anti-alucinación intacto) en vez de HTTP 422 vacío.
         "degradacion":      resumen_degradacion(),
         "categoria":        _cat_final,  # OPCION 2/3: categoria detectada para self-check
     }
