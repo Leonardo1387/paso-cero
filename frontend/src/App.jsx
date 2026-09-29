@@ -756,12 +756,16 @@ export default function App() {
   }, [])
 
   // Cuando hay sesion, cargar estado del usuario
+  // FIX 2026-09-28: limpiar el chat al cambiar de usuario/sesion — antes los
+  // mensajes del usuario anterior seguian visibles tras hacer logout+login
+  // con otro correo (bug de aislamiento visual; los datos nunca se cruzaron en BD).
   useEffect(() => {
+    setMensajes([])
     if (!sesion) { setEstadoUsr(null); return }
     obtenerEstadoUsuario()
       .then(d => setEstadoUsr(d))
       .catch(() => setEstadoUsr(null))
-  }, [sesion])
+  }, [sesion?.user?.id])
 
   // Refrescar estado despues de cada consulta exitosa
   function refrescarEstado() {
