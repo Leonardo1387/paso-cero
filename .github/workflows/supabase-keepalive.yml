@@ -1,0 +1,35 @@
+# Keep-alive Supabase (HANDOFF_MVP_2026-09-29_33 §6.1)
+# El plan free de Supabase pausa el proyecto a los 7 días sin actividad (pierde
+# DNS → NXDOMAIN → login/consultas rotos). Este workflow hace un ping diario
+# inofensivo al REST API para mantenerlo despierto.
+#
+# ⚠️ PASO OBLIGATORIO DEL USUARIO (solo él puede hacerlo):
+#   GitHub → repo Leonardo1387/paso-cero-mvp → Settings → Secrets and variables
+#   → Actions → New repository secret, crear:
+#     SUPABASE_URL       (ej. https://xxxx.supabase.co — la misma de Railway)
+#     SUPABASE_ANON_KEY  (la anon/public key, NO la service key)
+name: supabase-keepalive
+
+on:
+  schedule:
+    - cron: '0 13 * * *'   # diario 13:00 UTC (07:00 CDMX)
+  workflow_dispatch: {}     # corrida manual desde la pestaña Actions
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping REST API (anon key)
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
+            "${{ secrets.SUPABASE_URL }}/rest/v1/")
+          echo "HTTP $code"
+          # 200/401/404 = el proyecto RESPONDE (vivo). 000/5xx = caído o pausado.
+          if [ "$code" = "000" ] || [ "${code:0:1}" = "5" ]; then
+            echo "::error::Supabase no responde (HTTP $code) — probable pausa del plan free"
+            exit 1
+          fi
+          echo "Supabase vivo ✅"
