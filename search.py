@@ -1925,6 +1925,24 @@ REESCRITURA_SYSTEM_PROMPT = (
     "no esten en el contexto. NO respondas la pregunta. Devuelve SOLO la consulta "
     "reescrita, sin comillas ni explicacion."
 )
+# HANDOFF_MVP_2026-09-29_33 §3.2 — variante NEUTRA para el carril Escudo Legal
+# (multi-rama: fiscal, laboral, corporativo, comercio exterior, consumidor,
+# constitucional). Mismo contrato que el prompt vial, SIN vocabulario de transito.
+REESCRITURA_SYSTEM_PROMPT_ESCUDO = (
+    "Eres un reescritor de consultas para un sistema legal multi-rama que atiende "
+    "casos practicos de abogados (fiscal, laboral, corporativo, comercio exterior, "
+    "consumidor, constitucional). Recibes el CONTEXTO del hilo de la conversacion "
+    "(las preguntas previas del usuario, que articulos/leyes se citaron y de que "
+    "caso trataban) y una NUEVA consulta del usuario que es un seguimiento (usa "
+    "referencias como 'el articulo', 'eso', 'esa exigencia', 'las suyas', "
+    "'dicho fideicomiso'). Tu trabajo es reescribir la nueva consulta en UNA sola "
+    "pregunta autonoma en espanol que incorpore TODO el contexto necesario del "
+    "caso (partes, giro del negocio, figuras juridicas ya mencionadas), de modo "
+    "que se pueda buscar en la ley sin haber visto los turnos anteriores. "
+    "NO inventes articulos, leyes ni datos que no esten en el contexto. "
+    "NO respondas la pregunta. Devuelve SOLO la consulta reescrita, sin comillas "
+    "ni explicacion."
+)
 REESCRITURA_USER_TEMPLATE = (
     "CONTEXTO DEL TURNO ANTERIOR:\n{contexto}\n\n"
     "NUEVA CONSULTA DEL USUARIO:\n{query}\n\n"
@@ -1932,16 +1950,21 @@ REESCRITURA_USER_TEMPLATE = (
 )
 
 
-def reescribir_query_con_contexto(query: str, contexto_previo: str, api_key: str = "") -> str:
+def reescribir_query_con_contexto(query: str, contexto_previo: str, api_key: str = "",
+                                  neutro: bool = False) -> str:
     """Reescribe un follow-up en una query autonoma usando el contexto del turno
     anterior (Haiku). Fallback seguro: retorna `query` sin cambios si no hay API
-    key, no hay contexto, o la llamada falla."""
+    key, no hay contexto, o la llamada falla.
+    HANDOFF_MVP_2026-09-29_33 §3.2: `neutro=True` selecciona el system prompt del
+    carril Escudo Legal (multi-rama, sin vocabulario vial). Default False = el
+    carril vial de app.py queda intacto byte a byte."""
     if not contexto_previo or not contexto_previo.strip():
         return query
     if not api_key:
         api_key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not api_key:
         return query
+    _system_prompt = REESCRITURA_SYSTEM_PROMPT_ESCUDO if neutro else REESCRITURA_SYSTEM_PROMPT
     try:
         import anthropic
         client = anthropic.Anthropic(api_key=api_key, max_retries=0)
@@ -1951,7 +1974,7 @@ def reescribir_query_con_contexto(query: str, contexto_previo: str, api_key: str
                 model="claude-haiku-4-5",
                 temperature=0.0,
                 max_tokens=200,
-                system=REESCRITURA_SYSTEM_PROMPT,
+                system=_system_prompt,
                 messages=[{"role": "user", "content": REESCRITURA_USER_TEMPLATE.format(
                     contexto=contexto_previo.strip()[:1500], query=query.strip(),
                 )}],

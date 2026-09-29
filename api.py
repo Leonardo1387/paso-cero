@@ -50,9 +50,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
-from typing import Optional
+from typing import List, Optional
 
 import search as search_mod
+import followup as followup_mod
 import cache_db
 import auth
 import threading
@@ -269,6 +270,13 @@ class ConsultaRequest(BaseModel):
     query:   str   = Field(..., min_length=3, max_length=600, description="Pregunta del usuario en lenguaje natural")
     ciudad:  str   = Field(default="cdmx", description="Identificador del reglamento: 'cdmx' (unico por ahora)")
     user_id: Optional[str] = Field(default=None, description="ID de usuario (para conteo futuro en Supabase)")
+    # HANDOFF_MVP_2026-09-29_33 §3.1a — OPCIÓN A: el historial viaja en el request
+    # (backend stateless). Ultimos N mensajes [{rol:'user'|'bot', contenido:str}].
+    # El backend lo sanea (máx 10 entradas, contenido ≤2000 chars) en followup.py.
+    historial: Optional[List[dict]] = Field(
+        default=None,
+        description="Ultimos N mensajes [{rol:'user'|'bot', contenido:str}] para memoria conversacional (max 10)",
+    )
 
 class ConsultaResponse(BaseModel):
     respuesta:   str
@@ -425,7 +433,8 @@ def _confianza(meta: dict) -> Optional[str]:
     return "baja"
 
 
-def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = False) -> ConsultaResponse:
+def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = False,
+                    historial: Optional[list] = None) -> ConsultaResponse:
     """
     Logica central compartida entre /consulta (texto) y /consulta/voz.
     1. Check cache semantico ($0)  -- se SALTA si CACHE_MODO == "off" (modo pruebas)
@@ -433,6 +442,11 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
     3. Si respuesta valida: generar TTS y guardar en cache (cache write se SALTA si "off")
     En TODOS los caminos (hit / miss / bloqueado) se registra la consulta en el
     documento auditable via logger_consultas (Etapa 1, $0).
+
+    _33 (memoria conversacional, OPCIÓN A): `historial` opcional con los últimos N
+    mensajes del hilo. Si la query es follow-up → se reescribe con Haiku en query
+    autónoma, se SALTA el cache (leer y escribir) y se pasa contexto_previo al
+    generador. Default None = comportamiento anterior byte-idéntico.
     """
     # Multi-ciudad (Paso 7): normalizar la ciudad UNA sola vez al entrar para que
     # cache_buscar + _recuperar + cache_db.guardar usen exactamente la misma clave
@@ -442,9 +456,22 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
     ciudad = _ci.normalizar(ciudad)
     # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): cronometro total de la consulta.
     _t0 = time.perf_counter()
+
+    # _33: memoria conversacional (clasificador $0; reescritura Haiku solo si dispara)
+    _hist = followup_mod.sanear_historial(historial)
+    _es_fu = followup_mod._es_followup(query, _hist)
+    _ctx_prev = followup_mod._contexto_turno_anterior(_hist) if _es_fu else ""
+    query_original = query
+    query_efectiva = query
+    if _es_fu:
+        _es_escudo_fu = str(ciudad).strip().upper() in search_mod.CORPUS_ESCUDO_LEGAL
+        query_efectiva = search_mod.reescribir_query_con_contexto(
+            query_original, _ctx_prev, _ANTHROPIC_KEY, neutro=_es_escudo_fu)
+
     # 1 — Cache hit?  (solo si el cache esta ACTIVO; en modo pruebas se salta).
     #     SALTO extra: consultas de autoridad de oficial (Acuerdo 30/2026) nunca
     #     usan cache (cada oficial/placa es distinto; frases parecidas se cruzarian).
+    #     SALTO (_33): los follow-ups nunca usan cache.
     try:
         from router import autoridad_multa as _am_c
         _saltar_cache = _am_c.saltar_cache(ciudad, query)
@@ -452,7 +479,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
         _saltar_cache = False
     # CACHE_MODO: "on" = hit+write | "seed" = hit-only (no escribe MISS) | "off" = desactivado
     _t_cache0 = time.perf_counter()
-    hit = search_mod.cache_buscar(query, ciudad) if (_CACHE_MODO in ("on", "seed") and not _saltar_cache) else None
+    hit = search_mod.cache_buscar(query_efectiva, ciudad) if (_CACHE_MODO in ("on", "seed") and not _saltar_cache and not _es_fu) else None
     _lat_cache = time.perf_counter() - _t_cache0
     if hit:
         entrada  = hit["entrada"]
@@ -485,14 +512,19 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
 
     # 2 — Miss: pipeline completo
     _t_recup0 = time.perf_counter()
-    resultados, meta_loop = _recuperar(query, ciudad, es_b2b=es_b2b)
+    resultados, meta_loop = _recuperar(query_efectiva, ciudad, es_b2b=es_b2b)
     _lat_recup = time.perf_counter() - _t_recup0
+    # _33: anotar la memoria conversacional en el meta (auditoría)
+    if isinstance(meta_loop, dict):
+        meta_loop["followup"] = _es_fu
+        if query_efectiva != query_original:
+            meta_loop["query_reescrita"] = query_efectiva
 
     if meta_loop.get("bloqueado"):
         # Registrar la consulta bloqueada en el documento auditable ANTES de salir,
         # para tener traza completa (el guardrail/blindaje tambien es dato valioso).
         logger_consultas.registrar(
-            query, ciudad, via, respuesta_obj=None, chunks=resultados,
+            query_original, ciudad, via, respuesta_obj=None, chunks=resultados,
             meta_loop=meta_loop, uso={}, bloqueado=True,
             latencia_seg=time.perf_counter() - _t0,
             latencia_recuperacion=_lat_recup,
@@ -509,11 +541,12 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
         uso = {"costo_usd": 0.0, "input_tokens": 0, "output_tokens": 0}
     else:
         respuesta, uso = search_mod.generar_respuesta(
-            query      = query,
+            query      = query_efectiva,
             chunks     = resultados,
             api_key    = _ANTHROPIC_KEY,
             modelo_llm = _LLM_MODELO,
             meta_loop  = meta_loop,
+            contexto_previo = _ctx_prev,  # _33: continuidad del hilo
         )
     _lat_gen = time.perf_counter() - _t_gen0
 
@@ -540,7 +573,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
                 target=generar_audio, args=(respuesta, _OPENAI_KEY), daemon=True
             ).start()
             _lat_tts_spawn = time.perf_counter() - _t_tts0
-        if _CACHE_MODO == "on" and not meta_loop.get("respuesta_directa"):
+        if _CACHE_MODO == "on" and not meta_loop.get("respuesta_directa") and not _es_fu:
             _t_cg0 = time.perf_counter()
             # FIX-LATENCIA #2: guardar en cache en segundo plano. No bloquea el
             # HTTP 200 con el commit SQLite. El encode del query ya esta memoizado
@@ -565,7 +598,7 @@ def _procesar_query(query: str, ciudad: str, via: str = "texto", es_b2b: bool = 
     )
     _t_log0 = time.perf_counter()
     logger_consultas.registrar(
-        query, ciudad, via, respuesta_obj=resp_miss, chunks=resultados,
+        query_original, ciudad, via, respuesta_obj=resp_miss, chunks=resultados,
         meta_loop=meta_loop, uso=uso, cache_hit=False,
         latencia_seg=time.perf_counter() - _t0,
         latencia_recuperacion=_lat_recup,
@@ -1250,7 +1283,8 @@ def consulta(
     _moderar_query(req.query)
 
     # 2 — Intentar cache ANTES de verificar cuota
-    respuesta_obj = _procesar_query(req.query, req.ciudad, via="texto", es_b2b=usuario.es_b2b)
+    respuesta_obj = _procesar_query(req.query, req.ciudad, via="texto", es_b2b=usuario.es_b2b,
+                                    historial=req.historial)
     telemetria_cobertura.registrar(req.query, respuesta_obj, req.ciudad)
 
     # 3 — Solo si es MISS y NO fue vetado por guardrail: verificar cuota y descontar.
@@ -1297,19 +1331,51 @@ async def consulta_stream(
     def _sse(data: dict) -> str:
         return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
+    # _33: la reescritura (Haiku) es sincrona → correrla en un thread para no
+    # bloquear el event loop del SSE. Envoltorio async con fallback seguro:
+    # si reescribir falla o no hay key, retorna la query original.
+    async def _reescribir_async(query, ctx_prev, api_key, neutro):
+        _loop = asyncio.get_event_loop()
+        return await _loop.run_in_executor(
+            None,
+            lambda: search_mod.reescribir_query_con_contexto(
+                query, ctx_prev, api_key, neutro=neutro)
+        )
+
     async def _generar():
         # AUDITOR DE LATENCIA (HANDOFF #17 §2.3): cronometro total del stream.
         _t0 = time.perf_counter()
         # Flujo visible inicial (NO gasta tokens): primer mensaje del "escribiendo".
         yield _sse({"type": "stage", "text": "🔍 Analizando tu consulta…"})
+
+        # -----------------------------------------------------------------
+        # MEMORIA CONVERSACIONAL (HANDOFF_MVP_2026-09-29_33 §3.1c, OPCIÓN A):
+        # el historial viaja en el request. Clasificador DETERMINISTA ($0):
+        # si la query es follow-up → reescribir con Haiku (~$0.0005) en query
+        # autónoma, SALTAR el cache (igual que app.py:1230 del carril vial) y
+        # anotar continuidad en la generación. Si falla → query original
+        # (fallback seguro, nunca error). No-follow-ups: camino byte-idéntico.
+        # -----------------------------------------------------------------
+        _hist = followup_mod.sanear_historial(req.historial)
+        _es_fu = followup_mod._es_followup(req.query, _hist)
+        _ctx_prev = followup_mod._contexto_turno_anterior(_hist) if _es_fu else ""
+        _es_escudo_fu = str(ciudad).strip().upper() in search_mod.CORPUS_ESCUDO_LEGAL
+        query_efectiva = req.query
+        if _es_fu:
+            yield _sse({"type": "stage", "text": "🔗 Relacionando con tu consulta anterior…"})
+            query_efectiva = await _reescribir_async(
+                req.query, _ctx_prev, _ANTHROPIC_KEY, _es_escudo_fu)
+
         # 1 — Cache hit: streamear directamente el texto guardado.
         #     SALTO: consultas de autoridad de oficial (Acuerdo 30/2026) no cachean.
+        #     SALTO (_33): los follow-ups NUNCA usan cache (la query genérica del
+        #     usuario contaminaría el cache semántico entre casos).
         try:
             from router import autoridad_multa as _am_c
             _saltar_cache = _am_c.saltar_cache(ciudad, req.query)
         except Exception:
             _saltar_cache = False
-        hit = search_mod.cache_buscar(req.query, ciudad) if (_CACHE_MODO in ("on", "seed") and not _saltar_cache) else None
+        hit = search_mod.cache_buscar(query_efectiva, ciudad) if (_CACHE_MODO in ("on", "seed") and not _saltar_cache and not _es_fu) else None
         if hit:
             entrada  = hit["entrada"]
             mp3_path = entrada.get("mp3_path")
@@ -1355,9 +1421,15 @@ async def consulta_stream(
         loop = asyncio.get_event_loop()
         resultados, meta_loop = await loop.run_in_executor(
             None,
-            lambda: _recuperar(req.query, ciudad, es_b2b=usuario.es_b2b)
+            lambda: _recuperar(query_efectiva, ciudad, es_b2b=usuario.es_b2b)
         )
         _lat_recup = time.perf_counter() - _t_recup0
+        # _33: anotar la memoria conversacional en el meta (auditoría; el log
+        # sigue registrando req.query ORIGINAL abajo).
+        if isinstance(meta_loop, dict):
+            meta_loop["followup"] = _es_fu
+            if query_efectiva != req.query:
+                meta_loop["query_reescrita"] = query_efectiva
 
         if meta_loop.get("bloqueado"):
             # Registrar la consulta bloqueada en el auditor (antes NO se registraba
@@ -1447,8 +1519,19 @@ async def consulta_stream(
                 f"{search_mod._recortar_preservando_sancion(reg.get('texto',''), 1200)}"
             )
         contexto = "CONTEXTO DEL REGLAMENTO:\n\n" + "\n\n".join(partes)
+        # _33 §3.1c: nota de continuidad para follow-ups (replica de
+        # generar_respuesta search.py:4833-4838 — el grounding NO se afecta:
+        # la cita verbatim sale SIEMPRE del CONTEXTO DEL REGLAMENTO).
+        _nota_continuidad = ""
+        if _ctx_prev and _ctx_prev.strip():
+            _nota_continuidad = (
+                "\n\nNOTA DE CONTINUIDAD (turno anterior de esta conversacion, solo para "
+                "coherencia de redaccion; la cita textual debe venir SIEMPRE del "
+                "CONTEXTO DEL REGLAMENTO de arriba, no de esta nota):\n"
+                + _ctx_prev.strip()[:1200] + "\n"
+            )
         user_message = (
-            contexto + "\n\nCONSULTA: " + req.query +
+            contexto + _nota_continuidad + "\n\nCONSULTA: " + query_efectiva +
             "\n\nResponde en el formato EXACTO indicado en el sistema:\n"
             "Línea 1 — veredicto\nLíneas 2-4 — detalle (solo lo imprescindible)\n"
             "Última línea — FUENTE: Art. X[, Fracc. X]\n"
@@ -1510,7 +1593,10 @@ async def consulta_stream(
         # Guardar en cache
         uso = {"input_tokens": inp_tokens, "output_tokens": out_tokens, "costo_usd": costo,
                "guardrail_interceptado": False}
-        if _CACHE_MODO == "on":
+        # _33: los follow-ups NO se cachean (igual que app.py:1297 del carril vial):
+        # la query original es genérica ("¿y si se niega…?") y contaminaría el
+        # cache semántico entre casos distintos.
+        if _CACHE_MODO == "on" and not _es_fu:
             # FIX-LATENCIA #2: guardar en cache en 2do plano (no bloquea el SSE done).
             threading.Thread(
                 target=cache_db.guardar,

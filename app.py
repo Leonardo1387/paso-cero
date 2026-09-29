@@ -590,76 +590,13 @@ def _limpiar_prefijos_coleccion(respuesta: str) -> str:
 # Clasificador DETERMINISTA ($0, sin LLM) de follow-ups deicticos + armado del
 # contexto del turno anterior. Si el clasificador NO dispara, el flujo de hoy
 # corre sin cambios (garantia de cero regresion para consultas normales).
+#
+# HANDOFF_MVP_2026-09-29_33 §3.1b: la logica se MOVIO al modulo compartido
+# followup.py (una sola copia; la usa tambien api.py del MVP Escudo Legal).
+# followup.py tolera el formato de app.py {"rol","texto","chunks"} → el
+# comportamiento del carril vial es identico (mismos defaults, misma semantica).
 # ---------------------------------------------------------------------------
-_RE_FOLLOWUP = re.compile(
-    r"(?:\b(?:el|ese|dicho|este|esa|esta|la|los|las)\s+"
-    r"(?:articul|fracc|seccion|inciso|ley|reglamento|norma|art\b|num))"
-    r"|cita(?:me|r|melo|mela)?\b"
-    r"|le(?:e|er)(?:sela|selo|le|me)?\b"
-    r"|al\s+oficial"
-    r"|textual|verbatim|literal"
-    r"|\by\s+(?:si|que\s+pasa\s+si|ademas|tambien|entonces)\b"
-    r"|mas\s+detalle|expli(?:ca|came)\s+(?:eso|mas)"
-    r"|^(?:y\s+)?(?:eso|esto|aquello)\b",
-    re.IGNORECASE,
-)
-
-
-def _es_followup(query: str, historial: list) -> bool:
-    """True si la query nueva es un follow-up que depende del turno anterior.
-    Requiere (1) al menos un turno 'bot' previo en el historial y (2) que la
-    query contenga deicticos/anafora (regex). Conservador: ante la duda, False
-    -> flujo normal sin cambios."""
-    if not historial:
-        return False
-    if not any(e.get("rol") == "bot" for e in historial):
-        return False
-    q = (query or "").strip()
-    if not q:
-        return False
-    return bool(_RE_FOLLOWUP.search(q))
-
-
-def _contexto_turno_anterior(historial: list) -> str:
-    """Arma un resumen compacto del ULTIMO turno bot: la pregunta original del
-    usuario + los articulos/fracciones citados (de los chunks ligeros) + un
-    extracto de la respuesta. Usado para reescribir el follow-up y para la nota
-    de continuidad. $0 (solo lee session_state)."""
-    if not historial:
-        return ""
-    # ultimo bot y el user inmediatamente anterior
-    idx_bot = None
-    for i in range(len(historial) - 1, -1, -1):
-        if historial[i].get("rol") == "bot":
-            idx_bot = i
-            break
-    if idx_bot is None:
-        return ""
-    bot = historial[idx_bot]
-    pregunta_prev = ""
-    for j in range(idx_bot - 1, -1, -1):
-        if historial[j].get("rol") == "user":
-            pregunta_prev = historial[j].get("texto", "")
-            break
-    arts = []
-    for item in bot.get("chunks", []):
-        reg = item.get("chunk", {})
-        a = reg.get("articulo", "")
-        f = reg.get("fraccion", "")
-        if a:
-            etiqueta = f"Art. {a}" + (f", Frac. {f}" if f and f != "-" else "")
-            if etiqueta not in arts:
-                arts.append(etiqueta)
-    arts_str = "; ".join(arts[:8])
-    resp_extracto = (bot.get("texto", "") or "")[:500]
-    partes = []
-    if pregunta_prev:
-        partes.append(f"Pregunta previa del usuario: {pregunta_prev.strip()}")
-    if arts_str:
-        partes.append(f"Articulos/fracciones citados: {arts_str}")
-    if resp_extracto:
-        partes.append(f"Respuesta previa (extracto): {resp_extracto.strip()}")
-    return "\n".join(partes)
+from followup import _RE_FOLLOWUP, _es_followup, _contexto_turno_anterior
 
 
 def hacer_busqueda(query: str, ciudad: str, top_k: int = 5):
