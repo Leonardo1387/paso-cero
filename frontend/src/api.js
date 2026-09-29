@@ -104,7 +104,7 @@ export async function obtenerEstadoUsuario() {
  * Retorna una Promise que resuelve cuando el stream termina.
  * Lanza Error si el fetch falla (ej. 401, 402).
  */
-export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, onMeta, onStage, onDone, onError } = {}) {
+export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, onMeta, onStage, onDone, onError, historial } = {}) {
   const token = await _token()
   const res = await fetch(`${BASE}/consulta/stream`, {
     method: 'POST',
@@ -112,7 +112,10 @@ export async function consultarTextoStream(query, ciudad = 'CDMX', { onDelta, on
       'Content-Type':  'application/json',
       'Authorization': `Bearer ${token}`,
     },
-    body: JSON.stringify({ query, ciudad }),
+    // HANDOFF_MVP_2026-09-29_33 (OPCIÓN A): historial = últimos N mensajes del
+    // hilo [{rol:'user'|'bot', contenido:str}] → memoria conversacional. El
+    // backend lo sanea (máx 10, ≤2000 chars) y lo usa solo en follow-ups.
+    body: JSON.stringify({ query, ciudad, historial: historial || null }),
   })
 
   if (!res.ok) {

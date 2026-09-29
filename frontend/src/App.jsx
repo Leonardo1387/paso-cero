@@ -802,6 +802,19 @@ export default function App() {
   async function procesar(query) {
     setLoading(true)
 
+    // HANDOFF_MVP_2026-09-29_33 (OPCIÓN A): construir el historial del hilo
+    // ANTES de agregar el userMsg actual. Últimos 8 mensajes útiles (dentro del
+    // límite de 10 del backend), mapeados a {rol, contenido}, filtrando
+    // burbujas vacías/streaming y errores. La memoria es POR usuario por
+    // construcción: `mensajes` ya se limpia al cambiar de sesión (fix d103034).
+    const historial = mensajes
+      .filter(m => (m.tipo === 'user' && m.texto) ||
+                   (m.tipo === 'bot' && m.respuesta && !m.streaming))
+      .slice(-8)
+      .map(m => m.tipo === 'user'
+        ? { rol: 'user', contenido: m.texto }
+        : { rol: 'bot',  contenido: m.respuesta })
+
     const userMsg = { tipo: 'user', _id: ++idRef.current, texto: query }
     setMensajes(prev => [...prev, userMsg])
 
@@ -822,6 +835,7 @@ export default function App() {
         let etapaActiva = true   // mientras true, aún mostramos el flujo de etapas
 
         await consultarTextoStream(query, ciudad, {
+          historial,
           onMeta: (evt) => {
             metaInfo = evt
           },
