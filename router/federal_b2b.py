@@ -69,7 +69,8 @@ _ESCUDOS = (
     "NOM068-4.4.3",
     "NOM068-7.2.1",      # autobuses solo se verifican en terminal, no en carretera
     "NOM068-7.2",        # sin filas de espera
-    "NOM068-5.3.1",      # exencion 2-4 anos vehiculos nuevos
+    "NOM068-5.3.1",      # dictamen por UV acreditadas (prefijo histórico curado)
+    "NOM068-5.3.4",      # exencion 2 anos vehiculos NUEVOS (Frac II/III) + verificacion anual (Frac I) — numeral REAL de la exencion en el corpus (fix 2026-11-05: estaba anotado como 5.3.1)
     "NOM068-APENDICE-A", # tolerancias de corralon (curado): 1 freno flojo != corralon
     "NOM014-7.5",        # defensas traseras NO se verifican en transito
     "NOM014-2.2",        # exclusiones (no sujetos a la NOM-014)
@@ -121,6 +122,14 @@ _PINS_B2B = (
     {"articulo": "NOM014-7.5",
      "grupos": (("defensa", "parachoque", "parachoques", "paragolpe"),
                 ("transito", "circul", "carretera", "medir", "midiend", "cinta", "flexometro"))},
+    # Q4-2026-11-05: exencion de verificacion para vehiculos NUEVOS (NOM-068 5.3.4 Frac II/III).
+    # El chunk no rankea con query coloquial "modelo 2025 ... aplica exencion" → se inyecta.
+    {"articulo": "NOM068-5.3.4",
+     "grupos": (("exencion", "exento", "exenta", "eximido", "librado"),
+                ("nuevo", "modelo", "recien", "0 km", "cero km", "fabricacion"))},
+    {"articulo": "NOM068-5.3.4",
+     "grupos": (("verificacion", "verificar", "dictamen", "fisico-mecanic", "fisicomecanic"),
+                ("nuevo", "modelo", "recien", "0 km", "cero km", "fabricacion"))},
 )
 _PINS_FED = (
     # Q07: comparacion de multas por luces. Particular = Art.53 (20-25x cuota);
@@ -148,15 +157,20 @@ def _pin_dispara(query: str, grupos) -> bool:
 
 def _chunks_pin(query: str, pins, regs: List[dict]) -> List[dict]:
     """Devuelve los chunks (regs crudos) cuyo pin dispara para la query. Inyeccion
-    por articulo EXACTO; independiente del score de recuperacion."""
+    por articulo EXACTO; independiente del score de recuperacion. Dedup por
+    articulo (varios pins pueden apuntar al mismo chunk)."""
     out: List[dict] = []
+    vistos = set()
     for pin in pins:
         if not _pin_dispara(query, pin["grupos"]):
             continue
         art = str(pin["articulo"])
+        if art in vistos:
+            continue
         for r in regs:
             if str(r.get("articulo", "")) == art:
                 out.append(_aplicar_guard(dict(r)))
+                vistos.add(art)
                 break
     return out
 
