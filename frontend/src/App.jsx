@@ -994,19 +994,28 @@ export default function App() {
       <div className="tab-content">
       <section className={`tab-view ${tab === 'consultas' ? 'tab-view--active' : ''}`} aria-label="Consultas">
 
-      {/* ---- Selector de ciudad ---- */}
+      {/* ---- Selector de ciudad: chips scrolleables (escala a 15+ ciudades) ---- */}
       <div className="city-row">
-        <select
-          className="city-select"
-          value={ciudad}
-          onChange={e => setCiudad(e.target.value)}
-          disabled={loading}
-          aria-label="Selecciona tu ciudad"
-        >
-          {ciudadesOpts.map(c => (
-            <option key={c.value} value={c.value}>{c.label}</option>
-          ))}
-        </select>
+        <div className="city-chips" role="tablist" aria-label="Selecciona la librería legal">
+          {ciudadesOpts.map(c => {
+            const activo = c.value === ciudad
+            const corto = (c.label || c.value).split('(')[0].trim()
+            return (
+              <button
+                key={c.value}
+                type="button"
+                role="tab"
+                aria-selected={activo}
+                className={`city-chip ${activo ? 'city-chip--active' : ''}`}
+                onClick={() => setCiudad(c.value)}
+                disabled={loading}
+                title={c.label}
+              >
+                {corto}
+              </button>
+            )
+          })}
+        </div>
         <button
           type="button"
           className={`biblio-btn ${verBiblio ? 'biblio-btn--activo' : ''}`}
@@ -1091,6 +1100,7 @@ export default function App() {
           onChange={e => setTexto(e.target.value)}
           maxLength={600}
           disabled={loading}
+          enterKeyHint="send"
           aria-label="Pregunta por texto"
         />
         <button
@@ -1099,7 +1109,8 @@ export default function App() {
           disabled={loading || texto.trim().length < 3}
           aria-label="Enviar pregunta"
         >
-          →
+          <span className="send-ico" aria-hidden="true">➤</span>
+          <span className="send-lbl">Enviar</span>
         </button>
       </form>
       </section>

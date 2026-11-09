@@ -458,6 +458,48 @@ button { font-family: var(--font); }
 .city-select:focus { border-color: var(--navy); }
 .city-select option, .city-select optgroup { background: var(--surface); color: var(--text); }
 
+/* ---- Chips de ciudad/rama (reemplaza al <select> en móvil; escala a 15+) ---- */
+.city-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;          /* Firefox */
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  padding: 2px 0 4px;
+}
+.city-chips::-webkit-scrollbar { display: none; }  /* Chrome/Safari */
+
+.city-chip {
+  flex-shrink: 0;
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.city-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.city-chip--active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.city-chip:not(.city-chip--active):hover { border-color: var(--navy); color: var(--navy); }
+
 /* ---- Botón ℹ️ bibliografía (junto al selector) ---- */
 .biblio-btn {
   flex-shrink: 0;
@@ -1390,20 +1432,23 @@ button { font-family: var(--font); }
 
 .text-send {
   flex-shrink: 0;
-  width: 38px; height: 38px;
-  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 21px;
   background: var(--navy);
   border: none;
   color: white;
-  font-size: 17px;
+  font-family: var(--font);
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   transition: opacity 0.15s, transform 0.1s;
 }
-.text-send:hover:not(:disabled) { opacity: 0.88; transform: scale(1.05); }
+.text-send .send-ico { font-size: 13px; line-height: 1; }
+.text-send:hover:not(:disabled) { opacity: 0.88; transform: scale(1.03); }
 .text-send:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* ============================================
@@ -1414,6 +1459,10 @@ button { font-family: var(--font); }
   .brand-sub    { display: none; }
   .mic-button   { width: 60px; height: 60px; font-size: 24px; }
   .quota-label  { display: none; }
+  /* pantallas muy angostas: botón de enviar solo con ícono */
+  .text-send    { padding: 0 13px; }
+  .text-send .send-lbl { display: none; }
+  .text-send .send-ico { font-size: 16px; }
 }
 
 /* ============================================
@@ -1464,6 +1513,7 @@ button { font-family: var(--font); }
   /* contenido centrado con ancho de lectura */
   .city-row { padding: 16px 24px 8px; justify-content: center; }
   .city-row .city-select { max-width: 760px; }
+  .city-row .city-chips { max-width: 760px; }
   .biblio-panel { max-width: 808px; margin-left: auto; margin-right: auto; }
 
   .chat-zone { max-width: 808px; margin: 0 auto; width: 100%; padding: 20px 24px; }
