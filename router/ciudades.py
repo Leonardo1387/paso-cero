@@ -49,8 +49,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 INDEX_ROOT = BASE_DIR / "07-index"
 ROUTER_DIR = Path(__file__).resolve().parent
 
-# Ciudad por defecto: la que ya esta en produccion y afinada.
-CIUDAD_DEFECTO = "CDMX"
+# Ciudad por defecto: rama de Escudo Legal (CDMX y las de transito se quitan del MVP).
+CIUDAD_DEFECTO = "CORPORATIVO"
 
 # Version global del corpus para invalidacion de cache (espejo de cache_db.REG_VERSION).
 _REG_VERSION_GLOBAL = os.environ.get("REG_VERSION", "v1")
@@ -159,6 +159,8 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
                          "CARRETERAS-FEDERAL-AEROPUERTO",
                          "DERECHOS-CIUDADANOS",
                          "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL",
+                         # Ramas de TRANSITO (abogado vial) — fuera del selector de Escudo Legal
+                         "CDMX", "CARRETERAS-FEDERAL", "CUERNAVACA",
                          # Indices de jurisprudencia: NO son ramas consultables por si
                          # solas; el retriever gated de search.py los inyecta como CRITERIO
                          # dentro de su rama-ley. Fuera del selector.
