@@ -666,7 +666,7 @@ export default function App() {
   const [esIOS, setEsIOS] = useState(false)
 
   // --- Chat state ---
-  const [ciudad,       setCiudad]       = useState('CONSTITUCION')
+  const [ciudad,       setCiudad]       = useState('CORPORATIVO')
   const [ciudadesOpts, setCiudadesOpts] = useState(CIUDADES_FALLBACK)
   const [mensajes, setMensajes] = useState([])
   const [loading,  setLoading]  = useState(false)

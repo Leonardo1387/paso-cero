@@ -168,7 +168,11 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
     # Colecciones gateadas por entitlement B2B
     SOLO_B2B = {"CARRETERAS-FEDERAL-B2B"}
     # Colecciones solo visibles para el admin (escudo legal — en beta, sin abrir al publico aun)
-    SOLO_ADMIN = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX", "CORPORATIVO"}
+    # Rama de Escudo Legal: visibles SIN login para Jorge (modo directo).
+    # CONSTITUCION ya no estaba en SOLO_ADMIN. Las 5 demas se sacan para que
+    # aparezcan en el selector sin necesidad de es_admin. Reversible: volverlas
+    # a agregar al set si se quiere restringir de nuevo.
+    SOLO_ADMIN = set()
 
     out: List[str] = []
     # CDMX (layout legacy o dedicado)
