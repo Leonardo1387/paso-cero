@@ -181,10 +181,10 @@ def _recuperar_base(search_mod, query, top_k, ciudad, api_key, es_b2b=False):
         print(f"[despachador] autoridad_multa fallo ({type(e).__name__}: {e}); sigo flujo normal")
     # --- fin gate autoridad_multa ---
 
-    # --- Corpus beta Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT) ---
+    # --- Corpus beta Escudo Legal (CONSUMIDOR, LABORAL, FISCAL-SAT, COMEX, CORPORATIVO, CONSTITUCION) ---
     # Sin router especializado: van directo al retriever hibrido generico.
     # El prompt de generacion ya es lo suficientemente grounded para responder bien.
-    _CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT"}
+    _CORPUS_ESCUDO_LEGAL = {"CONSUMIDOR", "LABORAL", "FISCAL-SAT", "COMEX", "CORPORATIVO", "CONSTITUCION"}
     if ciudad and ciudad.strip().upper() in _CORPUS_ESCUDO_LEGAL:
         return search_mod.buscar_con_evaluacion(
             query=query, top_k=top_k, filtro_ciudad=ciudad,
