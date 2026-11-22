@@ -718,10 +718,10 @@ export default function App() {
   // (registrarse/iniciarSesion) se mantienen en el codigo pero no se
   // renderizan en esta instancia de produccion. Reversible: restaurar el
   // useEffect original y el if (!sesion) de abajo.
+  // IMPORTANTE: NO suscribirse a onAuthCambio, porque Supabase no tiene
+  // sesion real y su callback con null sobrescribiria la sesion fija.
   useEffect(() => {
     setSesion({ user: { id: 'jorge-directo', email: 'jorge@puente-latam.mx' }, access_token: 'directo' })
-    const unsub = onAuthCambio(s => setSesion(s ?? null))
-    return unsub
   }, [])
 
   // Cargar ciudades disponibles desde el backend (dinamico: no requiere rebuild del frontend)
