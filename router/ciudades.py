@@ -159,8 +159,10 @@ def ciudades_disponibles(es_b2b: bool = False, es_admin: bool = False) -> List[s
                          "CARRETERAS-FEDERAL-AEROPUERTO",
                          "DERECHOS-CIUDADANOS",
                          "GUADALAJARA-MUNICIPAL", "ZAPOPAN-MUNICIPAL",
-                         # Ramas de TRANSITO (abogado vial) — fuera del selector de Escudo Legal
-                         "CDMX", "CARRETERAS-FEDERAL", "CUERNAVACA",
+                                                 # Ramas de TRANSITO (abogado vial) — fuera del selector de Escudo Legal
+                        "CDMX", "CARRETERAS-FEDERAL", "CUERNAVACA",
+                        # Ramas MUNICIPALES (civil local) — fuera del selector de Escudo Legal
+                        "GUADALAJARA", "MONTERREY", "ZAPOPAN",
                          # Indices de jurisprudencia: NO son ramas consultables por si
                          # solas; el retriever gated de search.py los inyecta como CRITERIO
                          # dentro de su rama-ley. Fuera del selector.
