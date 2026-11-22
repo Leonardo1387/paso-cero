@@ -963,3 +963,29 @@ header-DOF, structured→JSON, tratados=constitucional, cross-rama CFF/LISR) en 
   queries de la materia contando chunks tipo=tesis en la ventana final (no basta el probe $0
   de _recuperar_tesis_juris aislado, porque ese no pasa por RRF/reranker/loop agéntico que
   pueden desplazar las tesis fuera del top-K).
+
+### 2026-11-21 — ROUTING ESCUDO LEGAL EN PRODUCCIÓN RAILWAY (dogfood tlamati, MVP para Jorge)
+
+- BUG 1: default del selector era CDMX (tránsito/abogado vial) en un deploy de Escudo Legal.
+  Causa raíz: `CIUDAD_DEFECTO` hardcodeado histórico. Fix: ea3605d → default CORPORATIVO.
+- BUG 2: ramas de tránsito y municipales visibles en el selector de Escudo Legal.
+  Fix: ea3605d + d864e20 → SIEMPRE_EXCLUIDAS += {CDMX, CARRETERAS-FEDERAL, CUERNAVACA,
+  GUADALAJARA, MONTERREY, ZAPOPAN}. Verificado con curl a /ciudades: solo 6 ramas
+  (CORPORATIVO, COMEX, CONSTITUCION, CONSUMIDOR, FISCAL-SAT, LABORAL).
+- BUG 3: COMEX/CORPORATIVO/CONSTITUCION no estaban en `_CORPUS_ESCUDO_LEGAL` (app.py) →
+  caían al flujo de despacho vial en vez del retriever híbrido genérico. Fix: daa680e
+  (set de 3→6 ramas). Gate verificado: ciudades viales NO están en el set → carril vial
+  intacto por construcción (verificación $0 con grep, regla AGENTS.md #1; evidencia en la
+  autopsia Hermes del dogfood #6).
+- CAMBIO DE ACCESO: modo directo Jorge sin login (App.jsx 78a63b4 + 721498c, reversibles,
+  comentados in-situ) + `SOLO_ADMIN = set()` (e10fac9) — las 5 ramas beta quedan visibles
+  para CUALQUIERA con la URL durante el piloto. REACTIVAR el gate cuando se abra el registro.
+- FALSO POSITIVO DOCUMENTADO: "texto corrupto/OCR roto" reportado por el agente era un bug
+  de SU parsing de deltas SSE (`}` residuales + letras 'n' comidas), NO del corpus. El stream
+  crudo de producción sale limpio. No re-procesar OCR por esto.
+- ARTEFACTO: índice CONSUMIDOR re-generado con pipeline.py --fase 7 (21:27) + redeploy
+  forzado (3b8ebf1) tras el falso positivo — inofensivo (mismo corpus) pero sin baseline
+  verde previo; pendiente consulta de prueba para confirmar paridad.
+- TRANSFERIBLE: al montar cualquier rama nueva en producción: (1) agregarla a
+  `_CORPUS_ESCUDO_LEGAL`, (2) verificar que NO aparezca en SIEMPRE_EXCLUIDAS, (3) probar
+  con curl /ciudades + una consulta real antes de declarar verde.
