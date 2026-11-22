@@ -714,8 +714,12 @@ export default function App() {
   }, [tema])
 
   // Resolver sesion inicial + suscribirse a cambios
+  // MODO DIRECTO (Jorge): entra sin registro/login. PantallaAuth y auth.js
+  // (registrarse/iniciarSesion) se mantienen en el codigo pero no se
+  // renderizan en esta instancia de produccion. Reversible: restaurar el
+  // useEffect original y el if (!sesion) de abajo.
   useEffect(() => {
-    obtenerSesion().then(s => setSesion(s ?? null))
+    setSesion({ user: { id: 'jorge-directo', email: 'jorge@puente-latam.mx' }, access_token: 'directo' })
     const unsub = onAuthCambio(s => setSesion(s ?? null))
     return unsub
   }, [])
