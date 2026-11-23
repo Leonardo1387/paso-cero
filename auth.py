@@ -34,6 +34,15 @@ SUPABASE_URL  = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY  = os.environ.get("SUPABASE_SERVICE_KEY", "")
 MODO_BYPASS   = not (SUPABASE_URL and SUPABASE_KEY)
 
+# MODO DIRECTO (piloto Jorge): con MODO_DIRECTO=1 en el entorno, el token
+# literal "directo" (el que envía el frontend en modo directo, commits
+# 78a63b4/721498c) se acepta como identidad de piloto SIN pasar por JWT de
+# Supabase. Sin la variable, comportamiento byte-idéntico al anterior
+# (no-regresión por construcción). Desactivar al abrir registro real.
+MODO_DIRECTO = os.environ.get("MODO_DIRECTO", "") == "1"
+DIRECTO_TOKEN = "directo"
+DIRECTO_USER_ID = "jorge-directo"
+
 # MVP (handoff _25): piso de cuota para testers, env-gateado. Default 0 = vial
 # byte-identico (el trigger de Supabase da queries_limite=2). SOLO eleva el techo,
 # nunca lo baja. La Supabase es COMPARTIDA con vial: no tocar trigger ni tabla.
@@ -116,6 +125,10 @@ def verificar_token(token: str) -> Tuple[Optional[str], Optional[str]]:
     if MODO_BYPASS:
         return ("dev-user-bypass", None)
 
+    # MODO DIRECTO (piloto): token literal del frontend sin pasar por Supabase
+    if MODO_DIRECTO and token == DIRECTO_TOKEN:
+        return (DIRECTO_USER_ID, None)
+
     if not token:
         return (None, "Token de autorizacion ausente.")
 
@@ -146,6 +159,17 @@ def obtener_usuario(user_id: str) -> Optional[Usuario]:
             queries_usadas = 0,
             queries_limite = 9999,
             es_b2b         = True,   # dev: permitir probar el overlay federal-B2B
+        )
+
+    # MODO DIRECTO (piloto): identidad sintética — no tiene fila en Supabase
+    if MODO_DIRECTO and user_id == DIRECTO_USER_ID:
+        return Usuario(
+            id             = user_id,
+            email          = "jorge@puente-latam.mx",
+            plan           = "pro",
+            queries_usadas = 0,
+            queries_limite = 999999,
+            es_b2b         = False,
         )
 
     try:
@@ -205,6 +229,10 @@ def descontar_query(user_id: str) -> bool:
     En modo BYPASS siempre retorna True.
     """
     if MODO_BYPASS:
+        return True
+
+    # MODO DIRECTO (piloto): identidad sintética sin fila en Supabase — no-op
+    if MODO_DIRECTO and user_id == DIRECTO_USER_ID:
         return True
 
     try:
