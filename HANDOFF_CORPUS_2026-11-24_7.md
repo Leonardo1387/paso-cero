@@ -84,10 +84,9 @@ ESCENARIO-vs-CONCEPTO. Piloto: Jorge (MODO_DIRECTO vivo en prod).
 ═══════════════════════════════════════════════════════════════════════
 ## 3. SIGUIENTE ACCIÓN
 ═══════════════════════════════════════════════════════════════════════
-1. VERIFICAR DEPLOY prod ($0): el push 31bd649 redeploya Railway ~5-8 min.
-   Confirmar con GET /bibliografia?rama=COMEX token 'directo' vía base64 (patrón
-   handoff _6 §5). Después, ideal: 1 consulta de prueba Boardy Q2 a prod
-   (~$0.02) confirmando que YA no declina "no contiene el padrón".
+1. ✓ HECHO (2026-11-24): deploy verificado en prod — /bibliografia 200 + Boardy Q2
+   grounded con RGCE 1.3.2 citada, sin decline (E6, scripts/_verif_deploy_postA.py +
+   scripts/_verif_prod_boardy_q2.py re-ejecutables).
 2. BATERÍAS pagadas de validación post-fix (PEDIR OK, AGENTS.md #3):
    Boardy ~$0.19 (esperado: 10/10 o 9/10 GREEN — Q1/Q2/Q10 curados por léxico;
    Q9 CONSUMIDOR etiquetado genérico quizá aún GAP: el léxico solo cubre NOM-004
@@ -225,6 +224,29 @@ tests/_recall_postA_lexico_escenarios.json
 tests/banco_slang.json
 ```
 
+### E6. VERIFICACIÓN PROD POST-DEPLOY (OK del fundador: 1 consulta ~$0.02)
+cmd: venv/bin/python scripts/_verif_deploy_postA.py → HTTP 200 | rama= COMEX |
+total_fragmentos= 22854 | ultima_indexacion= 2026-11-24
+cmd: venv/bin/python scripts/_verif_prod_boardy_q2.py (Boardy Q2 cruda a prod):
+```
+HTTP 200 en 34s
+Para importar mercancías de China de forma recurrente y comercializarlas en México,
+deben inscribirse en el Padrón de Importadores (y posiblemente en el Padrón de
+Importadores de Sectores Específicos) antes del primer embarque, y el despacho
+aduanero debe realizarlo un agente aduanal.
+- Tramiten la inscripción al Padrón de Importadores mediante la ficha 5/LA, o la
+  ficha 6/LA si sus mercancías están listadas en el Anexo 10 ...
+FUENTE: Art. 21 — Ley de Comercio Exterior; Art. 98 — Ley Aduanera; RGCE 1.3.2 —
+Reglas Generales de Comercio Exterior 2026
+---- marcadores ----
+menciona 'padron': True | menciona '1.3.2': True | menciona 'inscripcion': True
+declina ('no contienen'/'no está indexado'): False
+```
+VEREDICTO: el GAP de _6 (Q2 declinaba "los fragmentos indexados no contienen el
+padrón") está CURADO EN PROD — respuesta grounded con RGCE 1.3.2 citada. El
+léxico escenario→concepto está VIVO en Railway. Respuesta íntegra:
+/tmp/prod_boardy_q2_postA.txt (temporal; el extracto de arriba es la evidencia).
+
 ═══════════════════════════════════════════════════════════════════════
 ## 8. DEFINITION OF DONE de _6 §3 (estado final)
 ═══════════════════════════════════════════════════════════════════════
@@ -232,6 +254,7 @@ tests/banco_slang.json
   aceptación de _3 B2 cumplido)
 ✓ §3.2 NOM-004 cross-rama (opción b por decisión del fundador; cross-inject shipped)
 ✓ §3.3 Regresión caducidad-67 curada (HIT@1, sin tocar chunker)
-✓ Deploy pusheado (31bd649) — VERIFICAR prod en siguiente sesión (§3.1 de este)
-PENDIENTE: baterías pagadas post-fix (§3.2), resto ramas FASE B (§3.3), crons
-(§3.4), rotar sb_secret (§3.6), 2a etapa FAISS único (§3.7 — visión del fundador).
+✓ Deploy pusheado (31bd649+f5f787c) — VERIFICADO EN PROD: /bibliografia 200 +
+  Boardy Q2 grounded con RGCE 1.3.2 (E6; GAP de _6 curado en Railway)
+PENDIENTE: baterías pagadas completas post-fix (§3.2), resto ramas FASE B (§3.3),
+crons (§3.4), rotar sb_secret (§3.6), 2a etapa FAISS único (§3.7 — visión del fundador).
