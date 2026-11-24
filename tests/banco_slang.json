@@ -79,6 +79,14 @@
       "huellas": [
         "ofrecer por escrito, las pruebas y alegatos"
       ]
+    },
+    {
+      "slang": "quiero traer mercancia de china para venderla en mexico que registro necesito antes del primer embarque",
+      "gold_doc": "RGCE_2026",
+      "concepto": "padron importadores RGCE 1.3.2 (Boardy Q2)",
+      "huellas": [
+        "solicitar su inscripcion en el padron de importadores"
+      ]
     }
   ],
   "LABORAL": [
@@ -204,6 +212,14 @@
       "concepto": "inversión extranjera 4o",
       "huellas": [
         "La inversión extranjera podrá participar en cualquier proporción en el capital social"
+      ]
+    },
+    {
+      "slang": "empresa extranjera quiere establecerse formalmente en mexico para facturar en pesos ante que autoridad debe registrarse",
+      "gold_doc": "Ley_de_Inversion_Extranjera",
+      "concepto": "RNIE LIE Art.32 (Boardy Q1)",
+      "huellas": [
+        "deberan inscribirse en el registro"
       ]
     }
   ]

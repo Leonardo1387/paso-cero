@@ -443,6 +443,181 @@ def extraer_jerarquia_legal(texto: str) -> Dict[str, str]:
     return {"capitulo": capitulo, "articulo": articulo, "fraccion": fraccion}
 
 
+# ============================================================
+# FASE B: LINAJE ESTRUCTURAL JERÁRQUICO (herencia por posición)
+# ============================================================
+# Fix de CEGUERA DE METADATA: el chunk perdía su identidad cuando el nombre
+# del concepto vive en un encabezado de Libro/Título/Capítulo/Sección que NO
+# se repite en el párrafo (RESICO, padrón de importadores, etc.).
+# Barrido lineal POR DOCUMENTO con PILA DE ENCABEZADOS: cada chunk hereda su
+# linaje estructural por POSICIÓN (offset), determinista y $0 (sin LLM).
+# El linaje va ANTEPUESTO al texto (lo ve BM25) y al contexto_global (FAISS).
+# ============================================================
+
+# Niveles jerárquicos (menor = más alto en la jerarquía)
+_NIVEL_ENCABEZADO = {"LIBRO": 0, "TITULO": 1, "CAPITULO": 2, "SECCION": 3}
+
+_NUM_ROMANO_ENC = r"[IVXLCDM]+"
+_NUM_PALABRA_ENC = (
+    r"(?:PRIMERO|PRIMERA|SEGUNDO|SEGUNDA|TERCERO|TERCERA|CUARTO|CUARTA|"
+    r"QUINTO|QUINTA|SEXTO|SEXTA|S[ÉE]PTIMO|S[ÉE]PTIMA|OCTAVO|OCTAVA|"
+    r"NOVENO|NOVENA|D[ÉE]CIMO|D[ÉE]CIMA|UND[ÉE]CIMO|DUOD[ÉE]CIMO|"
+    r"VIG[ÉE]SIMO|TRIG[ÉE]SIMO|CUADRAG[ÉE]SIMO|QUINCUAG[ÉE]SIMO|"
+    r"SEXAG[ÉE]SIMO|SEPTUAG[ÉE]SIMO|OCTOG[ÉE]SIMO|NONAG[ÉE]SIMO|"
+    r"CENT[ÉE]SIMO|UNO|DOS|TRES|CUATRO|CINCO|SEIS|SIETE|OCHO|NUEVE|DIEZ|"
+    r"[ÚU]NICO|[ÚU]NICA|PRELIMINAR)"
+)
+_NUM_DECIMAL_ENC = r"\d{1,2}(?:\.\d{1,3})+"
+
+_PAT_ENCABEZADO_STRUCT = re.compile(
+    rf"^(LIBRO|T[ÍI]TULO|CAP[ÍI]TULO|SECCI[ÓO]N)[\s\xa0]+"
+    rf"({_NUM_PALABRA_ENC}|{_NUM_ROMANO_ENC}|{_NUM_DECIMAL_ENC})"
+    rf"((?:[\s\xa0]+BIS)?)\.?[\s\xa0]*(.*)$",
+    re.IGNORECASE,
+)
+
+# Líneas-ruido que NUNCA son títulos: SOLO anotaciones DOF/estructurales.
+# La prosa de continuación ya se descarta con el check islower() del título
+# (los títulos legales canónicos arrancan en mayúscula: "DEL RÉGIMEN...",
+# "DE LAS DEDUCCIONES...", "DISPOSICIONES GENERALES").
+_TITULO_RECHAZO = re.compile(
+    r"^(?:denominaci[oó]n|adicionad|reformad|derogad|fe\s+de\s+erratas|"
+    r"art[ií]culo|cap[ií]tulo|secci[oó]n|t[ií]tulo|libro|transitori|"
+    r"fracci[oó]n|p[aá]rrafo|DOF\s+\d)",
+    re.IGNORECASE,
+)
+
+# Corte del título in-line cuando el reflow pegó anotaciones posteriores
+_CORTE_TITULO_INLINE = re.compile(
+    r"\s+(?=(?:Secci[oó]n\s+(?:adicionada|reformada)|Cap[ií]tulo\s+(?:adicionado|reformado)|"
+    r"T[ií]tulo\s+(?:adicionado|reformado)|Denominaci[oó]n|Art[ií]culo\s+\d|"
+    r"Adicionad|Reformad|Derogad|DOF\s+\d{2}-\d{2}-\d{4}))",
+    re.IGNORECASE,
+)
+
+
+def _normalizar_palabra_clave(palabra: str) -> str:
+    p = unicodedata.normalize("NFKD", palabra.upper())
+    p = "".join(c for c in p if not unicodedata.combining(c))
+    return p
+
+
+def detectar_encabezados_estructurales(texto: str) -> List[Tuple[int, int, str, str]]:
+    """Barrido lineal del documento completo. Retorna eventos ordenados:
+    [(offset_linea, nivel, etiqueta, titulo), ...].
+
+    Reglas anti-falsos-positivos (verificadas contra LISR/LIE/RGCE/CdC reales):
+    - El encabezado DEBE iniciar la línea (tras strip de espacios/\xa0).
+    - Exige numeral (romano, palabra o decimal RGCE) tras la palabra clave.
+    - Si hay resto in-line: debe empezar en mayúscula (título) — descarta
+      referencias cruzadas ("Sección II de este Capítulo." → resto minúscula).
+    - Si el resto está vacío: busca el título en las siguientes ≤3 líneas no
+      vacías, rechazando anotaciones DOF ("Sección adicionada DOF ...") y
+      prosa que arranca con artículo/preposición.
+    - Se corta el título in-line si el reflow pegó anotaciones ("... CONFIANZA
+      Sección adicionada DOF 12-11-2021 ...").
+    """
+    eventos: List[Tuple[int, int, str, str]] = []
+    lineas = texto.split("\n")
+    pos = 0
+    for li, linea_cruda in enumerate(lineas):
+        offset_linea = pos
+        pos += len(linea_cruda) + 1
+        linea_norm = linea_cruda.replace("\xa0", " ").strip()
+        if not linea_norm or len(linea_norm) > 250:
+            continue
+        m = _PAT_ENCABEZADO_STRUCT.match(linea_norm)
+        if not m:
+            continue
+        palabra = _normalizar_palabra_clave(m.group(1))
+        nivel = _NIVEL_ENCABEZADO.get(palabra)
+        if nivel is None:
+            continue
+        # Etiqueta canónica: "TÍTULO IV", "CAPÍTULO 1.3", "SECCIÓN I BIS"
+        bis = (m.group(3) or "").replace("\xa0", " ").strip()
+        etiqueta = f"{palabra[:1].upper() + palabra[1:].lower()} {m.group(2)}"
+        if bis:
+            etiqueta = f"{etiqueta} {bis.upper()}"
+
+        resto = _CORTE_TITULO_INLINE.split(m.group(4).strip(), 1)[0].strip()
+        titulo = ""
+        if resto:
+            if resto[0].islower() or _TITULO_RECHAZO.match(resto):
+                continue  # referencia cruzada, no encabezado
+            titulo = resto.rstrip(".").strip()
+        else:
+            # Título en las líneas siguientes (patrón diputados: "TITULO X\nNOMBRE")
+            for j in range(li + 1, min(li + 4, len(lineas))):
+                cand = lineas[j].replace("\xa0", " ").strip()
+                if not cand:
+                    continue
+                if (len(cand) > 110 or cand[0].islower()
+                        or _TITULO_RECHAZO.match(cand)
+                        or _PAT_ENCABEZADO_STRUCT.match(cand)):
+                    break
+                titulo = cand.rstrip(".").strip()
+                break
+        if titulo and len(titulo) > 110:
+            titulo = titulo[:107].rstrip() + "..."
+        eventos.append((offset_linea, nivel, etiqueta, titulo))
+    return eventos
+
+
+def construir_snapshots_linaje(
+    eventos: List[Tuple[int, int, str, str]]
+) -> Tuple[List[int], List[Tuple[Tuple[int, str, str], ...]]]:
+    """Convierte eventos de encabezado en snapshots de la PILA por posición.
+    Al aparecer un encabezado de nivel L, se sacan de la pila todos los de
+    nivel >= L y se apila el nuevo (semántica de lectura de una ley).
+    Retorna (offsets, snapshots) para bisect."""
+    offsets: List[int] = []
+    snapshots: List[Tuple[Tuple[int, str, str], ...]] = []
+    pila: List[Tuple[int, str, str]] = []
+    for off, nivel, etiqueta, titulo in sorted(eventos, key=lambda e: e[0]):
+        while pila and pila[-1][0] >= nivel:
+            pila.pop()
+        pila.append((nivel, etiqueta, titulo))
+        offsets.append(off)
+        snapshots.append(tuple(pila))
+    return offsets, snapshots
+
+
+def linaje_en_offset(
+    offsets: List[int],
+    snapshots: List[Tuple[Tuple[int, str, str], ...]],
+    offset: int,
+) -> Tuple[Tuple[int, str, str], ...]:
+    """Linaje vigente en `offset` (bisect sobre los snapshots)."""
+    if not offsets:
+        return ()
+    import bisect
+    i = bisect.bisect_right(offsets, offset) - 1
+    if i < 0:
+        return ()
+    return snapshots[i]
+
+
+def formatear_linaje(linaje: Tuple[Tuple[int, str, str], ...], max_niveles: int = 3) -> str:
+    """'TÍTULO IV — ... > CAPÍTULO II — ... > SECCIÓN IV — DEL RÉGIMEN ...'"""
+    partes = []
+    for _nivel, etiqueta, titulo in linaje[-max_niveles:]:
+        partes.append(f"{etiqueta} — {titulo}" if titulo else etiqueta)
+    return " > ".join(partes)
+
+
+def jerarquia_desde_linaje(
+    linaje: Tuple[Tuple[int, str, str], ...]
+) -> Dict[str, str]:
+    """Extrae campos titulo/capitulo/seccion del linaje para metadata."""
+    out = {"titulo": "", "capitulo": "", "seccion": ""}
+    claves = {1: "titulo", 2: "capitulo", 3: "seccion"}
+    for nivel, etiqueta, titulo in linaje:
+        clave = claves.get(nivel)
+        if clave:
+            out[clave] = f"{etiqueta} — {titulo}" if titulo else etiqueta
+    return out
+
+
 def _dividir_respetando_fronteras(texto: str, max_chars: int, separadores: List[str]) -> List[str]:
     """
     Division recursiva que respeta fronteras semanticas (Fase 5.1).
@@ -836,11 +1011,16 @@ def chunking_legal_semantico_v2(texto: str) -> List[Dict[str, Any]]:
     """
     Fase 5.1 Bug 11 fix: chunker structure-aware.
     Detecta articulos y genera chunks que mantienen inciso+sancion juntos.
+    FASE B: herencia de linaje estructural por posición (pila de encabezados).
     Fallback a chunking_legal_semantico si no hay articulos detectables.
     """
     texto = texto.strip()
     if not texto:
         return []
+
+    # FASE B: linaje estructural del documento completo (una vez, $0)
+    _ev = detectar_encabezados_estructurales(texto)
+    _off_l, _snap_l = construir_snapshots_linaje(_ev)
 
     # PASO 2a (#74): captura sufijos completos de artículo: "5o.-E", "4o.-C",
     # "69-B", "27 Bis" — sin tragarse la primera palabra del cuerpo del artículo.
@@ -873,9 +1053,15 @@ def chunking_legal_semantico_v2(texto: str) -> List[Dict[str, Any]]:
             cursor  = loc_fin
 
             jerarquia = {"articulo": art_num, "fraccion": ci.get("frac", ""), "capitulo": ""}
-            jerq_extraida = extraer_jerarquia_legal(t)
-            if jerq_extraida.get("capitulo"):
-                jerarquia["capitulo"] = jerq_extraida["capitulo"]
+
+            # FASE B: linaje por posición (Capítulo/Sección heredados del encabezado)
+            linaje = linaje_en_offset(_off_l, _snap_l, loc)
+            jerq_linaje = jerarquia_desde_linaje(linaje)
+            jerarquia.update(jerq_linaje)
+            if not jerarquia.get("capitulo"):
+                jerq_extraida = extraer_jerarquia_legal(t)
+                if jerq_extraida.get("capitulo"):
+                    jerarquia["capitulo"] = jerq_extraida["capitulo"]
 
             # PASO 2a (#74): DROP de chunks basura tipo "(Se deroga)" / "Se deroga"
             # que solo aportan ruido (el diagnóstico halló 392 en FISCAL-SAT).
@@ -892,6 +1078,9 @@ def chunking_legal_semantico_v2(texto: str) -> List[Dict[str, Any]]:
                 "offset_fin":        loc_fin,
                 "chunking_strategy": "structure_aware",
                 "jerarquia":         jerarquia,
+                "linaje_str":        formatear_linaje(linaje),
+                # nivel más profundo: el que se EMBEBE (ventana 128 tokens)
+                "linaje_corto":      formatear_linaje(linaje, max_niveles=1),
                 "tipo":              "transitorio" if es_transitorio else "articulo",
             })
 
@@ -1500,6 +1689,23 @@ def fase_5_chunk_enrich(ciudad: str = "") -> Dict[str, Any]:
             chunk_id = str(uuid.uuid4())
             texto_chunk = chunk_raw["texto"]
             jerarquia = chunk_raw.get("jerarquia", {})
+
+            # FASE B: linaje estructural heredado por posición.
+            # CRÍTICO: el modelo de embedding ve solo 128 tokens (max_seq_length).
+            # Un header largo empuja el cuerpo del artículo fuera de la ventana y
+            # HUNDE el recall FAISS (medido: CORPORATIVO 8/11 → 3/11 con header
+            # largo). Por eso al texto va SOLO el nivel MÁS PROFUNDO del linaje
+            # (el que porta el nombre del concepto: "SECCIÓN IV — DEL RÉGIMEN
+            # SIMPLIFICADO DE CONFIANZA"); la cadena completa vive en metadata
+            # (titulo/capitulo/seccion, NO embebida) y contexto_global se mantiene
+            # compacto como antes. BM25 (que solo indexa r["texto"]) ve el header
+            # corto — mismo patrón que el CCH "[Art. N | ...]".
+            linaje_corto = chunk_raw.get("linaje_corto", "")
+            if linaje_corto:
+                header_linaje = f"[{linaje_corto}]"
+                if not texto_chunk.lstrip().startswith(header_linaje):
+                    texto_chunk = f"{header_linaje}\n\n{texto_chunk}"
+
             contexto_global = (
                 f"Documento: {nombre_doc}\n"
                 f"Tipo: {tipo_documento}\n"
@@ -1527,8 +1733,10 @@ def fase_5_chunk_enrich(ciudad: str = "") -> Dict[str, Any]:
                 # Parametros
                 "chunk_size_config":    CHUNK_SIZE,
                 "chunk_overlap_config": CHUNK_OVERLAP,
-                # Jerarquia legal
+                # Jerarquia legal (FASE B: con herencia de linaje estructural)
+                "titulo":        jerarquia.get("titulo", ""),
                 "capitulo":        jerarquia.get("capitulo", ""),
+                "seccion":       jerarquia.get("seccion", ""),
                 "articulo":        jerarquia.get("articulo", ""),
                 "fraccion":        jerarquia.get("fraccion", ""),
                 "tipo":            chunk_raw.get("tipo", "articulo"),
@@ -1816,7 +2024,9 @@ def fase_7_indexar(ciudad: str = "") -> Dict[str, Any]:
             "offset_fin":    chunk_data.get("offset_fin", 0),
             "chars":         chunk_data.get("chars", len(texto)),
             "chunking_strategy": chunk_data.get("chunking_strategy", ""),
+            "titulo":      chunk_data.get("titulo", ""),
             "capitulo":      chunk_data.get("capitulo", ""),
+            "seccion":     chunk_data.get("seccion", ""),
             "articulo":      chunk_data.get("articulo", ""),
             "fraccion":      chunk_data.get("fraccion", ""),
             # BUG #75 §1.2: propagar 'tipo' (articulo/transitorio) a metadata para

@@ -209,9 +209,36 @@ def chunk_comex(texto: str, camino: str, nombre: str) -> List[Dict[str, Any]]:
         # blindan los headers ^Articulo como inicio de parrafo (\n\n) para que v2 los
         # siga detectando (si no, reflow los pega al cuerpo y v2 cae al fallback ciego).
         cuerpo_blindado = re.sub(r"(?im)^[ \t]*(Art(?:i|í)culo\s+\d+)", r"\n\n\1", cuerpo)
+        # FASE B: blindar tambien los encabezados estructurales (LIBRO/TITULO/
+        # CAPITULO/SECCION) para que sobrevivan al reflow como inicio de linea
+        # y la pila de linaje los detecte dentro de v2.
+        cuerpo_blindado = re.sub(
+            r"(?im)^[ \t]*((?:Libro|T[Íí]tulo|Cap[Íí]tulo|Secci[Óó]n)[\s\xa0]+"
+            r"(?:[IVXLCDM]+|[1-9]\d?(?:\.\d{1,3})+|PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|"
+            r"SEXTO|S[ÉÉ]PTIMO|OCTAVO|NOVENO|D[ÉÉ]CIMO|PRELIMINAR|[ÚÚ]NICO|BIS))\b",
+            r"\n\n\1", cuerpo_blindado)
         return _V2_ORIG(_reflow(cuerpo_blindado))
+    # FASE B: linaje estructural por posicion (pila de encabezados) para los
+    # caminos que NO pasan por v2. Los offsets de los chunks son relativos al
+    # `cuerpo` (tras _strip_header), y el barrido de encabezados corre sobre
+    # ese MISMO cuerpo -> coherentes. En rgce los headers "Capitulo N.N." del
+    # indice general (lineas ~20-40) entran a la pila ANTES del articulado:
+    # la pila se resetea cuando reaparece "Capitulo 1.3. Padrones..." en el
+    # cuerpo (linea ~1259), asi que cada regla hereda su capitulo real.
+    eventos = P.detectar_encabezados_estructurales(cuerpo)
+    off_l, snap_l = P.construir_snapshots_linaje(eventos)
+
+    def _poner_linaje(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        for c in chunks:
+            linaje = P.linaje_en_offset(off_l, snap_l, c.get("offset_inicio", 0))
+            c["linaje_str"] = P.formatear_linaje(linaje)
+            # nivel más profundo: el que se EMBEBE (ventana 128 tokens del modelo)
+            c["linaje_corto"] = P.formatear_linaje(linaje, max_niveles=1)
+            c["jerarquia"].update(P.jerarquia_desde_linaje(linaje))
+        return chunks
+
     if camino == "rgce":
-        return _cortar_por_regex(cuerpo, _NUM_HDR, prefijo, grupo_num=True)
+        return _poner_linaje(_cortar_por_regex(cuerpo, _NUM_HDR, prefijo, grupo_num=True))
     if camino == "tmec_cap":
-        return _cortar_por_regex(cuerpo, _TMEC_ART, prefijo, grupo_num=True)
-    return _chunk_prosa(cuerpo, prefijo)
+        return _poner_linaje(_cortar_por_regex(cuerpo, _TMEC_ART, prefijo, grupo_num=True))
+    return _poner_linaje(_chunk_prosa(cuerpo, prefijo))
