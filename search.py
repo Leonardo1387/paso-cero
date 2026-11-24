@@ -1116,6 +1116,76 @@ def _inyectar_celular(query: str, query_juridica: str, registros: list, pool: li
     return pool
 
 
+# ═══════════════════════════════════════════════════════════════════════
+# LÉXICO ESCENARIO→CONCEPTO (OPCIÓN A, HANDOFF_CORPUS_2026-11-23_6 §3.1+§3.3)
+# Clase de fallo: el usuario describe un ESCENARIO de negocio sin término
+# jurídico ("traer mercancías de China recurrente") → el gold-CHUNK preciso
+# (RGCE 1.3.2 padrón) queda >60 en FAISS Y BM25 crudos aunque el doc SÍ está
+# indexado. Fix determinista $0: regex-escenario (router/lexico_escenarios.py)
+# → gold-chunks por HUELLA DE TEXTO (metadata-independiente, sobrevive
+# reindex) inyectados con _inyectado_keyword → sobreviven al reranker y se
+# reinsertan al frente de chunks_finales (misma maquinaria que el injector
+# celular). UNION pura: solo añade chunks YA indexados, nunca quita.
+# GATE: solo ramas escudo con diccionario (COMEX/CORPORATIVO/FISCAL-SAT);
+# vial u otra rama → detectar_escenarios=[] → pipeline byte-idéntico.
+# ═══════════════════════════════════════════════════════════════════════
+def _inyectar_escenarios(query: str, rama: str, registros: list, pool: list) -> list:
+    """Inyecta gold-chunks de escenarios de negocio detectados en la query.
+    Marca `_inyectado_keyword = "escenario:<tag>"`. Retorna el pool mutado.
+    rama = filtro_ciudad vigente (COMEX/CORPORATIVO/FISCAL-SAT/...); sin
+    diccionario para la rama → no-op."""
+    try:
+        from router import lexico_escenarios as _lex
+    except Exception:
+        return pool
+    escenarios = _lex.detectar_escenarios(query, rama)
+    if not escenarios:
+        return pool
+    ids_en_pool = {item.get("chunk", {}).get("id", "") for item in pool}
+    _regs_cross_cache: dict = {}
+    rama_up = str(rama or "").strip().upper()
+    for esc in escenarios:
+        for gold in esc.get("golds", []):
+            max_n = int(gold.get("max", 2))
+            # CROSS-RAMA (§3.2 handoff _6): si el gold declara otra rama, cargar
+            # SUS registros (cargar_indice tiene caché _INDICE_CACHE). Una sola
+            # fuente de verdad, sin duplicar índices.
+            rama_gold = str(gold.get("rama", "") or "").strip().upper()
+            if rama_gold and rama_gold != rama_up:
+                if rama_gold not in _regs_cross_cache:
+                    try:
+                        _, _regs_g, _ = cargar_indice(rama_gold)
+                    except Exception:
+                        _regs_g = []
+                    _regs_cross_cache[rama_gold] = _regs_g
+                regs_gold = _regs_cross_cache[rama_gold]
+            else:
+                regs_gold = registros
+            añadidos = 0
+            for reg in regs_gold:
+                if añadidos >= max_n:
+                    break
+                if not _lex.gold_coincide(reg, gold):
+                    continue
+                rid = reg.get("id", "")
+                if rid and rid not in ids_en_pool:
+                    ids_en_pool.add(rid)
+                    pool.append({
+                        "rank":               0,
+                        "score":              0.95,
+                        "chunk":              reg,
+                        "_inyectado_keyword": f"escenario:{esc['tag']}",
+                    })
+                    añadidos += 1
+                elif rid:
+                    for existing in pool:
+                        if existing.get("chunk", {}).get("id", "") == rid:
+                            existing.setdefault("_inyectado_keyword", f"escenario:{esc['tag']}")
+                            break
+                    añadidos += 1
+    return pool
+
+
 def agregar_arco_estatico(origen: str, destinos) -> None:
     """ Agrega arcos a _ARCOS_ESTATICOS en tiempo de ejecucion e invalida el cache del grafo para que la proxima busqueda use el grafo actualizado.
     Args:
@@ -4079,6 +4149,15 @@ def buscar_con_evaluacion(query: str, top_k: int = TOP_K_DEFAULT, filtro_ciudad:
             _n_cel = sum(1 for i in pool if i.get("_inyectado_keyword") == "celular")
             if _n_cel:
                 print(f"  [INJ celular] +{len(pool) - _n_antes_cel} chunks nuevos (marcados _inyectado_keyword)")
+        # LÉXICO ESCENARIO→CONCEPTO (OPCIÓN A, handoff CORPUS _6 §3.1): gateado
+        # a escudo. Vial NO pasa por aquí (doble cerrojo: _es_escudo + la rama
+        # no tiene diccionario en router/lexico_escenarios.py) → byte-idéntico.
+        if _es_escudo:
+            _n_antes_esc = len(pool)
+            pool = _inyectar_escenarios(query, filtro_ciudad, registros, pool)
+            if verbose and len(pool) > _n_antes_esc:
+                _tags = {i.get("_inyectado_keyword") for i in pool if str(i.get("_inyectado_keyword", "")).startswith("escenario:")}
+                print(f"  [INJ escenario] +{len(pool) - _n_antes_esc} chunks gold {_tags}")
         # Accion C: KEYWORDS_* hardcodeados eliminados.
         # El traductor juridico (TRADUCCION_SYSTEM_PROMPT) cubre todo el vocabulario
         # coloq->juridico. FAISS + BM25 recuperan los chunks correctos a partir de la

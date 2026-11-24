@@ -989,3 +989,46 @@ header-DOF, structured→JSON, tratados=constitucional, cross-rama CFF/LISR) en 
 - TRANSFERIBLE: al montar cualquier rama nueva en producción: (1) agregarla a
   `_CORPUS_ESCUDO_LEGAL`, (2) verificar que NO aparezca en SIEMPRE_EXCLUIDAS, (3) probar
   con curl /ciudades + una consulta real antes de declarar verde.
+
+### 2026-11-24 — LÉXICO ESCENARIO→CONCEPTO + CROSS-RAMA (OPCIÓN A, HANDOFF_CORPUS _6 §3.1/§3.2/§3.3, $0 determinista)
+
+- BUG (clase GAP ESCENARIO-vs-CONCEPTO, chunk-level): query de escenario de negocio sin
+  término jurídico ("traer mercancías de China recurrente") → gold-CHUNK preciso (RGCE
+  1.3.2 padrón) >60 en FAISS Y BM25 crudos aunque el doc SÍ está indexado. El doc correcto
+  llega al pool final pero con OTRO artículo → Sonnet declina diciendo la verdad.
+  Distinto de ceguera-de-metadata (chunk intacto) y de PALANCA3 (sin inyectados).
+  Diagnóstico completo: skill paso-cero-platform references/gap-escenario-vs-concepto-ranking.md.
+- BUG 2 (cross-rama, Boolanga Q6): la consulta entra por CONSUMIDOR pero la norma
+  (NOM-004-SCFI-2006 etiquetado textil) vive indexada en COMEX → decline honesto.
+  DECISIÓN DEL FUNDADOR (2026-11-24): NO duplicar el doc en dos índices (opción a
+  descartada); UNA fuente de verdad + cross-inject (opción b), porque en la segunda
+  etapa todo irá a un FAISS único/arquitectura multi-rama y los duplicados serían deuda.
+- BUG 3 (regresión FASE B, §3.3): "caducidad 67" pasó de HIT@4 a MISS tras el re-chunk:
+  el prefijo de linaje '[Capitulo I]' + tokens de encabezado hunden el chunk en BM25
+  (posición 27→57). Fix por la MISMA maquinaria del léxico (no tocar el chunker).
+- FIX: nuevo módulo `router/lexico_escenarios.py` — mapeo regex-escenario (sobre query
+  normalizada sin acentos) → gold-chunks identificados por HUELLA DE TEXTO
+  (metadata-independiente: sobrevive reindex/re-chunk, misma regla de diseño que
+  tests/banco_slang.json) con filtro opcional por `articulo` y tope `max` por gold.
+  Campo `golds[].rama` = CROSS-RAMA: el inyector carga los registros de la rama del gold
+  vía `cargar_indice` (caché _INDICE_CACHE, sin recargo). Cableado en search.py
+  `_inyectar_escenarios(query, rama, registros, pool)` llamado tras el injector celular,
+  gateado `if _es_escudo` → items `_inyectado_keyword="escenario:<tag>"` score 0.95 →
+  sobreviven al reranker y se reinsertan al frente de chunks_finales (L4232+).
+  UNION pura: solo AÑADE chunks YA indexados, $0, sin LLM.
+- ENTRADAS INICIALES: COMEX padron_importadores (Boardy Q2 → RGCE 1.3.2);
+  CORPORATIVO rnie_establecerse (Boardy Q1 → LIE Art.32); FISCAL dividendos_repatriacion
+  (Boardy Q10 → LISR 164 tasa 10% + 140 + 166) y caducidad_facultades (CFF 67);
+  CONSUMIDOR nom004_etiquetado_textil → COMEX NOM_004_SCFI_2006 (cross-rama).
+- CÓMO SE VERIFICÓ ($0): `scripts/_probe_lexico_escenarios.py` TODO VERDE — gate vial
+  (CDMX/CUERNAVACA/CARRETERAS-FEDERAL → [] y query vial en rama escudo no dispara),
+  detección de los 5 escenarios, y membresía final determinista (api_key="") con gold
+  HIT top-12 en los 5 casos (pos 1,1,2,1,1; inyectado=True). Banco slang ampliado con
+  caso dividendos (FISCAL-SAT 7→8). harness_slang_recall post-fix en handoff _7.
+- TRANSFERIBLE: al montar una rama nueva, agregar su lista en ESCENARIOS_POR_RAMA si hay
+  escenarios de negocio conocidos; el inyector de search.py NO se toca. Para cross-rama
+  declarar `"rama"` en el gold. Validar SIEMPRE con el probe $0 antes de batería pagada.
+- PITFALL: los idx numéricos del metadata CAMBIAN con cada rebuild (FASE B desplazó los
+  idx de FISCAL Q10: 7110→LISR-188, ya no 156) → NUNCA anclar golds por idx; anclar por
+  huella de texto (+doc+art). Los diag viejos con idx hardcodeados (_diag_escenario_gold
+  en skill) deben re-minarse tras rebuild (scripts/_mine_escenario_golds*.py).

@@ -61,6 +61,15 @@
       "huellas": [
         "los contribuyentes podran efectuar las deducciones siguientes"
       ]
+    },
+    {
+      "slang": "la matriz extranjera quiere recuperar utilidades de su filial mexicana con dividendos y prestamos",
+      "gold_doc": "Ley_ISR",
+      "concepto": "retencion dividendos LISR 164/140 (Boardy Q10)",
+      "huellas": [
+        "retener el impuesto que se obtenga de aplicar la tasa del 10",
+        "deberan acumular a sus demas ingresos, los percibidos por dividendos"
+      ]
     }
   ],
   "COMEX": [
