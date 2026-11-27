@@ -34,13 +34,19 @@ SUPABASE_URL  = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY  = os.environ.get("SUPABASE_SERVICE_KEY", "")
 MODO_BYPASS   = not (SUPABASE_URL and SUPABASE_KEY)
 
-# MODO DIRECTO (piloto Jorge): con MODO_DIRECTO=1 en el entorno, el token
-# literal "directo" (el que envía el frontend en modo directo, commits
-# 78a63b4/721498c) se acepta como identidad de piloto SIN pasar por JWT de
-# Supabase. Sin la variable, comportamiento byte-idéntico al anterior
-# (no-regresión por construcción). Desactivar al abrir registro real.
+# MODO DIRECTO (piloto): con MODO_DIRECTO=1 en el entorno, un token piloto
+# se acepta como identidad SIN pasar por JWT de Supabase.
+# FIX SEGURIDAD 27-nov-2026: el token YA NO es un literal en el código
+# (quedó documentado en un repo público). Ahora se lee de la variable de
+# entorno DIRECTO_TOKEN y solo se activa si tiene >=32 caracteres.
+# Sin MODO_DIRECTO=1 o sin DIRECTO_TOKEN válida, comportamiento
+# byte-idéntico al anterior (no-regresión por construcción).
+# Desactivar al abrir registro real.
 MODO_DIRECTO = os.environ.get("MODO_DIRECTO", "") == "1"
-DIRECTO_TOKEN = "directo"
+DIRECTO_TOKEN = os.environ.get("DIRECTO_TOKEN", "")
+if MODO_DIRECTO and len(DIRECTO_TOKEN) < 32:
+    print("[AUTH] MODO_DIRECTO=1 pero DIRECTO_TOKEN ausente/corta — modo directo DESACTIVADO")
+    MODO_DIRECTO = False
 DIRECTO_USER_ID = "jorge-directo"
 
 # MVP (handoff _25): piso de cuota para testers, env-gateado. Default 0 = vial

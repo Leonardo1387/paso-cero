@@ -720,8 +720,15 @@ export default function App() {
   // useEffect original y el if (!sesion) de abajo.
   // IMPORTANTE: NO suscribirse a onAuthCambio, porque Supabase no tiene
   // sesion real y su callback con null sobrescribiria la sesion fija.
+  // FIX SEGURIDAD 27-nov-2026: el token del modo directo YA NO es el literal
+  // 'directo' (quedó documentado en un repo público). Se lee de la variable
+  // de entorno de build VITE_DIRECTO_TOKEN. El backend exige la misma variable
+  // (DIRECTO_TOKEN, >=32 chars); si no coincide o no está, rechaza con 401.
+  // Para desactivar del todo el piloto: no definir ninguna de las dos.
   useEffect(() => {
-    setSesion({ user: { id: 'jorge-directo', email: 'jorge@puente-latam.mx' }, access_token: 'directo' })
+    const tok = import.meta.env.VITE_DIRECTO_TOKEN || ''
+    if (!tok) { setSesion(null); return }
+    setSesion({ user: { id: 'jorge-directo', email: 'jorge@puente-latam.mx' }, access_token: tok })
   }, [])
 
   // Cargar ciudades disponibles desde el backend (dinamico: no requiere rebuild del frontend)
